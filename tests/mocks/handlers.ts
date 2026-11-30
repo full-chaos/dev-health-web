@@ -3771,8 +3771,12 @@ export const handlers = [
         }),
     ),
 
-    http.post("*/api/v1/drilldown/issues", () =>
-        HttpResponse.json({
+    http.post("*/api/v1/drilldown/issues", async ({ request }) => {
+        const body = (await request.json().catch(() => null)) as {
+            filters?: { how?: { blocked?: boolean } };
+        } | null;
+        if (body?.filters?.how?.blocked === true) return HttpResponse.json({ items: [] });
+        return HttpResponse.json({
             items: [
                 {
                     work_item_id: "wi-1",
@@ -3786,8 +3790,8 @@ export const handlers = [
                     completed_at: null,
                 },
             ],
-        }),
-    ),
+        });
+    }),
 
     // ---- Opportunities ----
     http.post("*/api/v1/opportunities", () =>
