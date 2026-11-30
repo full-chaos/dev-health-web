@@ -309,6 +309,17 @@ export function aiImpactSummaryResponse(
     };
 }
 
+function reviewLoadDays(startDate: string, endDate: string): string[] {
+    const DAY_MS = 86_400_000;
+    const end = Date.parse(endDate);
+    const start = Date.parse(startDate);
+    const span = Math.floor((end - start) / DAY_MS) + 1;
+    if (!Number.isFinite(span) || span < 1) return [];
+    return Array.from({ length: Math.min(7, span) }, (_, i, all) =>
+        new Date(end - (all.length - 1 - i) * DAY_MS).toISOString().slice(0, 10),
+    );
+}
+
 export function aiReviewLoadResponse(
     orgId: string,
     startDate: string,
@@ -384,34 +395,36 @@ export function aiReviewLoadResponse(
                 reviewCommentsPerLoc: 0.021,
             },
         ],
-        daily: Array.from({ length: 7 }, (_, i) => [
-            {
-                bucket: "ai_assisted",
-                day: `2026-05-${String(6 + i).padStart(2, "0")}`,
-                prsTotal: 6 - i,
-                reviewsTotal: 18 - i,
-                reviewsPerPr: 2.4 + i * 0.05,
-                changesRequestedPerPr: 0.9,
-                reviewAmplification: 1.3 + i * 0.02,
-                postFirstReviewPushesCount: 2,
-                postFirstReviewPushesPerPr: 0.25,
-                pickupLatencyHours: 6.0 + i * 0.1,
-                reviewCommentsPerLoc: 0.03,
-            },
-            {
-                bucket: "human",
-                day: `2026-05-${String(6 + i).padStart(2, "0")}`,
-                prsTotal: 12 - i,
-                reviewsTotal: 22 - i,
-                reviewsPerPr: 1.9,
-                changesRequestedPerPr: 0.5,
-                reviewAmplification: 1.0 + i * 0.01,
-                postFirstReviewPushesCount: 2,
-                postFirstReviewPushesPerPr: 0.15,
-                pickupLatencyHours: 9.8,
-                reviewCommentsPerLoc: 0.02,
-            },
-        ]).flat(),
+        daily: reviewLoadDays(startDate, endDate)
+            .map((day, i) => [
+                {
+                    bucket: "ai_assisted",
+                    day,
+                    prsTotal: 6 - i,
+                    reviewsTotal: 18 - i,
+                    reviewsPerPr: 2.4 + i * 0.05,
+                    changesRequestedPerPr: 0.9,
+                    reviewAmplification: 1.3 + i * 0.02,
+                    postFirstReviewPushesCount: 2,
+                    postFirstReviewPushesPerPr: 0.25,
+                    pickupLatencyHours: 6.0 + i * 0.1,
+                    reviewCommentsPerLoc: 0.03,
+                },
+                {
+                    bucket: "human",
+                    day,
+                    prsTotal: 12 - i,
+                    reviewsTotal: 22 - i,
+                    reviewsPerPr: 1.9,
+                    changesRequestedPerPr: 0.5,
+                    reviewAmplification: 1.0 + i * 0.01,
+                    postFirstReviewPushesCount: 2,
+                    postFirstReviewPushesPerPr: 0.15,
+                    pickupLatencyHours: 9.8,
+                    reviewCommentsPerLoc: 0.02,
+                },
+            ])
+            .flat(),
         reviewerConcentration: { dataAvailable: true, reviewerCount: 5, reviewerGini: 0.42 },
         missingStates: [],
     };
