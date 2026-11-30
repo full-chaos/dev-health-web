@@ -143,7 +143,7 @@ export function threadView(
         turnCount: turns.length,
         createdAt: turns[0]?.admittedAt ?? "2026-10-30T00:00:00Z",
         lastTurnAt: turns[turns.length - 1]?.admittedAt ?? "2026-10-30T00:00:00Z",
-        expiresAt: "2026-11-29T00:00:00Z",
+        expiresAt: FIXTURE_EXPIRES_AT,
         turns,
         earlierTurnsCursor,
     };
@@ -165,6 +165,8 @@ export function threadTurn(
     };
 }
 
+const FIXTURE_EXPIRES_AT = "2099-01-01T00:00:00Z";
+
 /** One history row for tests. */
 export function summary(threadId: string, lastTurnAt = "2026-10-30T00:00:00Z"): ThreadSummaryView {
     return {
@@ -172,7 +174,7 @@ export function summary(threadId: string, lastTurnAt = "2026-10-30T00:00:00Z"): 
         turnCount: 2,
         createdAt: "2026-10-29T00:00:00Z",
         lastTurnAt,
-        expiresAt: "2026-11-29T00:00:00Z",
+        expiresAt: FIXTURE_EXPIRES_AT,
         firstQuestion: null,
     };
 }
