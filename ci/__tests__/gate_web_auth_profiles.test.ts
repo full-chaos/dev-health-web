@@ -499,9 +499,40 @@ describe("gate_web_auth_profiles: each failure class fires on a seeded violation
         const proxySrc = (gateAtLine: number) =>
             Array.from({ length: 30 }, (_, i) =>
                 i + 1 === gateAtLine
-                    ? "    const bounded = await boundedProxyAuth();"
-                    : "    // filler",
+                    ? "    if (!isPublicPath(pathname)) {"
+                    : i + 1 === gateAtLine + 1
+                      ? "        const bounded = await boundedProxyAuth();"
+                      : "    // filler",
             ).join("\n");
+        const rootBranchSrc = Array.from({ length: 30 }, (_, i) =>
+            i + 1 === 7
+                ? '    if (pathname === "/") {'
+                : i + 1 === 8
+                  ? "        const bounded = await boundedProxyAuth();"
+                  : i + 1 === 20
+                    ? "    if (!isPublicPath(pathname)) {"
+                    : i + 1 === 21
+                      ? "        const bounded = await boundedProxyAuth();"
+                      : "    // filler",
+        ).join("\n");
+
+        it("fails when the anchor sits on the root branch's boundedProxyAuth, not the non-public branch", () => {
+            const b = withProxyAnchor(rootBranchSrc, 6, 10);
+            const violations = runGate(makeInputs(b));
+            expect(violations.some((v) => v.rule === "anchor_stale")).toBe(true);
+        });
+
+        it("fails when the anchor spans both branches", () => {
+            const b = withProxyAnchor(rootBranchSrc, 6, 22);
+            const violations = runGate(makeInputs(b));
+            expect(violations.some((v) => v.rule === "anchor_stale")).toBe(true);
+        });
+
+        it("passes when the anchor covers the non-public branch of the same source", () => {
+            const b = withProxyAnchor(rootBranchSrc, 20, 22);
+            const violations = runGate(makeInputs(b));
+            expect(violations.filter((v) => v.rule === "anchor_stale")).toEqual([]);
+        });
 
         it("fails when a src/proxy.ts anchor range no longer holds boundedProxyAuth(", () => {
             const b = withProxyAnchor(proxySrc(20), 5, 10);
@@ -530,7 +561,7 @@ describe("gate_web_auth_profiles: each failure class fires on a seeded violation
             expect(violations.some((v) => v.rule === "anchor_stale")).toBe(true);
         });
 
-        it("passes when the range holds boundedProxyAuth(", () => {
+        it("passes when the range holds the non-public branch and boundedProxyAuth(", () => {
             const b = withProxyAnchor(proxySrc(7), 5, 10);
             const violations = runGate(makeInputs(b));
             expect(violations.filter((v) => v.rule === "anchor_stale")).toEqual([]);
