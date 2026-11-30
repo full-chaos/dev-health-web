@@ -123,6 +123,7 @@ export default async function BottleneckPage({ searchParams }: BottleneckPagePro
     }
 
     const reviewQuadrant = namedServiceScope ? serviceScopeQuadrant(reviewHeatmap) : servedQuadrant;
+    const quadrantReadFailed = !namedServiceScope && servedQuadrant === null;
 
     const deltas = home?.deltas?.length ? home.deltas : FALLBACK_DELTAS;
     const placeholderDeltas = !home?.deltas?.length;
@@ -197,7 +198,11 @@ export default async function BottleneckPage({ searchParams }: BottleneckPagePro
                         href: withFilterParam("/work", filters, activeRole),
                     },
                 ]}
-                emptyState="Review load data will appear once PR data is ingested."
+                emptyState={
+                    quadrantReadFailed
+                        ? READ_FAILED_MESSAGE
+                        : "Review load data will appear once PR data is ingested."
+                }
                 alwaysShowOverlayToggle
             />
 
