@@ -67,24 +67,18 @@ async function load<T>(label: string, run: () => Promise<T>): Promise<T | null> 
 }
 
 export default async function DataHealthOverviewPage() {
-    const session = await requireSession();
-    const team = session.user.org_id || "default";
+    await requireSession();
 
     const [connectors, identity, mapping] = await Promise.all([
         load("connectors", () =>
-            graphqlFetch<GetConnectorsDataHealthQuery>(GetConnectorsDataHealthDocument.toString(), {
-                teamId: team,
-            }),
+            graphqlFetch<GetConnectorsDataHealthQuery>(GetConnectorsDataHealthDocument.toString()),
         ),
         load("identity", () =>
-            graphqlFetch<DataHealthIdentityQuery>(DataHealthIdentityDocument.toString(), {
-                team,
-            }),
+            graphqlFetch<DataHealthIdentityQuery>(DataHealthIdentityDocument.toString()),
         ),
         load("mapping", () =>
             graphqlFetch<GetMappingCoverageHealthQuery>(
                 GetMappingCoverageHealthDocument.toString(),
-                { teamId: team },
             ),
         ),
     ]);

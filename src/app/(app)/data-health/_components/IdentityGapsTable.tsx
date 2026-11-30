@@ -26,7 +26,6 @@ const DATA_HEALTH_IDENTITY_QUERY = gql<DataHealthIdentityQuery, DataHealthIdenti
 export function IdentityGapsTable() {
     const [result] = useQuery({
         query: DATA_HEALTH_IDENTITY_QUERY,
-        variables: { team: "ALL" },
     });
 
     const { data, fetching, error } = result;

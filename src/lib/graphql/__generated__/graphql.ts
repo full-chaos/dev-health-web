@@ -91,16 +91,12 @@ export type WhyFilterInput = {
   workCategory?: Array<string> | null | undefined;
 };
 
-export type GetConnectorsDataHealthQueryVariables = Exact<{
-  teamId: string | number;
-}>;
+export type GetConnectorsDataHealthQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type GetConnectorsDataHealthQuery = { dataHealth: { connectors: Array<{ provider: string, scope: string, lastSyncAt: string | null, rowsIngested: number, lastFailure: { occurredAt: string, message: string, stage: string | null } | null }> } };
 
-export type DataHealthIdentityQueryVariables = Exact<{
-  team: string | number;
-}>;
+export type DataHealthIdentityQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type DataHealthIdentityQuery = { dataHealth: { identityMapping: { unmappedCount: number, unmappedIdentities: Array<{ provider: string, email: string | null, displayName: string | null, observedCount: number | null }>, suggestedAliases: Array<{ suggestedCanonicalId: string, suggestedCanonicalName: string | null, confidence: number, unmappedIdentity: { provider: string, email: string | null, displayName: string | null } }> } } };
@@ -112,9 +108,7 @@ export type MetricLineageQueryVariables = Exact<{
 
 export type MetricLineageQuery = { dataHealth: { metricLineage: { metricId: string, sourceTables: Array<string>, computedAt: string, rowCount: number | null, computeWindow: { kind: string, durationDays: number | null } } | null } };
 
-export type GetMappingCoverageHealthQueryVariables = Exact<{
-  teamId: string | number;
-}>;
+export type GetMappingCoverageHealthQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type GetMappingCoverageHealthQuery = { dataHealth: { mappingCoverage: { deployments: { totalRepos: number, coveredRepos: number, coveragePct: number }, workItems: { totalRepos: number, coveredRepos: number, coveragePct: number } } } };
@@ -156,8 +150,8 @@ export class TypedDocumentString<TResult, TVariables>
 }
 
 export const GetConnectorsDataHealthDocument = new TypedDocumentString(`
-    query GetConnectorsDataHealth($teamId: ID!) {
-  dataHealth(team: $teamId) {
+    query GetConnectorsDataHealth {
+  dataHealth {
     connectors {
       provider
       scope
@@ -173,8 +167,8 @@ export const GetConnectorsDataHealthDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<GetConnectorsDataHealthQuery, GetConnectorsDataHealthQueryVariables>;
 export const DataHealthIdentityDocument = new TypedDocumentString(`
-    query DataHealthIdentity($team: ID!) {
-  dataHealth(team: $team) {
+    query DataHealthIdentity {
+  dataHealth {
     identityMapping {
       unmappedCount
       unmappedIdentities {
@@ -199,7 +193,7 @@ export const DataHealthIdentityDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<DataHealthIdentityQuery, DataHealthIdentityQueryVariables>;
 export const MetricLineageDocument = new TypedDocumentString(`
     query MetricLineage($metricId: ID!) {
-  dataHealth(team: "ALL") {
+  dataHealth {
     metricLineage(metricId: $metricId) {
       metricId
       sourceTables
@@ -214,8 +208,8 @@ export const MetricLineageDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MetricLineageQuery, MetricLineageQueryVariables>;
 export const GetMappingCoverageHealthDocument = new TypedDocumentString(`
-    query GetMappingCoverageHealth($teamId: ID!) {
-  dataHealth(team: $teamId) {
+    query GetMappingCoverageHealth {
+  dataHealth {
     mappingCoverage {
       deployments {
         totalRepos
