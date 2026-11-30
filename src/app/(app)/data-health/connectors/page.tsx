@@ -14,14 +14,7 @@ import {
 import { requireSession } from "@/lib/auth";
 
 export default async function ConnectorsHealthPage() {
-    const session = await requireSession();
-
-    // Need to get team. For admin operator level, there's no single team ID,
-    // but if the schema requires a team, we might need a default team from session or hardcoded for now,
-    // or maybe the schema means orgId instead of team, but we'll pass a default if needed.
-    // Actually, for global Data Health, "teamId" might just be "global" or something, but we'll use "current" or some dummy value
-    // Let's see what operatingReviewFetchers uses.
-    const teamId = session.user.org_id || "default";
+    await requireSession();
 
     let data: ConnectorStatusItem[] = [];
     let error: string | null = null;
@@ -29,7 +22,6 @@ export default async function ConnectorsHealthPage() {
     try {
         const res = await graphqlFetch<GetConnectorsDataHealthQuery>(
             GetConnectorsDataHealthDocument.toString(),
-            { teamId },
         );
         data = res.dataHealth.connectors as ConnectorStatusItem[];
     } catch (e) {

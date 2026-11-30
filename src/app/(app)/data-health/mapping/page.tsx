@@ -12,9 +12,7 @@ import {
 import { requireSession } from "@/lib/auth";
 
 export default async function MappingHealthPage() {
-    const session = await requireSession();
-
-    const teamId = session.user.org_id || "default";
+    await requireSession();
 
     // `coveragePct` is served as a percent, 0-100 (ops queryapi/datahealth/coverage.go), not a fraction.
     let coverageData = null;
@@ -23,7 +21,6 @@ export default async function MappingHealthPage() {
     try {
         const res = await graphqlFetch<GetMappingCoverageHealthQuery>(
             GetMappingCoverageHealthDocument.toString(),
-            { teamId },
         );
         coverageData = res.dataHealth.mappingCoverage;
     } catch (e) {
