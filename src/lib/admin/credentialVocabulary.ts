@@ -28,8 +28,6 @@ export const RESOLVABLE_CREDENTIAL_KEYS: Record<Provider, readonly string[]> = {
         "appId",
         "private_key",
         "privateKey",
-        "private_key_path",
-        "privateKeyPath",
         "installation_id",
         "installationId",
         "base_url",
