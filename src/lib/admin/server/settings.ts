@@ -289,6 +289,15 @@ export async function deleteLLMSettings(): Promise<LLMSettingsActionResult<{ del
     });
 }
 
+export async function getLLMPurpose(
+    purpose: LLMPurpose,
+): Promise<LLMSettingsActionResult<LLMPurposeSettings>> {
+    return withStatusErrorHandling(async () => {
+        const { token, orgId } = await getSessionContext();
+        return adminApi.llmSettings.getPurpose(purpose, token, orgId);
+    });
+}
+
 export async function upsertLLMPurpose(
     data: LLMPurposeUpsert,
 ): Promise<LLMSettingsActionResult<LLMPurposeSettings>> {

@@ -270,6 +270,7 @@ describe("ByoLlmPurposeOverrides with saved settings that cannot be read", () =>
         const { container } = render(
             <ByoLlmPurposeOverrides
                 loadSettingsAction={load}
+                loadPurposeAction={vi.fn()}
                 saveAction={vi.fn()}
                 removeAction={vi.fn()}
             />,
@@ -284,6 +285,7 @@ describe("ByoLlmPurposeOverrides with saved settings that cannot be read", () =>
         render(
             <ByoLlmPurposeOverrides
                 loadSettingsAction={load}
+                loadPurposeAction={vi.fn()}
                 saveAction={vi.fn()}
                 removeAction={vi.fn()}
             />,

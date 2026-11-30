@@ -29,6 +29,9 @@ import {
 
 export type ByoLlmPurposeOverridesProps = {
     loadSettingsAction: () => Promise<LLMSettingsActionResult<LLMSettingsResponse>>;
+    loadPurposeAction: (
+        purpose: LLMPurpose,
+    ) => Promise<LLMSettingsActionResult<LLMPurposeSettings>>;
     saveAction: (data: LLMPurposeUpsert) => Promise<LLMSettingsActionResult<LLMPurposeSettings>>;
     removeAction: (
         purpose: LLMPurpose,
@@ -71,6 +74,7 @@ function initialCategorizeModel(stored: LLMPurposeSettings | undefined): string 
 
 export function ByoLlmPurposeOverrides({
     loadSettingsAction,
+    loadPurposeAction,
     saveAction,
     removeAction,
 }: ByoLlmPurposeOverridesProps) {
@@ -88,15 +92,28 @@ export function ByoLlmPurposeOverrides({
             setLoadError(ownedAbove ? null : READ_FAILED_MESSAGE);
             return;
         }
+        const optedIn = result.data.categorize_byo === true;
+        const overrides = { ...result.data.purposes };
+        // The default read lists no categorize override; only an opted-in org may read it (else 400).
+        if (optedIn && !overrides.categorize) {
+            const categorize = await loadPurposeAction("categorize");
+            if (categorize.data) {
+                overrides.categorize = categorize.data;
+            } else if (categorize.status !== 404) {
+                setLoaded(null);
+                setLoadError(READ_FAILED_MESSAGE);
+                return;
+            }
+        }
         setLoadError(null);
         setLoaded({
             defaultProvider: result.data.provider ?? null,
             defaultBaseUrl: result.data.base_url ?? "",
             hasDefaultKey: Boolean(result.data.api_key),
-            optedIn: result.data.categorize_byo === true,
-            overrides: result.data.purposes ?? {},
+            optedIn,
+            overrides,
         });
-    }, [loadSettingsAction]);
+    }, [loadSettingsAction, loadPurposeAction]);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- load on mount
