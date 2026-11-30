@@ -33,6 +33,7 @@ describe("OPERATING_REVIEW_QUERY", () => {
             "hasData",
             "scope",
             "rateState",
+            "degradedReason",
         ]);
     });
 
@@ -44,6 +45,7 @@ describe("OPERATING_REVIEW_QUERY", () => {
             "percent",
             "status",
             "hasPriorData",
+            "degradedReason",
         ]);
     });
 });
