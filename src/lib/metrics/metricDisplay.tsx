@@ -9,6 +9,9 @@ import type { MetricDelta } from "@/lib/types";
 /** The tile text for a metric whose window holds no data (the Home monitoring wording). */
 export const NO_DATA_FOR_WINDOW = "No data for this window";
 
+/** The tile text for a metric or prior week whose read failed (READ_FAILED): not hidden, not zero. */
+export const UNAVAILABLE_FOR_WINDOW = "Unavailable for this window";
+
 /** The reason texts for a rate that is not measured (ruled wording, one place for every surface). */
 export const NO_INCIDENT_DATA = "No incident data for this window";
 export const NO_DEPLOYMENTS = "No deployments in this window";

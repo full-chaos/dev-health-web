@@ -55,6 +55,14 @@ export const llmSettingsApi = {
     remove: (token?: string, orgId?: string) =>
         request<{ deleted: boolean }>("/llm-settings", { method: "DELETE" }, token, orgId),
 
+    getPurpose: (purpose: LLMPurpose, token?: string, orgId?: string) =>
+        request<LLMPurposeSettings>(
+            `/llm-settings?purpose=${encodeURIComponent(purpose)}`,
+            {},
+            token,
+            orgId,
+        ),
+
     upsertPurpose: (data: LLMPurposeUpsert, token?: string, orgId?: string) =>
         request<LLMPurposeSettings>(
             "/llm-settings",

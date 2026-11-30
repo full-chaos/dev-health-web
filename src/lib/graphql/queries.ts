@@ -522,6 +522,7 @@ query OperatingReview($orgId: String!, $input: OperatingReviewInput!) {
           coverage
           unknownReason
         }
+        degradedReason
         delta {
           value
           priorValue
@@ -529,6 +530,7 @@ query OperatingReview($orgId: String!, $input: OperatingReviewInput!) {
           percent
           status
           hasPriorData
+          degradedReason
         }
       }
     }
