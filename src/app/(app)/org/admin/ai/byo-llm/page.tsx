@@ -12,6 +12,7 @@ import {
     deleteLLMPurpose,
     deleteLLMSettings,
     getLLMBudget,
+    getLLMPurpose,
     getLLMSettings,
     getLLMSettingsStatus,
     getLLMSpendSummary,
@@ -61,6 +62,7 @@ export default function ByoLlmAISetupPage() {
             />
             <ByoLlmPurposeOverrides
                 loadSettingsAction={getLLMSettings}
+                loadPurposeAction={getLLMPurpose}
                 saveAction={upsertLLMPurpose}
                 removeAction={deleteLLMPurpose}
             />
