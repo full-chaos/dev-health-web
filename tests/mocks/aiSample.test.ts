@@ -14,6 +14,15 @@ describe("aiReviewLoadResponse (the shape ops serves)", () => {
         expect(new Set(daily.map((row) => row.bucket)).size).toBe(2);
     });
 
+    it("serves only days inside the requested range", () => {
+        const { daily } = aiReviewLoadResponse("org", "2026-04-01", "2026-04-03", "populated");
+        const days = daily.map((row) => (row as { day: string }).day);
+        expect(days.length).toBeGreaterThan(0);
+        for (const day of days) {
+            expect(day >= "2026-04-01" && day <= "2026-04-03").toBe(true);
+        }
+    });
+
     it("keeps the empty and missing modes without daily rows", () => {
         expect(aiReviewLoadResponse("org", "a", "b", "empty").daily).toEqual([]);
         expect(aiReviewLoadResponse("org", "a", "b", "missing").daily).toEqual([]);
