@@ -24,8 +24,9 @@
  *   - anchor_drift          a row's source.file:line does not match what was
  *                           independently (re-)discovered for that id
  *   - anchor_stale          a row anchor into a file listed in ANCHOR_MARKERS
- *                           (src/proxy.ts) whose range no longer contains that
- *                           file's marker (the session gate moved)
+ *                           (src/proxy.ts) whose range lacks that file's
+ *                           markers or holds a forbidden one (the session gate
+ *                           moved, or the anchor sits on the wrong branch)
  *   - reachable_validator_flags  a reachable_validators entry with the retired
  *                           reachable_but_not_owner key, a missing or non-boolean
  *                           earlier_auth_gate / foreign_class_validator, both
@@ -169,9 +170,14 @@ export type EndpointProfileDoc = {
     [key: string]: unknown;
 };
 
-// File -> text its anchored range must contain. Add a row to cover another anchored file.
-const ANCHOR_MARKERS: Record<string, string> = {
-    "src/proxy.ts": "boundedProxyAuth(",
+// File -> text its anchored range must contain, and text it must not contain. Add a row to cover
+// another anchored file. For src/proxy.ts the range is the non-public branch of handleRequest
+// (`if (!isPublicPath(pathname))` and its boundedProxyAuth call), not the "/" branch above it.
+const ANCHOR_MARKERS: Record<string, { required: string[]; forbidden: string[] }> = {
+    "src/proxy.ts": {
+        required: ["if (!isPublicPath(pathname)) {", "boundedProxyAuth("],
+        forbidden: ['pathname === "/"'],
+    },
 };
 
 function collectAnchors(
@@ -790,15 +796,35 @@ export function runGate(input: GateInputs): Violation[] {
         const anchors: { path: string; line: number; line_end?: number }[] = [];
         collectAnchors(row, anchors);
         for (const a of anchors) {
-            const marker = ANCHOR_MARKERS[posix.normalize(a.path)];
-            if (marker === undefined) continue;
+            const markers = ANCHOR_MARKERS[posix.normalize(a.path)];
+            if (markers === undefined) continue;
             const snippet = readSource(a.path, a.line, a.line_end ?? a.line);
-            if (snippet === null || !snippet.includes(marker)) {
+            const where = `anchor ${a.path}:${a.line}-${a.line_end ?? a.line}`;
+            if (snippet === null) {
                 violations.push({
                     rule: "anchor_stale",
                     id: row.id,
-                    detail: `anchor ${a.path}:${a.line}-${a.line_end ?? a.line} does not contain \`${marker}\`; the anchored code moved`,
+                    detail: `${where} is unreadable; the anchored code moved`,
                 });
+                continue;
+            }
+            for (const marker of markers.required) {
+                if (!snippet.includes(marker)) {
+                    violations.push({
+                        rule: "anchor_stale",
+                        id: row.id,
+                        detail: `${where} does not contain \`${marker}\`; the anchored code moved`,
+                    });
+                }
+            }
+            for (const marker of markers.forbidden) {
+                if (snippet.includes(marker)) {
+                    violations.push({
+                        rule: "anchor_stale",
+                        id: row.id,
+                        detail: `${where} contains \`${marker}\`; the anchor spans the wrong branch`,
+                    });
+                }
             }
         }
     }
