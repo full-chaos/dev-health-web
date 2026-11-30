@@ -132,6 +132,9 @@ export function status(
     };
 }
 
+// Far past any run date: the store drops a restore hint at expires_at on the real clock.
+const THREAD_EXPIRES_AT = "2099-01-01T00:00:00Z";
+
 /** A thread view for tests: `turns` in the served order, oldest first. */
 export function threadView(
     threadId: string,
@@ -143,7 +146,7 @@ export function threadView(
         turnCount: turns.length,
         createdAt: turns[0]?.admittedAt ?? "2026-10-30T00:00:00Z",
         lastTurnAt: turns[turns.length - 1]?.admittedAt ?? "2026-10-30T00:00:00Z",
-        expiresAt: "2026-11-29T00:00:00Z",
+        expiresAt: THREAD_EXPIRES_AT,
         turns,
         earlierTurnsCursor,
     };
@@ -172,7 +175,7 @@ export function summary(threadId: string, lastTurnAt = "2026-10-30T00:00:00Z"): 
         turnCount: 2,
         createdAt: "2026-10-29T00:00:00Z",
         lastTurnAt,
-        expiresAt: "2026-11-29T00:00:00Z",
+        expiresAt: THREAD_EXPIRES_AT,
         firstQuestion: null,
     };
 }
