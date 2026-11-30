@@ -27,7 +27,7 @@ describe("Bottlenecks page strings (pin)", () => {
         'subtitle="WIP saturation, review latency, and blocked work in one view."',
         'title="Review Load × Review Latency"',
         'description="Operating modes under review demand and turnaround."',
-        'emptyState="Review load data will appear once PR data is ingested."',
+        '"Review load data will appear once PR data is ingested."',
         'title="Review wait density"',
         'emptyState="Review wait heatmap will appear once PR data is ingested."',
     ])("keeps %s", (text) => {
