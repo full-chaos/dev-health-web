@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@/test/utils";
 import type { Provider } from "@/lib/admin/types";
-import { RESOLVABLE_CREDENTIAL_KEYS, unresolvableCredentialKeys } from "@/lib/admin/credentialVocabulary";
+import {
+    RESOLVABLE_CREDENTIAL_KEYS,
+    unresolvableCredentialKeys,
+} from "@/lib/admin/credentialVocabulary";
 import { PROVIDER_PRIMARY_FIELD } from "./wizard/providerRequiredFields";
 import { GitHubForm, GitLabForm, JiraForm, LinearForm, LaunchDarklyForm } from "./ProviderForms";
 
