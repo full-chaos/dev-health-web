@@ -39,6 +39,7 @@ vi.mock("@/lib/admin/server", () => ({
     deleteLLMPurpose: vi.fn(),
     deleteLLMSettings: vi.fn(),
     getLLMBudget: vi.fn(),
+    getLLMPurpose: vi.fn(),
     getLLMSettings: vi.fn(),
     getLLMSettingsStatus: vi.fn(),
     getLLMSpendSummary: vi.fn(),

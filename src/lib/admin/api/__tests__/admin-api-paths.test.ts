@@ -149,6 +149,19 @@ describe("llmSettingsApi budget contract", () => {
     });
 });
 
+describe("llmSettingsApi purpose read contract", () => {
+    it("reads a saved purpose override from GET /llm-settings?purpose=", async () => {
+        await llmSettingsApi.getPurpose("categorize", "token", "org-1");
+
+        expect(mockRequest).toHaveBeenCalledWith(
+            "/llm-settings?purpose=categorize",
+            {},
+            "token",
+            "org-1",
+        );
+    });
+});
+
 describe("llmSettingsApi own-model contract", () => {
     it("reads the own-model toggle from the v1 admin path", async () => {
         await llmSettingsApi.ownModel("token", "org-1");

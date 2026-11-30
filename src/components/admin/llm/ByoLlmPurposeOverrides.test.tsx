@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithToaster, screen, userEvent, waitFor } from "@/test/utils";
+import { READ_FAILED_MESSAGE } from "@/lib/readFailure";
 import { BYO_LLM_CONFIG_CHANGED } from "@/lib/admin/byoLlmConfigChanges";
 import { ByoLlmPurposeOverrides, type ByoLlmPurposeOverridesProps } from "./ByoLlmPurposeOverrides";
 
 const load = vi.fn<ByoLlmPurposeOverridesProps["loadSettingsAction"]>();
+const loadPurpose = vi.fn<ByoLlmPurposeOverridesProps["loadPurposeAction"]>();
 const save = vi.fn<ByoLlmPurposeOverridesProps["saveAction"]>();
 const remove = vi.fn<ByoLlmPurposeOverridesProps["removeAction"]>();
 
@@ -11,6 +13,7 @@ function renderIt() {
     return renderWithToaster(
         <ByoLlmPurposeOverrides
             loadSettingsAction={load}
+            loadPurposeAction={loadPurpose}
             saveAction={save}
             removeAction={remove}
         />,
@@ -20,6 +23,8 @@ function renderIt() {
 describe("ByoLlmPurposeOverrides", () => {
     beforeEach(() => {
         load.mockReset();
+        loadPurpose.mockReset();
+        loadPurpose.mockResolvedValue({ error: "not found", status: 404 });
         save.mockReset();
         remove.mockReset();
     });
@@ -63,6 +68,56 @@ describe("ByoLlmPurposeOverrides", () => {
         renderIt();
         expect(await screen.findAllByText("Use default")).toHaveLength(3);
         expect(screen.getByText("Categorization")).toBeInTheDocument();
+    });
+
+    it("reads the saved categorize override from GET purpose=categorize when opted in", async () => {
+        load.mockResolvedValue({
+            data: { provider: "anthropic", api_key: "sk-a…1234", categorize_byo: true },
+        });
+        loadPurpose.mockResolvedValue({
+            data: { purpose: "categorize", provider: "clef", model: "clef-flash" },
+        });
+        renderIt();
+        expect(await screen.findByText("Cloudflare Workers AI · clef-flash")).toBeInTheDocument();
+        expect(loadPurpose).toHaveBeenCalledTimes(1);
+        expect(loadPurpose).toHaveBeenCalledWith("categorize");
+    });
+
+    it("sends no purpose read when the org has not opted in", async () => {
+        load.mockResolvedValue({
+            data: { provider: "anthropic", api_key: "sk-a…1234", categorize_byo: false },
+        });
+        renderIt();
+        expect(await screen.findAllByText("Use default")).toHaveLength(2);
+        expect(loadPurpose).not.toHaveBeenCalled();
+    });
+
+    it("sends no purpose read when the default read already lists the override", async () => {
+        load.mockResolvedValue({
+            data: {
+                provider: "anthropic",
+                categorize_byo: true,
+                purposes: {
+                    categorize: { purpose: "categorize", provider: "clef", model: "clef" },
+                },
+            },
+        });
+        renderIt();
+        expect(await screen.findByText("Cloudflare Workers AI · clef")).toBeInTheDocument();
+        expect(loadPurpose).not.toHaveBeenCalled();
+    });
+
+    it("shows Use default when the opted-in org has no saved categorize override (404)", async () => {
+        load.mockResolvedValue({ data: { provider: "anthropic", categorize_byo: true } });
+        renderIt();
+        expect(await screen.findAllByText("Use default")).toHaveLength(3);
+    });
+
+    it("shows the read failure when the categorize read fails with another status", async () => {
+        load.mockResolvedValue({ data: { provider: "anthropic", categorize_byo: true } });
+        loadPurpose.mockResolvedValue({ error: "boom", status: 500 });
+        renderIt();
+        expect(await screen.findByText(READ_FAILED_MESSAGE)).toBeInTheDocument();
     });
 
     it("lists a stored categorize override with the Cloudflare provider label", async () => {

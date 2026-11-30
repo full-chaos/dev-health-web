@@ -351,3 +351,12 @@ async function withHttpStatus<T>(fn: () => Promise<T>): Promise<ActionResult<T>>
         return failureFromError("withHttpStatus", err);
     }
 }
+
+export async function getLLMPurpose(
+    purpose: LLMPurpose,
+): Promise<LLMSettingsActionResult<LLMPurposeSettings>> {
+    return withStatusErrorHandling(async () => {
+        const { token, orgId } = await getSessionContext();
+        return adminApi.llmSettings.getPurpose(purpose, token, orgId);
+    });
+}
