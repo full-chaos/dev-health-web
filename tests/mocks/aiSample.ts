@@ -315,8 +315,9 @@ function reviewLoadDays(startDate: string, endDate: string): string[] {
     const start = Date.parse(startDate);
     const span = Math.floor((end - start) / DAY_MS) + 1;
     if (!Number.isFinite(span) || span < 1) return [];
-    return Array.from({ length: Math.min(7, span) }, (_, i, all) =>
-        new Date(end - (all.length - 1 - i) * DAY_MS).toISOString().slice(0, 10),
+    const count = Math.min(7, span);
+    return Array.from({ length: count }, (_, i) =>
+        new Date(end - (count - 1 - i) * DAY_MS).toISOString().slice(0, 10),
     );
 }
 
