@@ -120,6 +120,51 @@ describe("Operating Review metric tile", () => {
         expect(text()).not.toContain("unchanged");
     });
 
+    // CHAOS-13978: a failed read is "Unavailable for this window": not hidden, not 0, not "No data".
+    it("says 'Unavailable for this window' for a metric whose read failed", () => {
+        render(
+            <MetricTile
+                metric={metric(
+                    { value: 0, hasData: false, degradedReason: "READ_FAILED" },
+                    {
+                        value: 0,
+                        absolute: -9,
+                        percent: -100,
+                        status: "worsened",
+                        degradedReason: "READ_FAILED",
+                    },
+                )}
+                narrow={false}
+            />,
+        );
+        expect(screen.getByTestId("metric-value")).toHaveTextContent("Unavailable for this window");
+        expect(screen.getByTestId("metric-value")).toHaveAttribute("data-value-kind", "message");
+        expect(text()).not.toContain("No data for this window");
+        expect(text()).not.toContain("Δ");
+        expect(screen.queryByTestId("operating-review-metric-status")).toBeNull();
+    });
+
+    it("says the prior week is unavailable when only its read failed: the value stays", () => {
+        render(
+            <MetricTile
+                metric={metric(
+                    {},
+                    {
+                        priorValue: 0,
+                        absolute: 15,
+                        percent: null,
+                        hasPriorData: false,
+                        degradedReason: "READ_FAILED",
+                    },
+                )}
+                narrow={false}
+            />,
+        );
+        expect(screen.getByTestId("metric-value")).toHaveTextContent("15");
+        expect(text()).toContain("Prior: Unavailable for this window");
+        expect(text()).not.toContain("No prior period");
+    });
+
     it("treats an answer with no flags (an API before the flags) as data, as before", () => {
         const old = metric();
         delete (old as { hasData?: boolean }).hasData;

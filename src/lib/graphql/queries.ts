@@ -515,6 +515,7 @@ query OperatingReview($orgId: String!, $input: OperatingReviewInput!) {
         hasData
         scope
         rateState
+        degradedReason
         changeFailureEvidence {
           basis
           deployments
@@ -529,6 +530,7 @@ query OperatingReview($orgId: String!, $input: OperatingReviewInput!) {
           percent
           status
           hasPriorData
+          degradedReason
         }
       }
     }

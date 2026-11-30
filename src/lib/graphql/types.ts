@@ -573,6 +573,8 @@ export interface OperatingReviewDelta {
      * read it as true.
      */
     hasPriorData?: boolean;
+    /** "READ_FAILED" = a read the prior value depends on failed: unavailable, not missing (CHAOS-13977). Null or absent otherwise. */
+    degradedReason?: string | null;
 }
 
 export interface OperatingReviewMetric {
@@ -592,6 +594,8 @@ export interface OperatingReviewMetric {
     rateState?: string | null;
     /** What the change failure rate of the week stands on; null or absent when none is served. */
     changeFailureEvidence?: ChangeFailureEvidenceGraphQL | null;
+    /** "READ_FAILED" = a read the value depends on failed: unavailable, not missing (CHAOS-13977). Null or absent otherwise. */
+    degradedReason?: string | null;
     delta: OperatingReviewDelta;
 }
 

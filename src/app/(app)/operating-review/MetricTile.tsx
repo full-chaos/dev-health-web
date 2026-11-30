@@ -1,7 +1,7 @@
 import { MetricCard } from "@/components/metrics/MetricCard";
 import { formatMetricValue as fmtMetric } from "@/lib/formatters";
 import type { OperatingReviewMetric } from "@/lib/graphql/types";
-import { metricDisplay, noDataText } from "@/lib/metrics/metricDisplay";
+import { metricDisplay, noDataText, UNAVAILABLE_FOR_WINDOW } from "@/lib/metrics/metricDisplay";
 import { STATUS_PILL, type StatusPillTone } from "@/lib/statusPill";
 
 /**
@@ -77,6 +77,8 @@ export function MetricTile({
         has_data: metric.hasData,
         rate_state: metric.rateState,
     }).hasData;
+    const readFailed = metric.degradedReason === "READ_FAILED";
+    const priorReadFailed = metric.delta.degradedReason === "READ_FAILED";
     const hasPriorData = metric.delta.hasPriorData !== false;
     // The served change and status compare two stored values only when both weeks have one.
     const comparable = hasData && hasPriorData;
@@ -89,11 +91,13 @@ export function MetricTile({
             valueText={
                 hasData
                     ? undefined
-                    : noDataText(
-                          metric.key,
-                          metric.rateState,
-                          metric.changeFailureEvidence?.unknownReason,
-                      )
+                    : readFailed
+                      ? UNAVAILABLE_FOR_WINDOW
+                      : noDataText(
+                            metric.key,
+                            metric.rateState,
+                            metric.changeFailureEvidence?.unknownReason,
+                        )
             }
             valueIsMessage={!hasData}
             unit={hasData ? metric.unit : undefined}
@@ -115,7 +119,9 @@ export function MetricTile({
                     <span>
                         {hasPriorData
                             ? `Prior: ${formatTileValue(metric.delta.priorValue, metric.unit)}`
-                            : "No prior period"}
+                            : priorReadFailed
+                              ? `Prior: ${UNAVAILABLE_FOR_WINDOW}`
+                              : "No prior period"}
                         {comparable ? (
                             <>
                                 {" "}
