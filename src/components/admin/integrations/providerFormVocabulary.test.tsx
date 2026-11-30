@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@/test/utils";
 import type { Provider } from "@/lib/admin/types";
-import { unresolvableCredentialKeys } from "@/lib/admin/credentialVocabulary";
+import { RESOLVABLE_CREDENTIAL_KEYS, unresolvableCredentialKeys } from "@/lib/admin/credentialVocabulary";
 import { PROVIDER_PRIMARY_FIELD } from "./wizard/providerRequiredFields";
 import { GitHubForm, GitLabForm, JiraForm, LinearForm, LaunchDarklyForm } from "./ProviderForms";
 
@@ -72,6 +72,30 @@ describe("Providers wizard credential forms", () => {
             );
 
             expect(names).toContain(PROVIDER_PRIMARY_FIELD[provider]);
+        },
+    );
+});
+
+/**
+ * Credential keys ops refuses after dev-health-ops#7077 (merge 8f69ec74).
+ * Source at that sha: internal/api/credentials/credentials.go:315-328
+ * (keyPathRefusal and namesKeyPath: a truthy private_key_path or
+ * privateKeyPath is a 400; the key goes in private_key) and :309 (the
+ * camel->snake key map, so a camel spelling is refused when its snake form is).
+ */
+const OPS_REFUSED_CREDENTIAL_KEYS: readonly string[] = ["private_key_path", "privateKeyPath"];
+
+const toSnake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+
+describe("Resolvable credential keys", () => {
+    it.each(Object.keys(RESOLVABLE_CREDENTIAL_KEYS) as Provider[])(
+        "%s offers no key that ops refuses",
+        (provider) => {
+            const refused = new Set(OPS_REFUSED_CREDENTIAL_KEYS.map(toSnake));
+            const offered = RESOLVABLE_CREDENTIAL_KEYS[provider].filter(
+                (key) => OPS_REFUSED_CREDENTIAL_KEYS.includes(key) || refused.has(toSnake(key)),
+            );
+            expect(offered).toEqual([]);
         },
     );
 });
