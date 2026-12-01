@@ -177,7 +177,7 @@ export function AIImpactEvidenceList({ filter }: AIImpactEvidenceListProps) {
 
                 <div className="flex items-center justify-between text-sm text-(--ink-muted)">
                     <span data-testid="ai-impact-evidence-count">
-                        {data ? `${data.total} AI-attributed PRs` : ""}
+                        {data ? `Showing ${rows.length} PRs on this page` : ""}
                     </span>
                     <div className="flex gap-2">
                         <button

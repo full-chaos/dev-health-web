@@ -47,7 +47,7 @@ test.describe("AI Impact PR evidence", () => {
         await expect(rows).toHaveCount(3);
         await expect(list.getByTestId("ai-attribution-badge").first()).toBeVisible();
         await expect(list.getByTestId("ai-impact-evidence-count")).toHaveText(
-            /3 AI-attributed PRs/,
+            /Showing 3 PRs on this page/,
         );
     });
 
