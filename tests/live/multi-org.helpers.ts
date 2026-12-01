@@ -123,3 +123,16 @@ export async function signInWithOrg(page: Page, email: string, orgId: string): P
     );
     expect(await sessionOrgId(page), "the session organization after the sign-in").toBe(orgId);
 }
+
+const SWITCH_ROUTE = "/api/auth/switch-org";
+
+/** Picks an organization in the shell's select and returns the status of the switch request it sends. */
+export async function pickOrg(page: Page, orgId: string): Promise<number> {
+    const answer = page.waitForResponse(
+        (response) =>
+            new URL(response.url()).pathname === SWITCH_ROUTE &&
+            response.request().method() === "POST",
+    );
+    await page.locator("#org-switcher").selectOption(orgId);
+    return (await answer).status();
+}
