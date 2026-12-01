@@ -1,6 +1,7 @@
 "use server";
 
 import { adminApi, AdminApiError } from "../api";
+import { pageFromOffset } from "../api/listPage";
 import { UserFacingActionError } from "@/lib/actionFailure";
 import type { ActionResult } from "@/lib/result";
 import { ORG_MEMBER_ROLES, USER_CREATE_ROLES } from "../types";
@@ -168,10 +169,11 @@ export async function getImpersonationStatus(): Promise<
 
 // ---- Superadmin: Organization Management ----
 
-export async function listOrganizations(): Promise<ActionResult<Organization[]>> {
+export async function listOrganizations(offset?: number): Promise<ActionResult<Organization[]>> {
     return withErrorHandling(async () => {
+        const page = pageFromOffset(offset);
         const token = await requireSuperuserToken({ action: "admin.orgs" });
-        return adminApi.orgs.list(token);
+        return adminApi.orgs.list(token, undefined, page);
     });
 }
 

@@ -1,7 +1,7 @@
 import { READ_FAILED_MESSAGE } from "@/lib/readFailure";
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/AdminHeader";
-import { UserTable } from "@/components/superadmin/UserTable";
+import { UserList } from "@/components/superadmin/UserList";
 import { listPlatformUsers } from "@/lib/admin/server";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { Notice } from "@/components/ui/Notice";
@@ -66,7 +66,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
                     </Link>
                 </div>
             </AdminHeader>
-            <UserTable users={users || []} />
+            <UserList key={query} users={users || []} query={query || undefined} />
         </div>
     );
 }
