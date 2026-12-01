@@ -37,7 +37,7 @@ function RunCountsLine({ counts }: { counts: PipelineRunCounts }) {
         counts.unfinished !== null && counts.unfinishedStale !== null && counts.unfinishedStale > 0;
     return (
         <div data-testid="testops-run-counts" className="mt-3 flex flex-col gap-1 text-body-sm">
-            <p className="text-(--ink)">
+            <p>
                 {`Completed ${formatCount(counts.completed)} · Cancelled ${formatCount(counts.cancelled)} · Skipped ${formatCount(counts.skipped)} · Unfinished ${formatCount(counts.unfinished)}`}
             </p>
             {showStaleNote ? (

@@ -360,7 +360,7 @@
         "sentry": 0
     },
     "src/lib/testops/fetchers.ts": {
-        "log": 14,
+        "log": 15,
         "sentry": 0
     },
     "src/lib/webVitals.ts": {
