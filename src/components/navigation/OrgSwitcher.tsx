@@ -164,7 +164,6 @@ export function OrgSwitcher({ onActiveOrganizationChange }: OrgSwitcherProps = {
                 body: JSON.stringify({ org_id: orgId }),
             });
             if (!response.ok) {
-                setError("Could not switch organization");
                 return;
             }
             const data = (await response.json()) as SwitchOrgResponse;
