@@ -31,8 +31,9 @@ describe("agentCreatedTrend", () => {
     });
 });
 
-// CHAOS-7983 (A2): with the `day` the API now returns, the label is the calendar date. One point per
-// row is kept (rows are per repository, team and bucket, so a date can repeat): no per-day sum.
+// CHAOS-7983 (A2): with the `day` the API now returns, the label is the calendar date. Rows are per
+// repository, team and bucket, so a date can repeat; the counts are additive (each owning team holds
+// its share of a pull request), so one day gives one point, the sum of its rows.
 describe("agentCreatedTrend with day", () => {
     it("labels each point by its date, in the order the rows arrive", () => {
         expect(
@@ -47,15 +48,26 @@ describe("agentCreatedTrend with day", () => {
         ]);
     });
 
-    it("keeps two rows of the same date as two points, never a sum", () => {
+    it("sums two team rows of the same date into one point", () => {
         expect(
             agentCreatedTrend([
-                row("agent_created", 4, { day: "2026-08-02" }),
-                row("agent_created", 6, { day: "2026-08-02" }),
+                row("agent_created", 4, { day: "2026-08-02", teamId: "team-a" }),
+                row("agent_created", 6, { day: "2026-08-02", teamId: "team-b" }),
+                row("human", 9, { day: "2026-08-02", teamId: "team-a" }),
+            ]),
+        ).toEqual([{ day: "2026-08-02", label: "Aug 2", value: 10 }]);
+    });
+
+    it("keeps one team's row as its own value, one point per day in arrival order", () => {
+        expect(
+            agentCreatedTrend([
+                row("agent_created", 4, { day: "2026-08-02", teamId: "team-a" }),
+                row("agent_created", 3, { day: "2026-08-01", teamId: "team-a" }),
+                row("agent_created", 2, { day: "2026-08-02", teamId: "team-b" }),
             ]),
         ).toEqual([
-            { day: "2026-08-02", label: "Aug 2", value: 4 },
             { day: "2026-08-02", label: "Aug 2", value: 6 },
+            { day: "2026-08-01", label: "Aug 1", value: 3 },
         ]);
     });
 

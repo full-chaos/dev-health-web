@@ -93,20 +93,31 @@ export function formatReviewTrendDay(day: string) {
 }
 
 /**
- * One point per agent_created row, labelled with the row's calendar date (CHAOS-7983, A2). Rows are
- * per repository, team and bucket, so a date can repeat: points are never summed per day (a
- * repository with two owning teams would count a PR twice, and the web cannot tell). A row without a
- * `day` keeps its 1-based row index as the label rather than getting a made-up date.
+ * One point per calendar day for the agent_created rows (CHAOS-7984). Rows are per repository, team
+ * and bucket, so a date repeats; the counts are additive (each owning team holds its share of a pull
+ * request, CHAOS-9604), so a day's point is the sum of its rows. Points keep the order of each day's
+ * first row. A row without a `day` keeps its 1-based row index as the label rather than getting a
+ * made-up date, and is never merged.
  */
 export function agentCreatedTrend(rows: AiImpactBucketRow[]) {
-    return rows
-        .filter((row) => bucketEquals(row.bucket, "AGENT_CREATED"))
-        .map((row, index) =>
-            row.day
-                ? // `day` is the chart's sort key (ISO, so the line runs in date order); `label` is what the axis shows.
-                  { day: row.day, label: formatReviewTrendDay(row.day), value: row.prsTotal }
-                : { day: String(index + 1), value: row.prsTotal },
-        );
+    const points: { day: string; label?: string; value: number }[] = [];
+    const byDay = new Map<string, { day: string; label?: string; value: number }>();
+    rows.filter((row) => bucketEquals(row.bucket, "AGENT_CREATED")).forEach((row, index) => {
+        if (!row.day) {
+            points.push({ day: String(index + 1), value: row.prsTotal });
+            return;
+        }
+        const seen = byDay.get(row.day);
+        if (seen) {
+            seen.value += row.prsTotal;
+            return;
+        }
+        // `day` is the chart's sort key (ISO, so the line runs in date order); `label` is what the axis shows.
+        const point = { day: row.day, label: formatReviewTrendDay(row.day), value: row.prsTotal };
+        byDay.set(row.day, point);
+        points.push(point);
+    });
+    return points;
 }
 
 export function leverageSeries(components?: AiLeverageComponents | null) {
