@@ -13,6 +13,7 @@ import {
     addMember,
     createOrg,
     createUserWithoutOrg,
+    pickOrg,
     removeMember,
     sessionOrgId,
     signInWithOrg,
@@ -23,19 +24,6 @@ test.describe.configure({ mode: "serial", retries: 0 });
 test.setTimeout(180_000);
 
 const SWITCH_ROUTE = "/api/auth/switch-org";
-
-function isSwitchPost(response: { url: () => string; request: () => { method: () => string } }) {
-    return (
-        new URL(response.url()).pathname === SWITCH_ROUTE && response.request().method() === "POST"
-    );
-}
-
-// Picks an organization in the shell's select and returns the status of the switch request it sends.
-async function pickOrg(page: Page, orgId: string): Promise<number> {
-    const answer = page.waitForResponse(isSwitchPost);
-    await page.locator("#org-switcher").selectOption(orgId);
-    return (await answer).status();
-}
 
 // The one UI sign-in of the file; every cell below uses this session.
 async function signedInPage(
