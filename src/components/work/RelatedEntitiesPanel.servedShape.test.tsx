@@ -187,6 +187,55 @@ describe("RelatedEntitiesPanel on the node types ops serves", () => {
         expect(screen.getByText("synthetic evidence")).toBeInTheDocument();
     });
 
+    it("renders an unnamed-route entity type as plain text with no link", () => {
+        render(
+            <RelatedEntitiesPanel
+                rootType="PR"
+                rootId="repo-1:7"
+                investment={investment}
+                drilldown={drilldown([
+                    {
+                        edgeId: "pr_file:1",
+                        sourceType: "pr",
+                        sourceId: "repo-1:7",
+                        targetType: "file",
+                        targetId: "src/synthetic.ts",
+                        edgeType: "touches",
+                        confidence: 0.9,
+                        source: "synthetic",
+                        evidence: "synthetic evidence",
+                    },
+                ])}
+            />,
+        );
+        expect(screen.getByText(/synthetic\.ts/)).toBeInTheDocument();
+        expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it("control: a named-route type (commit) keeps its link", () => {
+        render(
+            <RelatedEntitiesPanel
+                rootType="PR"
+                rootId="repo-1:7"
+                investment={investment}
+                drilldown={drilldown([
+                    {
+                        edgeId: "pr_commit:1",
+                        sourceType: "pr",
+                        sourceId: "repo-1:7",
+                        targetType: "commit",
+                        targetId: "abc123",
+                        edgeType: "contains",
+                        confidence: 0.9,
+                        source: "synthetic",
+                        evidence: "synthetic evidence",
+                    },
+                ])}
+            />,
+        );
+        expect(screen.getByRole("link", { name: /abc123/ })).toBeInTheDocument();
+    });
+
     it("control: no edges keeps the empty state", () => {
         render(
             <RelatedEntitiesPanel
