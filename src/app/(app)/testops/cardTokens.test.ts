@@ -29,7 +29,8 @@ describe("TestOps cards use the theme tokens", () => {
 
     it("keeps the Pipelines denominators note: with the trend chart and with Failure patterns", () => {
         const source = readFileSync(join(root, "pipelines/page.tsx"), "utf8").replace(/\s+/g, " ");
-        expect(source).toContain("need not sum to 100%");
+        expect(source).toContain("are shares of <em>completed</em> pipeline runs.");
+        expect(source).not.toContain("need not sum to 100%");
         // The second half of the note is the description of the shared Failure patterns card.
         expect(source).toContain("<FailurePatternsCard");
         const card = readFileSync(

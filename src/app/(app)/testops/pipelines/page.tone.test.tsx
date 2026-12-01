@@ -20,6 +20,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api/system", () => ({ checkApiHealth: mockCheckApiHealth }));
 vi.mock("@/lib/testops/fetchers", () => ({
     fetchTestOpsData: mockFetchTestOpsData,
+    fetchPipelineRunCounts: vi.fn().mockResolvedValue({ unavailable: true }),
     fetchJobFailures: mockFetchJobFailures,
 }));
 vi.mock("@/lib/config", async (importOriginal) => ({

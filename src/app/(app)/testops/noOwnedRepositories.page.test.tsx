@@ -29,6 +29,7 @@ vi.mock("@/lib/labels/entityLabel", () => ({
 }));
 vi.mock("@/lib/testops/fetchers", () => ({
     fetchTestOpsData: mocks.data,
+    fetchPipelineRunCounts: vi.fn().mockResolvedValue({ unavailable: true }),
     fetchJobFailures: mocks.jobs,
     fetchTestWindow: mocks.window,
     fetchCoverageMetrics: mocks.coverage,
