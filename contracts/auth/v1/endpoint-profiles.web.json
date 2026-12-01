@@ -638,7 +638,7 @@
             "service": "dev-health-web",
             "source": {
                 "file": "src/app/api/feedback/route.ts",
-                "line": 51
+                "line": 41
             },
             "classification": "protected",
             "public_rationale": null,
@@ -647,8 +647,8 @@
                 "description": "Origin check against NEXTAUTH_URL (best-effort, only when both headers present), then session.access_token presence check (used only as a login gate -- NOT forwarded onward; the outbound Linear API call uses a static server-side LINEAR_API_KEY, not the caller's token).",
                 "anchor": {
                     "path": "src/app/api/feedback/route.ts",
-                    "line": 52,
-                    "line_end": 86
+                    "line": 42,
+                    "line_end": 76
                 }
             },
             "token_shape": {
@@ -678,8 +678,8 @@
             "entitlement_requirement": null,
             "disclosure_behavior": "Generic 500 on any Linear API failure; upstream error text is not surfaced to the caller (line 174-181).",
             "gaps": [
-                "current_state_cache_behavior: searched the source from src/app/api/feedback/route.ts:51 to the next export for a cache directive (case-insensitive) (pattern (?i)Cache-Control|cache:|revalidate|no-store); not determined.",
-                "entitlement_requirement: searched the source from src/app/api/feedback/route.ts:51 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); reachability through shared helpers was not traced; not determined."
+                "current_state_cache_behavior: searched the source from src/app/api/feedback/route.ts:41 to the next export for a cache directive (case-insensitive) (pattern (?i)Cache-Control|cache:|revalidate|no-store); not determined.",
+                "entitlement_requirement: searched the source from src/app/api/feedback/route.ts:41 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); reachability through shared helpers was not traced; not determined."
             ]
         },
         {

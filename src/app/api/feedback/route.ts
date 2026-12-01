@@ -9,13 +9,12 @@ import { isRateLimited } from "@/lib/rate-limit";
 
 const LINEAR_ENDPOINT = "https://api.linear.app/graphql";
 
-const ISSUE_CREATE_MUTATION = `
-  mutation IssueCreate($input: IssueCreateInput!) {
-    issueCreate(input: $input) {
+const CUSTOMER_NEED_CREATE_MUTATION = `
+  mutation CustomerNeedCreate($input: CustomerNeedCreateInput!) {
+    customerNeedCreate(input: $input) {
       success
-      issue {
+      need {
         id
-        identifier
         url
       }
     }
@@ -23,20 +22,11 @@ const ISSUE_CREATE_MUTATION = `
 `;
 
 function getPriority(type: FeedbackPayload["type"]): number {
-    switch (type) {
-        case "bug":
-            return 2;
-        case "feature":
-            return 3;
-        case "question":
-            return 4;
-        default:
-            return 4;
-    }
+    return type === "bug" ? 1 : 0;
 }
 
-function buildDescription(payload: FeedbackPayload): string {
-    return `${payload.description.trim()}\n\n---\n\n**Feedback Metadata**\n- URL: ${payload.url}\n- User Agent: ${payload.userAgent}\n- Timestamp: ${payload.timestamp}\n- Type: ${payload.type}`;
+function buildBody(payload: FeedbackPayload): string {
+    return `**${payload.title.trim()}**\n\n${payload.description.trim()}\n\n---\n\n**Feedback Metadata**\n- URL: ${payload.url}\n- User Agent: ${payload.userAgent}\n- Timestamp: ${payload.timestamp}\n- Type: ${payload.type}`;
 }
 
 function badRequest(error: string) {
@@ -122,12 +112,10 @@ export async function POST(request: Request) {
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
-                query: ISSUE_CREATE_MUTATION,
+                query: CUSTOMER_NEED_CREATE_MUTATION,
                 variables: {
                     input: {
-                        teamId: linearTeamId,
-                        title: payload.title.trim(),
-                        description: buildDescription(payload),
+                        body: buildBody(payload),
                         priority: getPriority(payload.type),
                     },
                 },
@@ -140,12 +128,11 @@ export async function POST(request: Request) {
 
         const linearData = (await linearResponse.json()) as {
             data?: {
-                issueCreate?: {
+                customerNeedCreate?: {
                     success?: boolean;
-                    issue?: {
+                    need?: {
                         id: string;
-                        identifier: string;
-                        url: string;
+                        url: string | null;
                     };
                 };
             };
@@ -157,17 +144,17 @@ export async function POST(request: Request) {
             throw new Error(message);
         }
 
-        const issueCreate = linearData.data?.issueCreate;
-        const issue = issueCreate?.issue;
+        const needCreate = linearData.data?.customerNeedCreate;
+        const need = needCreate?.need;
 
-        if (!issueCreate?.success || !issue) {
+        if (!needCreate?.success || !need) {
             throw new Error(ApiErrors.FailedToCreateIssue);
         }
 
         const response: FeedbackResponse = {
             success: true,
-            issueId: issue.identifier,
-            issueUrl: issue.url,
+            issueId: need.id,
+            issueUrl: need.url ?? undefined,
         };
 
         return NextResponse.json(response);
