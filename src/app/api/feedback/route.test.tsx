@@ -24,12 +24,11 @@ const payload = {
 
 const mockLinearResponse = {
     data: {
-        issueCreate: {
+        customerNeedCreate: {
             success: true,
-            issue: {
-                id: "issue-1",
-                identifier: "CHAOS-879",
-                url: "https://linear.app/chaos/issue/CHAOS-879",
+            need: {
+                id: "need-1",
+                url: "https://linear.app/chaos/customer-request/need-1",
             },
         },
     },
@@ -99,5 +98,56 @@ describe("POST /api/feedback CSRF origin validation", () => {
         const response = await POST(request);
 
         expect(response.status).toBe(200);
+    });
+});
+
+describe("POST /api/feedback Linear mutation", () => {
+    beforeEach(() => {
+        process.env.LINEAR_API_KEY = "linear-key";
+        process.env.LINEAR_TEAM_ID = "team-id";
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.clearAllMocks();
+        delete process.env.LINEAR_API_KEY;
+        delete process.env.LINEAR_TEAM_ID;
+    });
+
+    it("creates a customer request, not an issue", async () => {
+        const fetchMock = vi.fn(
+            async () => new Response(JSON.stringify(mockLinearResponse), { status: 200 }),
+        );
+        vi.stubGlobal("fetch", fetchMock);
+
+        const response = await POST(
+            new Request("http://localhost/api/feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({
+            success: true,
+            issueId: "need-1",
+            issueUrl: "https://linear.app/chaos/customer-request/need-1",
+        });
+
+        const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+        expect(calls).toHaveLength(1);
+        const sent = JSON.parse(calls[0][1].body as string) as {
+            query: string;
+            variables: { input: Record<string, unknown> };
+        };
+        expect(sent.query).toContain("customerNeedCreate(input: $input)");
+        expect(sent.query).not.toContain("issueCreate");
+        expect(sent.variables.input).toEqual({
+            body: expect.stringContaining("Feedback title"),
+            priority: 1,
+        });
+        expect(sent.variables.input.body).toContain("Feedback description");
+        expect(sent.variables.input.body).toContain("Type: bug");
     });
 });
