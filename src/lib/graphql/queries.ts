@@ -220,6 +220,9 @@ query CompoundingRisk(
         ownershipGini
         singleOwnerRatio
         reviewLatencyP90h
+        mergedPrs30d
+        reviewedPrs30d
+        reviewShare30d
       }
       weights {
         churn

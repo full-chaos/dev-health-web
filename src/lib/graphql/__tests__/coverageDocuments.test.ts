@@ -25,7 +25,7 @@ describe("registered document texts", () => {
             fixture("compoundingrisk_captured.graphql").trim(),
         );
         expect(sha256Trim(wireForm(COMPOUNDING_RISK_QUERY))).toBe(
-            "6bb6a6de9cc77faa27f47c2646436f67cfbd0558f3deded569e44f77689bc460",
+            "a1d32505ceafeb0f1a8c66306591b7fd60d0830bc945ac81ea7df44af8ed8665",
         );
     });
 });
@@ -42,7 +42,10 @@ describe("schema copy coverage and repoFilterApplied (CHAOS-9078)", () => {
         ["HomeSignal", "coverage"],
         ["MetricDelta", "repoFilterApplied"],
         ["HomeSignal", "repoFilterApplied"],
+        ["CompoundingRiskComponents", "mergedPrs30d"],
+        ["CompoundingRiskComponents", "reviewedPrs30d"],
+        ["CompoundingRiskComponents", "reviewShare30d"],
     ])("%s.%s is served and nullable", (type, field) => {
-        expect(typeOf(type, field)).toBe(field === "coverage" ? "Float" : "Boolean");
+        expect(typeOf(type, field)).toBe(field === "repoFilterApplied" ? "Boolean" : "Float");
     });
 });

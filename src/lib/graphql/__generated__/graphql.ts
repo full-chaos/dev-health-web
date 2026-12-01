@@ -119,7 +119,7 @@ export type CompoundingRiskQueryVariables = Exact<{
 }>;
 
 
-export type CompoundingRiskQuery = { compoundingRisk: { __typename: 'CompoundingRiskResult', orgId: string, breakout: CompoundingRiskScope, generatedAt: string, rows: Array<{ __typename: 'CompoundingRiskPoint', day: string, scope: CompoundingRiskScope, scopeId: string, scopeLabel: string, score: number | null, coverage: number | null, severity: CompoundingRiskSeverity, computedAt: string, components: { __typename: 'CompoundingRiskComponents', churnNorm: number | null, complexityNorm: number | null, ownershipNorm: number | null, reviewNorm: number | null, reworkChurn: number | null, complexityDelta: number | null, ownershipGini: number | null, singleOwnerRatio: number | null, reviewLatencyP90h: number | null }, weights: { __typename: 'CompoundingRiskWeights', churn: number, complexity: number, ownership: number, review: number }, thresholds: { __typename: 'CompoundingRiskThresholds', elevated: number, high: number } }>, trend: Array<{ __typename: 'CompoundingRiskTrendPoint', day: string, score: number | null, severity: CompoundingRiskSeverity }> } };
+export type CompoundingRiskQuery = { compoundingRisk: { __typename: 'CompoundingRiskResult', orgId: string, breakout: CompoundingRiskScope, generatedAt: string, rows: Array<{ __typename: 'CompoundingRiskPoint', day: string, scope: CompoundingRiskScope, scopeId: string, scopeLabel: string, score: number | null, coverage: number | null, severity: CompoundingRiskSeverity, computedAt: string, components: { __typename: 'CompoundingRiskComponents', churnNorm: number | null, complexityNorm: number | null, ownershipNorm: number | null, reviewNorm: number | null, reworkChurn: number | null, complexityDelta: number | null, ownershipGini: number | null, singleOwnerRatio: number | null, reviewLatencyP90h: number | null, mergedPrs30d: number | null, reviewedPrs30d: number | null, reviewShare30d: number | null }, weights: { __typename: 'CompoundingRiskWeights', churn: number, complexity: number, ownership: number, review: number }, thresholds: { __typename: 'CompoundingRiskThresholds', elevated: number, high: number } }>, trend: Array<{ __typename: 'CompoundingRiskTrendPoint', day: string, score: number | null, severity: CompoundingRiskSeverity }> } };
 
 export type HomeQueryVariables = Exact<{
   orgId: string;
@@ -250,6 +250,9 @@ export const CompoundingRiskDocument = new TypedDocumentString(`
         ownershipGini
         singleOwnerRatio
         reviewLatencyP90h
+        mergedPrs30d
+        reviewedPrs30d
+        reviewShare30d
         __typename
       }
       weights {
