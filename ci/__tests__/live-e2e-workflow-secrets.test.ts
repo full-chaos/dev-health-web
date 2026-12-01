@@ -47,11 +47,15 @@ describe("live-e2e workflow keeps bearers and CA trust out of the wrong places",
         }
     });
 
-    it("selects both auth specs and excludes web decisions from auth journeys", () => {
+    it("selects the auth specs and excludes web decisions from auth journeys", () => {
         const pattern = liveConfig.match(/const AUTH_JOURNEY_SPECS = \/(.+)\//)?.[1];
         expect(pattern).toBeDefined();
         const matcher = new RegExp(pattern!);
-        for (const file of ["auth-signin-live.spec.ts", "auth-recovery-live.spec.ts"]) {
+        for (const file of [
+            "auth-signin-live.spec.ts",
+            "auth-recovery-live.spec.ts",
+            "auth-orgswitch-live.spec.ts",
+        ]) {
             expect(matcher.test(file)).toBe(true);
         }
         for (const file of [
