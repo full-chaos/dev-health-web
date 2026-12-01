@@ -11,10 +11,13 @@ import type {
 import { getSessionContext, withErrorHandling } from "./_shared";
 import { requirePagerDutyCreationEntitlement } from "./canonicalIncidentIngestion";
 
+let firstToken: string | undefined;
+
 export async function listCredentials(): Promise<ActionResult<IntegrationCredential[]>> {
     return withErrorHandling(async () => {
         const { token, orgId } = await getSessionContext();
-        return adminApi.credentials.list(token, orgId);
+        firstToken ??= token;
+        return adminApi.credentials.list(firstToken, orgId);
     });
 }
 
