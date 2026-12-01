@@ -27,8 +27,10 @@ import {
 } from "./queries";
 import { mapRiskMetricsPayload, type RiskMetricsResult } from "./risk-metrics";
 import { TestOpsData } from "./types";
+import { buildPipelineRunCounts, hasRunCountsData, type PipelineRunCountsState } from "./runCounts";
 import {
     SAMPLE_PIPELINES_DATA,
+    SAMPLE_PIPELINE_RUN_COUNTS,
     SAMPLE_TESTS_DATA,
     SAMPLE_COVERAGE_BASELINES,
     SAMPLE_COVERAGE_DATA,
@@ -130,6 +132,35 @@ export async function fetchTestOpsData(
             coverage: EMPTY_ANALYTICS,
             fetchFailed: true,
         };
+    }
+}
+
+/**
+ * The run counts of the Pipelines tab, in a read of their own: the API serves these measures only
+ * after its roll, and a refusal must not fail the rest of the page. It sends the registered
+ * TestOpsPipeline document with the count measures in the variables. Any failure, and an answer
+ * with no count series, is `{ unavailable: true }` (no counts line), never a count of 0.
+ */
+export async function fetchPipelineRunCounts(
+    batch: AnalyticsRequestInput,
+    isTestMode: boolean = false,
+    orgIdOverride?: string,
+): Promise<PipelineRunCountsState> {
+    if (isTestMode) {
+        return { counts: buildPipelineRunCounts(SAMPLE_PIPELINE_RUN_COUNTS.timeseries) };
+    }
+    try {
+        const orgId = await resolveOrgId(orgIdOverride);
+        const res = await graphqlFetch<{ analytics: AnalyticsResult }>(TESTOPS_PIPELINE_QUERY, {
+            orgId,
+            batch,
+        });
+        const timeseries = res.analytics?.timeseries ?? [];
+        if (!hasRunCountsData(timeseries)) return { unavailable: true };
+        return { counts: buildPipelineRunCounts(timeseries) };
+    } catch (error) {
+        logger.error({ err: error }, "Failed to fetch pipeline run counts");
+        return { unavailable: true };
     }
 }
 

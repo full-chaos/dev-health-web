@@ -10,6 +10,7 @@ vi.mock("@/lib/graphql/urqlClient", () => ({
 }));
 
 import {
+    fetchPipelineRunCounts,
     fetchRiskMetrics,
     fetchTestOpsData,
     fetchCoverageMetrics,
@@ -724,5 +725,47 @@ describe("fetchTestOpsData reads the tests from the scoped TestOpsPipeline answe
             result.tests.timeseries.find((s) => s.measure === "TEST_SUITE_DURATION_P95")?.buckets[0]
                 .value,
         ).toBe(10);
+    });
+});
+
+describe("fetchPipelineRunCounts degrade (CHAOS-14021)", () => {
+    const batch = { timeseries: [], breakdowns: [] };
+    beforeEach(() => {
+        vi.mocked(graphqlFetch).mockReset();
+    });
+
+    it("a refused read is unavailable, not a thrown error", async () => {
+        vi.mocked(graphqlFetch).mockRejectedValue(new Error("unknown measure"));
+        await expect(fetchPipelineRunCounts(batch, false, "org-1")).resolves.toEqual({
+            unavailable: true,
+        });
+    });
+
+    it("an answer with no count series is unavailable", async () => {
+        vi.mocked(graphqlFetch).mockResolvedValue({
+            analytics: { timeseries: [], breakdowns: [] },
+        });
+        await expect(fetchPipelineRunCounts(batch, false, "org-1")).resolves.toEqual({
+            unavailable: true,
+        });
+    });
+
+    it("a served answer gives the window counts", async () => {
+        vi.mocked(graphqlFetch).mockResolvedValue({
+            analytics: {
+                timeseries: [
+                    {
+                        dimension: "TEAM",
+                        dimensionValue: "all",
+                        scope: "ORG",
+                        measure: "PIPELINE_COMPLETED_RUNS",
+                        buckets: [{ date: "2026-09-01", value: 7 }],
+                    },
+                ],
+                breakdowns: [],
+            },
+        });
+        const res = await fetchPipelineRunCounts(batch, false, "org-1");
+        expect(res).toMatchObject({ counts: { completed: 7, cancelled: null } });
     });
 });

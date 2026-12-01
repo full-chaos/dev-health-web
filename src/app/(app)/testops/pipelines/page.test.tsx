@@ -3,11 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { cleanup, render, screen, within } from "@/test/utils";
 
-const { mockCheckApiHealth, mockFetchTestOpsData, rateChartSpy } = vi.hoisted(() => ({
-    mockCheckApiHealth: vi.fn(),
-    mockFetchTestOpsData: vi.fn(),
-    rateChartSpy: vi.fn(),
-}));
+const { mockCheckApiHealth, mockFetchTestOpsData, mockFetchRunCounts, rateChartSpy } = vi.hoisted(
+    () => ({
+        mockCheckApiHealth: vi.fn(),
+        mockFetchTestOpsData: vi.fn(),
+        mockFetchRunCounts: vi.fn(),
+        rateChartSpy: vi.fn(),
+    }),
+);
 
 const requireSessionMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth", () => ({ requireSession: requireSessionMock }));
@@ -33,7 +36,10 @@ vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
 }));
 vi.mock("@/lib/api/system", () => ({ checkApiHealth: mockCheckApiHealth }));
-vi.mock("@/lib/testops/fetchers", () => ({ fetchTestOpsData: mockFetchTestOpsData }));
+vi.mock("@/lib/testops/fetchers", () => ({
+    fetchTestOpsData: mockFetchTestOpsData,
+    fetchPipelineRunCounts: mockFetchRunCounts,
+}));
 // The rest of the module stays real: the card's failed-read text loads the logger, which reads it.
 vi.mock("@/lib/config", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/config")>()),
@@ -146,6 +152,15 @@ beforeEach(() => {
     vi.clearAllMocks();
     mockCheckApiHealth.mockResolvedValue({ ok: true });
     mockFetchTestOpsData.mockResolvedValue(served);
+    mockFetchRunCounts.mockResolvedValue({
+        counts: {
+            completed: 40,
+            cancelled: 3,
+            skipped: 2,
+            unfinished: 5,
+            unfinishedStale: 0,
+        },
+    });
 });
 afterEach(cleanup);
 
@@ -213,12 +228,58 @@ describe("TestOps Pipelines page — approved layout", () => {
         expect(screen.queryByText("Success Rate Trend")).toBeNull();
     });
 
+    it("draws the run counts line under the chart: completed, cancelled, skipped, unfinished", async () => {
+        await renderPage();
+        const trends = screen.getByTestId("testops-pipeline-trends");
+        const line = within(trends).getByTestId("testops-run-counts");
+        expect(line).toHaveTextContent("Completed 40 · Cancelled 3 · Skipped 2 · Unfinished 5");
+        expect(before(within(trends).getByTestId("rate-trend-chart"), line)).toBe(true);
+        expect(line).not.toHaveTextContent("not re-read");
+    });
+
+    it("shows 'Not reported' for a null count, never 0", async () => {
+        mockFetchRunCounts.mockResolvedValue({
+            counts: {
+                completed: 40,
+                cancelled: 0,
+                skipped: null,
+                unfinished: null,
+                unfinishedStale: null,
+            },
+        });
+        await renderPage();
+        const line = screen.getByTestId("testops-run-counts");
+        expect(line).toHaveTextContent(
+            "Completed 40 · Cancelled 0 · Skipped Not reported · Unfinished Not reported",
+        );
+        expect(line).not.toHaveTextContent("not re-read");
+    });
+
+    it("shows the stale-unfinished note only when stale runs are served", async () => {
+        mockFetchRunCounts.mockResolvedValue({
+            counts: { completed: 40, cancelled: 3, skipped: 2, unfinished: 5, unfinishedStale: 2 },
+        });
+        await renderPage();
+        expect(screen.getByTestId("testops-run-counts")).toHaveTextContent(
+            "2 of 5 unfinished runs were not re-read in 6 hours and may be finished",
+        );
+    });
+
+    it("draws no counts line when the counts read is unavailable, and the rest of the page stays", async () => {
+        mockFetchRunCounts.mockResolvedValue({ unavailable: true });
+        await renderPage();
+        expect(screen.queryByTestId("testops-run-counts")).toBeNull();
+        expect(screen.getByTestId("rate-trend-chart")).toBeInTheDocument();
+        expect(screen.queryByText("Pipeline trend could not be loaded")).toBeNull();
+    });
+
     it("keeps the denominators note: with the chart and with Failure patterns", async () => {
         await renderPage();
         const trends = screen.getByTestId("testops-pipeline-trends");
         expect(trends).toHaveTextContent(
-            "Success Rate and Failure Rate are shares of completed pipeline runs and need not sum to 100% — runs can be cancelled or skipped.",
+            "Success Rate and Failure Rate are shares of completed pipeline runs.",
         );
+        expect(trends).not.toHaveTextContent("need not sum to 100%");
         expect(screen.getByTestId("testops-failure-patterns")).toHaveTextContent(
             "a different denominator from the headline Failure Rate, so the figures are not directly comparable",
         );
