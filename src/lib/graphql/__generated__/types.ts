@@ -2603,6 +2603,8 @@ export type TestOpsRiskResult = {
   confidenceSpark: Array<TestOpsRiskSparkPoint>;
   dragDelta?: Maybe<Scalars['Float']['output']>;
   dragSpark: Array<TestOpsRiskSparkPoint>;
+  /** Why the answer is empty, one value for the whole answer, set by the server and never derived by a client (CHAOS-9098). team_owns_no_repository: ``teamIds`` selects teams that together own no repository (team_repo_ownership, as of now). Null when ``teamIds`` is not set, and when the selected teams own one or more repositories, also when the window has no rows. */
+  filterEmptyReason?: Maybe<Scalars['String']['output']>;
   orgId: Scalars['String']['output'];
   pipelineStability?: Maybe<Scalars['Float']['output']>;
   quadrantData: Array<TestOpsRiskQuadrantPoint>;
