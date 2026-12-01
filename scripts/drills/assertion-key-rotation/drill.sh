@@ -37,7 +37,7 @@ setup() {
     kubectl -n acr-trial-data get secret ghcr-pull -o json |
         jq '{apiVersion,kind,type,data,metadata:{name:.metadata.name}}' | k apply -f - >/dev/null
     local f
-    for f in pg-admin pg-runtime ch-pass ent-token; do
+    for f in pg-admin pg-runtime ch-pass; do
         [ -e "$sec/$f" ] || head -c 24 /dev/urandom | base64 | tr -d '/+=\n' >"$sec/$f"
     done
     [ -e "$sec/evid" ] || head -c 32 /dev/urandom | base64 >"$sec/evid"
@@ -47,7 +47,7 @@ setup() {
     drill jwks "$DRILL_DIR/web-jwks.json" "kid-old=$keys/kid-old.x"
     k create configmap jwks-seed --from-file=web-jwks.json="$DRILL_DIR/web-jwks.json" --dry-run=client -o yaml | k apply -f - >/dev/null
     k create secret generic stack-secrets --from-file=pg-admin="$sec/pg-admin" --from-file=pg-runtime="$sec/pg-runtime" \
-        --from-file=ent-token="$sec/ent-token" --from-file=ch-pass="$sec/ch-pass" --from-file=evid="$sec/evid" \
+        --from-file=ch-pass="$sec/ch-pass" --from-file=evid="$sec/evid" \
         --dry-run=client -o yaml | k apply -f - >/dev/null
     sed "s#ghcr.io/full-chaos/dev-health-acr/acr-api@sha256:[0-9a-f]*#$ACR_IMAGE#" "$here/stack.yaml" | k apply -f - >/dev/null
     local i
