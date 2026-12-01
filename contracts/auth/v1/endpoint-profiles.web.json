@@ -678,8 +678,8 @@
             "entitlement_requirement": null,
             "disclosure_behavior": "Generic 500 on any Linear API failure; upstream error text is not surfaced to the caller (line 174-181).",
             "gaps": [
-                "current_state_cache_behavior: searched the source from src/app/api/feedback/route.ts:51 to the next export for a cache directive (case-insensitive) (pattern (?i)Cache-Control|cache:|revalidate|no-store); not determined.",
-                "entitlement_requirement: searched the source from src/app/api/feedback/route.ts:51 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); reachability through shared helpers was not traced; not determined."
+                "current_state_cache_behavior: searched the source from src/app/api/feedback/route.ts:41 to the next export for a cache directive (case-insensitive) (pattern (?i)Cache-Control|cache:|revalidate|no-store); not determined.",
+                "entitlement_requirement: searched the source from src/app/api/feedback/route.ts:41 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); reachability through shared helpers was not traced; not determined."
             ]
         },
         {
