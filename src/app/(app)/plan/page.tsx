@@ -137,7 +137,15 @@ function RiskInset({ forecast }: { forecast: ThroughputForecast }) {
         );
     }
     // "No elevated risk" says every named check is healthy: it is not said while one of them has no rows.
-    if (hasUnmeasuredCheck(forecast)) return null;
+    if (hasUnmeasuredCheck(forecast)) {
+        return (
+            <Inset data-testid="risk-inset">
+                <p className="text-[0.8125rem] text-(--ink-muted)">
+                    Not every risk check had data for this window.
+                </p>
+            </Inset>
+        );
+    }
     const [wip, review, incident] = risks.map((risk) => thresholdText(risk) ?? "not reported");
     return (
         <Inset title="No elevated risk" data-testid="risk-inset">
