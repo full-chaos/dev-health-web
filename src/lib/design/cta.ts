@@ -406,6 +406,8 @@ export const CTA_LABELS = {
     createOrganization: "Create Organization",
     orgAdminSettings: "Org Admin Settings",
     search: "Search",
+    /** Superadmin org and user lists: read the next page (CHAOS-14683). */
+    loadMore: "Load more",
     createUser: "Create User",
     createServiceAccount: "Create service account",
     backToUsers: "Back to Users",

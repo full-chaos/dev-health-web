@@ -1,4 +1,5 @@
 import { request, selfRequest } from "./_request";
+import { pageQuery, type ListPage } from "./listPage";
 import type {
     Organization,
     OrganizationCreate,
@@ -41,8 +42,13 @@ export function normalizeDeletionResult(raw: DeletionResultRaw): DeletionPlan {
 }
 
 export const orgsApi = {
-    list: (token?: string, headerOrgId?: string) =>
-        request<Organization[]>("/orgs?active_only=false", {}, token, headerOrgId),
+    list: (token?: string, headerOrgId?: string, page?: ListPage) =>
+        request<Organization[]>(
+            `/orgs?active_only=false${pageQuery(page)}`,
+            {},
+            token,
+            headerOrgId,
+        ),
 
     get: (orgId: string, token?: string, headerOrgId?: string) =>
         request<Organization>(`/orgs/${orgId}`, {}, token, headerOrgId),

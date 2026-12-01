@@ -1,6 +1,7 @@
 "use server";
 
 import { adminApi } from "../api";
+import { ADMIN_LIST_PAGE_SIZE } from "../api/listPage";
 import type { ActionResult } from "@/lib/result";
 import type { User, UserCreate, UserUpdate } from "../types";
 import { getSessionContext, requireSuperuserToken, withErrorHandling } from "./_shared";
@@ -12,13 +13,22 @@ export async function listUsers(query?: string): Promise<ActionResult<User[]>> {
     });
 }
 
-export async function listPlatformUsers(query?: string): Promise<ActionResult<User[]>> {
+export async function listPlatformUsers(
+    query?: string,
+    offset?: number,
+): Promise<ActionResult<User[]>> {
     return withErrorHandling(async () => {
         const token = await requireSuperuserToken({
             action: "admin.users",
             guard: "platform.users",
         });
-        return adminApi.users.list(token, undefined, query);
+        return adminApi.users.list(
+            token,
+            undefined,
+            query,
+            false,
+            offset === undefined ? undefined : { limit: ADMIN_LIST_PAGE_SIZE, offset },
+        );
     });
 }
 

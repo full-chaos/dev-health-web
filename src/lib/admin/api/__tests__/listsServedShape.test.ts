@@ -40,6 +40,33 @@ describe("org and user lists ask for what the served route filters", () => {
         expect(new URLSearchParams(path.split("?")[1] ?? "").get("q")).toBe("alice");
     });
 
+    const served = (total: number) => async (path: unknown) => {
+        const q = new URLSearchParams(String(path).split("?")[1] ?? "");
+        const limit = Number(q.get("limit") ?? 100);
+        const offset = Number(q.get("offset") ?? 0);
+        return page(0, total).slice(offset, offset + limit);
+    };
+
+    it("orgs: a full served page is followed by the next page via offset", async () => {
+        mockRequest.mockImplementation(served(105) as never);
+        const first = await orgsApi.list("synthetic-token");
+        const next = await orgsApi.list("synthetic-token", undefined, {
+            limit: 100,
+            offset: first.length,
+        });
+        expect(new Set([...first, ...next].map((r) => r.id)).size).toBe(105);
+    });
+
+    it("users: a full served page is followed by the next page via offset", async () => {
+        mockRequest.mockImplementation(served(105) as never);
+        const first = await usersApi.list("synthetic-token");
+        const next = await usersApi.list("synthetic-token", undefined, undefined, false, {
+            limit: 100,
+            offset: first.length,
+        });
+        expect(new Set([...first, ...next].map((r) => r.id)).size).toBe(105);
+    });
+
     it("control: a short served list is returned as is", async () => {
         mockRequest.mockResolvedValue(page(0, 3));
         const all = await usersApi.list("synthetic-token");
