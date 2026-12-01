@@ -7,7 +7,7 @@ const guided =
 // The auth journeys tier: UI sign-in and recovery against auth-service, in their own job (the per-address login limit).
 const authJourneys =
     process.env.LIVE_AUTH_JOURNEYS === "true" || process.env.LIVE_AUTH_JOURNEYS === "1";
-const AUTH_JOURNEY_SPECS = /auth-(signin|recovery)-live\.spec\.ts/;
+const AUTH_JOURNEY_SPECS = /auth-(signin|recovery|orgswitch)-live\.spec\.ts/;
 
 // The auth SSO tier: OIDC and SAML sign-in through the ops IdP stand-in, in its own job (enable-sso edits the stack).
 const authSso = process.env.LIVE_AUTH_SSO === "true" || process.env.LIVE_AUTH_SSO === "1";
