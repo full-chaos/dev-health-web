@@ -252,11 +252,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -293,7 +292,7 @@ describe("POST /api/feedback", () => {
 
         expect(response.status).toBe(200);
         expect(data.success).toBe(true);
-        expect(data.issueId).toBe("ENG-456");
+        expect(data.issueId).toBe("issue-123");
         expect(data.issueUrl).toBe("https://linear.app/issue/ENG-456");
 
         // Verify fetch was called with correct parameters
@@ -307,9 +306,9 @@ describe("POST /api/feedback", () => {
         });
 
         const body = JSON.parse(callArgs[1]?.body as string);
-        expect(body.variables.input.teamId).toBe("team-123");
-        expect(body.variables.input.title).toBe("Test Bug");
-        expect(body.variables.input.priority).toBe(2); // bug priority
+        expect(body.query).toContain("customerNeedCreate");
+        expect(body.variables.input.body).toContain("Test Bug");
+        expect(body.variables.input.priority).toBe(1); // bug priority
     });
 
     it("returns 200 with success response on valid feature submission", async () => {
@@ -321,11 +320,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-789",
-                                    identifier: "ENG-789",
                                     url: "https://linear.app/issue/ENG-789",
                                 },
                             },
@@ -365,7 +363,7 @@ describe("POST /api/feedback", () => {
 
         // Verify priority mapping for feature
         const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
-        expect(body.variables.input.priority).toBe(3); // feature priority
+        expect(body.variables.input.priority).toBe(0); // feature priority
     });
 
     it("returns 200 with success response on valid question submission", async () => {
@@ -377,11 +375,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-999",
-                                    identifier: "ENG-999",
                                     url: "https://linear.app/issue/ENG-999",
                                 },
                             },
@@ -421,7 +418,7 @@ describe("POST /api/feedback", () => {
 
         // Verify priority mapping for question
         const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
-        expect(body.variables.input.priority).toBe(4); // question priority
+        expect(body.variables.input.priority).toBe(0); // question priority
     });
 
     it("includes metadata in description sent to Linear", async () => {
@@ -433,11 +430,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -472,7 +468,7 @@ describe("POST /api/feedback", () => {
         await POST(request);
 
         const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
-        const description = body.variables.input.description;
+        const description = body.variables.input.body;
 
         expect(description).toContain("Original description");
         expect(description).toContain(`URL: ${testUrl}`);
@@ -556,7 +552,7 @@ describe("POST /api/feedback", () => {
         expect(data.error).toBe("Failed to submit feedback");
     });
 
-    it("returns 500 when issueCreate.success is false", async () => {
+    it("returns 500 when customerNeedCreate.success is false", async () => {
         process.env.LINEAR_API_KEY = "key-123";
         process.env.LINEAR_TEAM_ID = "team-123";
 
@@ -565,7 +561,7 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: false,
                             },
                         },
@@ -600,7 +596,7 @@ describe("POST /api/feedback", () => {
         expect(data.error).toBe("Failed to submit feedback");
     });
 
-    it("returns 500 when issue is missing from response", async () => {
+    it("returns 500 when need is missing from response", async () => {
         process.env.LINEAR_API_KEY = "key-123";
         process.env.LINEAR_TEAM_ID = "team-123";
 
@@ -609,9 +605,9 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: null,
+                                need: null,
                             },
                         },
                     }),
@@ -654,11 +650,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -738,11 +733,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "i",
-                                    identifier: "ENG-1",
                                     url: "https://linear.app/i",
                                 },
                             },
@@ -798,11 +792,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "i",
-                                    identifier: "ENG-1",
                                     url: "https://linear.app/i",
                                 },
                             },
@@ -848,11 +841,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -927,11 +919,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -972,11 +963,10 @@ describe("POST /api/feedback", () => {
                 new Response(
                     JSON.stringify({
                         data: {
-                            issueCreate: {
+                            customerNeedCreate: {
                                 success: true,
-                                issue: {
+                                need: {
                                     id: "issue-123",
-                                    identifier: "ENG-456",
                                     url: "https://linear.app/issue/ENG-456",
                                 },
                             },
@@ -1008,7 +998,7 @@ describe("POST /api/feedback", () => {
         expect(response.status).toBe(200);
 
         const body = JSON.parse(mockFetch.mock.calls[0][1]?.body as string);
-        expect(body.variables.input.title).toBe("Test Bug");
-        expect(body.variables.input.description).toContain("Test description");
+        expect(body.variables.input.body).toContain("**Test Bug**");
+        expect(body.variables.input.body).toContain("Test description");
     });
 });
