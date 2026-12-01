@@ -58,10 +58,7 @@ export async function POST(request: Request) {
             { status: response.status, orgId: payload.org_id },
             "switch-org refused by the backend",
         );
-        return NextResponse.json(
-            { error: "Organization switch failed" },
-            { status: response.status },
-        );
+        return NextResponse.json({ error: "Organization switch failed" }, { status: 502 });
     }
     const data: unknown = await response.json().catch((error: unknown) => {
         routeLogger.error(
