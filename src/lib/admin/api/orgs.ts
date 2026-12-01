@@ -1,5 +1,5 @@
 import { request, selfRequest } from "./_request";
-import { pageQuery, type ListPage } from "./listPage";
+import { pageParams, type ListPage } from "./listPage";
 import type {
     Organization,
     OrganizationCreate,
@@ -42,13 +42,11 @@ export function normalizeDeletionResult(raw: DeletionResultRaw): DeletionPlan {
 }
 
 export const orgsApi = {
-    list: (token?: string, headerOrgId?: string, page?: ListPage) =>
-        request<Organization[]>(
-            `/orgs?active_only=false${pageQuery(page)}`,
-            {},
-            token,
-            headerOrgId,
-        ),
+    list: (token?: string, headerOrgId?: string, page?: ListPage) => {
+        const params = new URLSearchParams({ active_only: "false" });
+        pageParams(params, page);
+        return request<Organization[]>(`/orgs?${params.toString()}`, {}, token, headerOrgId);
+    },
 
     get: (orgId: string, token?: string, headerOrgId?: string) =>
         request<Organization>(`/orgs/${orgId}`, {}, token, headerOrgId),

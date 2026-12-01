@@ -1,5 +1,5 @@
 import { request } from "./_request";
-import { type ListPage } from "./listPage";
+import { pageParams, type ListPage } from "./listPage";
 import type { ServiceAccount, ServiceAccountCreate, User, UserCreate, UserUpdate } from "../types";
 
 export const usersApi = {
@@ -9,10 +9,7 @@ export const usersApi = {
             params.set("q", q.trim());
         }
         params.set("active_only", String(activeOnly));
-        if (page) {
-            params.set("limit", String(page.limit));
-            params.set("offset", String(page.offset));
-        }
+        pageParams(params, page);
         return request<User[]>(`/users?${params.toString()}`, {}, token, orgId);
     },
 
