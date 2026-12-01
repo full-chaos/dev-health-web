@@ -409,7 +409,7 @@ describe("Plan overview — an overlay with no rows (CHAOS-14632)", () => {
 
 describe("Plan overview — the summary while a check has no rows (CHAOS-14632)", () => {
     it.each([["wipCongestionState"], ["reviewBottleneckState"], ["incidentLoadState"]])(
-        "%s NO_ROWS with no active risk: no 'No elevated risk' summary",
+        "%s NO_ROWS with no active risk: the summary says not every check had data",
         async (stateKey) => {
             mockForecast.mockResolvedValue(
                 forecast({
@@ -421,7 +421,9 @@ describe("Plan overview — the summary while a check has no rows (CHAOS-14632)"
             );
             await renderPage();
 
-            expect(screen.queryByTestId("risk-inset")).toBeNull();
+            expect(screen.getByTestId("risk-inset")).toHaveTextContent(
+                "Not every risk check had data for this window.",
+            );
             expect(screen.queryByText("No elevated risk")).toBeNull();
             // The rows stay: the card is the three rows only.
             expect(screen.getByTestId("risk-facts")).toBeInTheDocument();
