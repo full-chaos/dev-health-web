@@ -63,8 +63,22 @@ describe("AIImpactEvidenceList", () => {
         expect(screen.getByTestId("ai-impact-evidence-row")).toBeInTheDocument();
         expect(screen.getByTestId("ai-attribution-badge")).toHaveTextContent("AI-assisted");
         expect(screen.getByTestId("ai-impact-evidence-count")).toHaveTextContent(
-            "1 AI-attributed PRs",
+            "Showing 1 PRs on this page",
         );
+    });
+
+    it("labels the page size, not the served total, in the count label", () => {
+        mockUseAIAttributedPrs.mockReturnValue({
+            data: attributedPrs({ total: 1, hasMore: true }),
+            fetching: false,
+            error: undefined,
+        });
+
+        render(<AIImpactEvidenceList filter={filter} />);
+
+        const count = screen.getByTestId("ai-impact-evidence-count");
+        expect(count).toHaveTextContent("Showing 1 PRs on this page");
+        expect(count).not.toHaveTextContent("AI-attributed");
     });
 
     it("shows the degraded sparse-page state when a page is empty but the total is not", () => {
