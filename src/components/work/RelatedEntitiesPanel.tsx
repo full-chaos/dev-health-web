@@ -34,7 +34,7 @@ const entityOrder = ["ISSUE", "PR", "REVIEW_OUTCOME", "COMMIT", "FILE", "DEPLOYM
 
 const normType = (type: string) => type.toUpperCase();
 
-function entityHref(type: string, id: string, repoId?: string | null): string {
+function entityHref(type: string, id: string, repoId?: string | null): string | null {
     switch (normType(type)) {
         case "ISSUE":
             return `/issues/${encodeURIComponent(id)}`;
@@ -47,7 +47,7 @@ function entityHref(type: string, id: string, repoId?: string | null): string {
         case "INCIDENT":
             return `/ai/risk?incident=${encodeURIComponent(id)}`;
         default:
-            return `/diagnose/work-graph?context_entity_id=${encodeURIComponent(id)}&context_entity_label=${encodeURIComponent(type)}`;
+            return null;
     }
 }
 
@@ -188,24 +188,29 @@ export function RelatedEntitiesPanel({
                                             rootId,
                                             edge,
                                         );
+                                        const href = entityHref(linkedType, linkedId, edge.repoId);
+                                        const linkedLabel =
+                                            linkedType.toLowerCase() === "commit"
+                                                ? linkedId
+                                                : chartEntityLabel(linkedId);
                                         return (
                                             <article
                                                 key={edge.edgeId}
                                                 className="rounded-2xl border border-(--card-stroke) bg-background/35 p-4"
                                             >
                                                 <div className="flex flex-wrap items-center justify-between gap-3">
-                                                    <Link
-                                                        href={entityHref(
-                                                            linkedType,
-                                                            linkedId,
-                                                            edge.repoId,
-                                                        )}
-                                                        className="font-medium underline-offset-4 hover:underline"
-                                                    >
-                                                        {linkedType.toLowerCase() === "commit"
-                                                            ? linkedId
-                                                            : chartEntityLabel(linkedId)}
-                                                    </Link>
+                                                    {href ? (
+                                                        <Link
+                                                            href={href}
+                                                            className="font-medium underline-offset-4 hover:underline"
+                                                        >
+                                                            {linkedLabel}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="font-medium">
+                                                            {linkedLabel}
+                                                        </span>
+                                                    )}
                                                     <span className="rounded-full border border-(--card-stroke) px-3 py-1 text-xs uppercase tracking-[0.18em] text-(--ink-muted)">
                                                         {labelInvestmentKey(edge.edgeType)}
                                                     </span>
