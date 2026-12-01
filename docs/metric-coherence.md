@@ -22,7 +22,8 @@ don't, the page MUST either make them reconcile or explain the relationship in c
 - Prefer **explaining the denominator** over forcing arithmetic. Most "mismatches" are
   different denominators, not errors.
 - Example (Pipelines): _Success Rate_ and _Failure Rate_ are shares of **completed** runs
-  and need not sum to 100% (runs can be cancelled or skipped). _Failure Patterns_ shows the
+  (the run counts line under the chart shows the cancelled, skipped and unfinished runs).
+  _Failure Patterns_ shows the
   failure rate **within each group** — a different denominator from the headline Failure
   Rate, so the values are not directly comparable. The page states this directly under the
   metric tiles.

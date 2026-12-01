@@ -14,7 +14,8 @@ import { NoOwnedRepositoriesState } from "@/components/testops/NoOwnedRepositori
 import { DataState } from "@/components/ui/DataState";
 import { Section } from "@/components/ui/Section";
 import { checkApiHealth } from "@/lib/api/system";
-import { fetchTestOpsData } from "@/lib/testops/fetchers";
+import { fetchPipelineRunCounts, fetchTestOpsData } from "@/lib/testops/fetchers";
+import { PIPELINE_RUN_COUNT_MEASURES, type PipelineRunCounts } from "@/lib/testops/runCounts";
 import { buildFailurePatternsModel } from "@/lib/testops/failure-patterns";
 import { buildPipelineRateTrend, hasPipelineRateData } from "@/lib/testops/rateTrend";
 import { testOpsScopeFromFilters } from "@/lib/testops/scope";
@@ -28,6 +29,25 @@ import { TestOpsTabs } from "../TestOpsTabs";
 type PipelinesPageProps = {
     searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 };
+
+const formatCount = (n: number | null) => (n === null ? "Not reported" : n.toLocaleString("en-US"));
+
+function RunCountsLine({ counts }: { counts: PipelineRunCounts }) {
+    const showStaleNote =
+        counts.unfinished !== null && counts.unfinishedStale !== null && counts.unfinishedStale > 0;
+    return (
+        <div data-testid="testops-run-counts" className="mt-3 flex flex-col gap-1 text-body-sm">
+            <p>
+                {`Completed ${formatCount(counts.completed)} · Cancelled ${formatCount(counts.cancelled)} · Skipped ${formatCount(counts.skipped)} · Unfinished ${formatCount(counts.unfinished)}`}
+            </p>
+            {showStaleNote ? (
+                <p className="text-(--ink-muted)">
+                    {`${formatCount(counts.unfinishedStale)} of ${formatCount(counts.unfinished)} unfinished runs were not re-read in 6 hours and may be finished`}
+                </p>
+            ) : null}
+        </div>
+    );
+}
 
 export default async function PipelinesPage({ searchParams }: PipelinesPageProps) {
     const params = (await searchParams) ?? {};
@@ -53,7 +73,7 @@ export default async function PipelinesPage({ searchParams }: PipelinesPageProps
     // The scope bar's team and repository selection narrows every read, as on the other tabs.
     const { analytics: analyticsScope } = testOpsScopeFromFilters(filters);
 
-    const [health, testOpsData] = await Promise.all([
+    const [health, testOpsData, runCountsState] = await Promise.all([
         checkApiHealth(),
         fetchTestOpsData(
             {
@@ -101,7 +121,22 @@ export default async function PipelinesPage({ searchParams }: PipelinesPageProps
             },
             isTestMode,
         ),
+        // A read of its own: before the API serves the counts it refuses them, and only the line is lost.
+        fetchPipelineRunCounts(
+            {
+                timeseries: PIPELINE_RUN_COUNT_MEASURES.map((measure) => ({
+                    dimension: "TEAM" as const,
+                    measure,
+                    interval: "DAY" as const,
+                    dateRange,
+                })),
+                breakdowns: [],
+                filters: analyticsScope,
+            },
+            isTestMode,
+        ),
     ]);
+    const runCounts = "counts" in runCountsState ? runCountsState.counts : undefined;
 
     if (!health.ok && !isTestMode) {
         return <ServiceUnavailable landmark={false} />;
@@ -178,9 +213,9 @@ export default async function PipelinesPage({ searchParams }: PipelinesPageProps
                 title="Pipeline trends"
                 description={
                     <>
-                        Success Rate and Failure Rate are shares of <em>completed</em> pipeline runs
-                        and need not sum to 100% — runs can be cancelled or skipped. A sustained dip
-                        of the success rate flags CI instability before it blocks delivery.
+                        Success Rate and Failure Rate are shares of <em>completed</em> pipeline
+                        runs. A sustained dip of the success rate flags CI instability before it
+                        blocks delivery.
                     </>
                 }
                 data-testid="testops-pipeline-trends"
@@ -203,6 +238,7 @@ export default async function PipelinesPage({ searchParams }: PipelinesPageProps
                     <>
                         <p className="text-label-caps uppercase text-(--ink-muted)">Percent</p>
                         <PipelineRateTrendChart points={rateTrend} />
+                        {runCounts ? <RunCountsLine counts={runCounts} /> : null}
                     </>
                 )}
             </Section>

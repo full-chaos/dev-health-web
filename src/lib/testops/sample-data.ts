@@ -93,6 +93,67 @@ export const SAMPLE_PIPELINES_DATA: AnalyticsResult = {
     ],
 };
 
+export const SAMPLE_PIPELINE_RUN_COUNTS: AnalyticsResult = {
+    timeseries: [
+        {
+            dimension: "TEAM",
+            dimensionValue: "all",
+            scope: "ORG",
+            measure: "PIPELINE_COMPLETED_RUNS",
+            buckets: [
+                { date: "2024-01-01", value: 40 },
+                { date: "2024-01-02", value: 38 },
+                { date: "2024-01-03", value: 42 },
+            ],
+        },
+        {
+            dimension: "TEAM",
+            dimensionValue: "all",
+            scope: "ORG",
+            measure: "PIPELINE_CANCELLED_RUNS",
+            buckets: [
+                { date: "2024-01-01", value: 2 },
+                { date: "2024-01-02", value: 1 },
+                { date: "2024-01-03", value: 3 },
+            ],
+        },
+        {
+            dimension: "TEAM",
+            dimensionValue: "all",
+            scope: "ORG",
+            measure: "PIPELINE_SKIPPED_RUNS",
+            buckets: [
+                { date: "2024-01-01", value: 1 },
+                { date: "2024-01-02", value: 0 },
+                { date: "2024-01-03", value: 1 },
+            ],
+        },
+        {
+            dimension: "TEAM",
+            dimensionValue: "all",
+            scope: "ORG",
+            measure: "PIPELINE_UNFINISHED_RUNS",
+            buckets: [
+                { date: "2024-01-01", value: 3 },
+                { date: "2024-01-02", value: 2 },
+                { date: "2024-01-03", value: 3 },
+            ],
+        },
+        {
+            dimension: "TEAM",
+            dimensionValue: "all",
+            scope: "ORG",
+            measure: "PIPELINE_UNFINISHED_STALE_RUNS",
+            buckets: [
+                { date: "2024-01-01", value: 1 },
+                { date: "2024-01-02", value: 0 },
+                { date: "2024-01-03", value: 1 },
+            ],
+        },
+    ],
+    breakdowns: [],
+};
+
 export const SAMPLE_TESTS_DATA: AnalyticsResult = {
     timeseries: [
         {
