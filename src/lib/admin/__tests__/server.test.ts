@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { mockAuth } from "@/test/mocks/auth";
 import {
     listUsers,
+    listOrganizations,
     listPlatformUsers,
     createPlatformUser,
     createServiceAccount,
@@ -715,6 +716,38 @@ describe("admin/server user list actions", () => {
         const headers = options?.headers as Record<string, string>;
         expect(headers.Authorization).toBe("Bearer test-token");
         expect(headers["X-Org-Id"]).toBeUndefined();
+        fetchSpy.mockRestore();
+    });
+});
+
+describe("superadmin list offset (CHAOS-14683)", () => {
+    it.each([["1&active_only=true"], [-1], [1.5], [Number.NaN]])(
+        "refuses offset %s and sends no request",
+        async (bad) => {
+            mockAuth({ user: { id: "u-1", org_id: "org-1", is_superuser: true } });
+            const fetchSpy = vi.spyOn(global, "fetch");
+            const users = await listPlatformUsers("bob", bad as never);
+            const orgs = await listOrganizations(bad as never);
+            expect(users.error).toBeDefined();
+            expect(orgs.error).toBeDefined();
+            expect(fetchSpy).not.toHaveBeenCalled();
+            fetchSpy.mockRestore();
+        },
+    );
+
+    it("control: offset 100 sends limit=100&offset=100", async () => {
+        mockAuth({ user: { id: "u-1", org_id: "org-1", is_superuser: true } });
+        const fetchSpy = vi
+            .spyOn(global, "fetch")
+            .mockImplementation(async () => new Response(JSON.stringify([]), { status: 200 }));
+        await listPlatformUsers(undefined, 100);
+        await listOrganizations(100);
+        for (const call of fetchSpy.mock.calls) {
+            const u = new URL(call[0] as string);
+            expect(u.searchParams.get("limit")).toBe("100");
+            expect(u.searchParams.get("offset")).toBe("100");
+        }
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
         fetchSpy.mockRestore();
     });
 });

@@ -1,13 +1,15 @@
 import { request } from "./_request";
+import { pageParams, type ListPage } from "./listPage";
 import type { ServiceAccount, ServiceAccountCreate, User, UserCreate, UserUpdate } from "../types";
 
 export const usersApi = {
-    list: (token?: string, orgId?: string, q?: string, activeOnly = false) => {
+    list: (token?: string, orgId?: string, q?: string, activeOnly = false, page?: ListPage) => {
         const params = new URLSearchParams();
         if (q && q.trim().length > 0) {
             params.set("q", q.trim());
         }
         params.set("active_only", String(activeOnly));
+        pageParams(params, page);
         return request<User[]>(`/users?${params.toString()}`, {}, token, orgId);
     },
 

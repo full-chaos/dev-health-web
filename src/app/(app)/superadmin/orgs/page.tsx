@@ -1,7 +1,7 @@
 import { READ_FAILED_MESSAGE } from "@/lib/readFailure";
 import Link from "next/link";
 import { AdminHeader } from "@/components/admin/AdminHeader";
-import { OrgTable } from "@/components/superadmin/OrgTable";
+import { OrgList } from "@/components/superadmin/OrgList";
 import { listOrganizations } from "@/lib/admin/server";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { Notice } from "@/components/ui/Notice";
@@ -38,7 +38,7 @@ export default async function OrganizationsPage() {
                     {CTA_LABELS.createOrganization}
                 </Link>
             </AdminHeader>
-            <OrgTable orgs={orgs || []} />
+            <OrgList orgs={orgs || []} />
         </div>
     );
 }
