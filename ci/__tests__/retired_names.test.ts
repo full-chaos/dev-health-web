@@ -19,12 +19,8 @@ const DEAD: { name: string; pattern: RegExp; why: string }[] = [
     },
 ];
 
-// The assertion-key-rotation drill still sets the retired token file; removing it needs a drill
-// rehearsal, so it is a named follow-up and the only exempt path.
-const EXEMPT = [
-    "scripts/drills/assertion-key-rotation/stack.yaml",
-    "ci/__tests__/retired_names.test.ts",
-];
+// This test file names the dead names in its patterns, so it is the only exempt path.
+const EXEMPT = ["ci/__tests__/retired_names.test.ts"];
 
 export function scan(root: string, files: string[]): string[] {
     if (files.length === 0)
