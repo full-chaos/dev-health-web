@@ -18,6 +18,9 @@ import { getServerEnv } from "@/lib/config";
 import { nameOrUnresolved } from "@/lib/labels/unresolved";
 import { NotMeasuredRepos, type NotMeasuredRepo } from "./NotMeasuredRepos";
 import { isFiniteNumber, normalizePercent } from "@/lib/guards/numbers";
+import { NoOwnedRepositoriesState } from "@/components/testops/NoOwnedRepositoriesState";
+import { NO_OWNED_REPOSITORIES } from "../testOpsEvidence";
+import { teamOwnsNoRepository } from "@/lib/metrics/filterEmptyReason";
 
 type RiskPageProps = {
     searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -86,6 +89,17 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
     if ((!health.ok && !isTestMode) || !riskData) {
         return <ServiceUnavailable landmark={false} />;
     }
+
+    // The server's reason, never derived here.
+    const noOwned = teamOwnsNoRepository(riskData.filter_empty_reason);
+    const stateTile = noOwned
+        ? {
+              valueText: NO_OWNED_REPOSITORIES,
+              valueIsMessage: true,
+              hideTrend: true,
+              deltaSlot: <></>,
+          }
+        : {};
 
     const timeseriesData = riskData.timeseries
         ? riskData.timeseries.map((b: { date: string; riskScore: number }) => ({
@@ -177,6 +191,7 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
                     polarity="higherIsBetter"
                     spark={riskData.confidence_spark}
                     caption="Overall confidence score for deployments"
+                    {...stateTile}
                 />
                 <MetricCard
                     label="Quality Drag"
@@ -185,6 +200,7 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
                     delta={riskData.drag_delta}
                     polarity="lowerIsBetter"
                     spark={riskData.drag_spark}
+                    {...stateTile}
                     caption={
                         riskData.quality_drag_partial
                             ? "Hours lost to test/pipeline issues · partial"
@@ -203,23 +219,32 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
                     polarity="higherIsBetter"
                     spark={riskData.stability_spark}
                     caption="Stability score across all pipelines"
+                    {...stateTile}
                 />
             </MetricStrip>
 
             <div className="grid gap-4.5 lg:grid-cols-2">
                 <Section title="Risk Trend" data-testid="delivery-risk-trend">
-                    <div className="h-64">
-                        <TimeseriesChart data={timeseriesData} valueFormat="percent" />
-                    </div>
+                    {noOwned ? (
+                        <NoOwnedRepositoriesState compact />
+                    ) : (
+                        <div className="h-64">
+                            <TimeseriesChart data={timeseriesData} valueFormat="percent" />
+                        </div>
+                    )}
                 </Section>
                 <Section title="Quality Drag Breakdown" data-testid="delivery-risk-drag">
-                    <div className="h-64">
-                        <HorizontalBarChart
-                            categories={dragCategories}
-                            values={dragValues}
-                            valueFormat="hours"
-                        />
-                    </div>
+                    {noOwned ? (
+                        <NoOwnedRepositoriesState compact />
+                    ) : (
+                        <div className="h-64">
+                            <HorizontalBarChart
+                                categories={dragCategories}
+                                values={dragValues}
+                                valueFormat="hours"
+                            />
+                        </div>
+                    )}
                 </Section>
             </div>
 
@@ -227,7 +252,9 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
                 title="Pipeline success × test pass rate (by repo)"
                 data-testid="delivery-risk-scatter"
             >
-                {quadrantPoints.length > 0 ? (
+                {noOwned ? (
+                    <NoOwnedRepositoriesState compact />
+                ) : quadrantPoints.length > 0 ? (
                     <div className="h-96" data-testid="risk-throughput-chart">
                         <QuadrantChart data={quadrantData} scopeType="repo" />
                     </div>
