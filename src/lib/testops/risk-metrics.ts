@@ -36,6 +36,7 @@ const RiskMetricsSchema = z.object({
     dragDelta: z.number().nullish(),
     stabilitySpark: z.array(RiskSparkPointSchema),
     stabilityDelta: z.number().nullish(),
+    filterEmptyReason: z.string().nullish(),
 });
 
 export type RiskMetricsResult = {
@@ -57,6 +58,7 @@ export type RiskMetricsResult = {
     drag_delta?: number;
     stability_spark: { ts: string; value: number }[];
     stability_delta?: number;
+    filter_empty_reason?: string;
 };
 
 export function mapRiskMetricsPayload(value: unknown): RiskMetricsResult | null {
@@ -84,5 +86,6 @@ export function mapRiskMetricsPayload(value: unknown): RiskMetricsResult | null 
         drag_delta: risk.dragDelta ?? undefined,
         stability_spark: risk.stabilitySpark,
         stability_delta: risk.stabilityDelta ?? undefined,
+        filter_empty_reason: risk.filterEmptyReason ?? undefined,
     };
 }
