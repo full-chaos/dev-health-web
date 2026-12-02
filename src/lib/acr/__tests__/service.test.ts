@@ -102,6 +102,7 @@ function installOpsAuthorization(
     scopes = ["full-chaos/dev-health-acr"],
     agentContextRuntime = true,
     onEntitlement: () => void = () => undefined,
+    features: Record<string, boolean> = { ask_dev: agentContextRuntime },
 ): void {
     server.use(
         http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", ({ request }) => {
@@ -109,7 +110,7 @@ function installOpsAuthorization(
             expect(request.headers.get("authorization")).toBe("Bearer ops-session-token");
             expect(request.headers.get("cache-control")).toBe("no-store");
             return HttpResponse.json({
-                features: { ask_dev: agentContextRuntime },
+                features,
                 is_valid: true,
             });
         }),
@@ -400,18 +401,20 @@ describe("ACR server-only runtime service", () => {
         ["an old-shape map (legacy key present)", { agent_context_runtime: true, ask_dev: true }],
         ["a new-shape map (legacy key absent)", { ask_dev: true }],
     ])("accepts %s when ask_dev is on", async (_name, features) => {
-        server.use(
-            http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-                HttpResponse.json({ features, is_valid: true }),
-            ),
-        );
+        installOpsAuthorization(undefined, true, undefined, features);
+        installAcrHappyResponses();
 
         await expect(
             createContextPacket({
-                body: { goal: "verify", repository: "full-chaos/dev-health-acr" },
+                body: {
+                    branchOrCommit: "abcdef1",
+                    goal: "Verify the server-only boundary",
+                    repository: "full-chaos/dev-health-acr",
+                    taskReference: "CHAOS-2911",
+                },
                 signal: new AbortController().signal,
             }),
-        ).resolves.toBeDefined();
+        ).resolves.toEqual(contextPacket);
     });
 
     it.each([
