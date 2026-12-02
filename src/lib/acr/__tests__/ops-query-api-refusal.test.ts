@@ -69,8 +69,7 @@ describe("readRepositoryScopes non-200 answers", () => {
         ["an HTML body", "<html>denied</html>", "text/html"],
         ["a non-JSON body labelled JSON", "not json", "application/json"],
     ] as const;
-    const entitlementOk = () =>
-        HttpResponse.json({ features: { ask_dev: true }, is_valid: true });
+    const entitlementOk = () => HttpResponse.json({ features: { ask_dev: true }, is_valid: true });
 
     describe.each(["entitlement", "catalog"] as const)("the %s read", (read) => {
         function answer(status: number, body: string, contentType: string): void {

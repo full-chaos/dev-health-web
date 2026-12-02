@@ -23,7 +23,10 @@ import { ACR_REPOSITORY_SCOPES_QUERY } from "./queries";
 const entitlementSchema = z
     .object({
         features: z
-            .object({ agent_context_runtime: z.boolean().optional(), ask_dev: z.boolean().optional() })
+            .object({
+                agent_context_runtime: z.boolean().optional(),
+                ask_dev: z.boolean().optional(),
+            })
             .loose(),
         is_valid: z.boolean(),
     })
