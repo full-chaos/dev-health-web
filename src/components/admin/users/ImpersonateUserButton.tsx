@@ -27,8 +27,7 @@ export function ImpersonateUserButton({ user }: { user: User }) {
         !impersonationLimited &&
         !!session?.user?.is_superuser &&
         session?.user?.id !== user.id &&
-        !user.is_superuser &&
-        user.role !== "admin";
+        !user.is_superuser;
 
     if (!canImpersonate) {
         return null;
