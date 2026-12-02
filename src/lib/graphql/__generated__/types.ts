@@ -598,6 +598,8 @@ export type CapacityForecast = {
    */
   completionDistribution?: Maybe<CapacityDistribution>;
   computedAt: Scalars['String']['output'];
+  /** Per day of the throughput history of a team set (two or more teams): the completed items of that day that two or more teams of the set own. The history counts each of them once. A day read before the team-set rows were stored has no entry. Null for one team, for no team and on a stored forecast (capacityForecasts). */
+  doublySeen?: Maybe<Array<DoublySeenDay>>;
   forecastId: Scalars['String']['output'];
   highVariance: Scalars['Boolean']['output'];
   historyDays: Scalars['Int']['output'];
@@ -962,6 +964,13 @@ export type DimensionInput =
   | 'TEAM'
   | 'THEME'
   | 'WORK_TYPE';
+
+/** One day of a team set's throughput history: the completed items of the day that two or more teams of the set own. */
+export type DoublySeenDay = {
+  __typename?: 'DoublySeenDay';
+  day: Scalars['Date']['output'];
+  items: Scalars['Int']['output'];
+};
 
 export type EventItem = {
   __typename?: 'EventItem';
@@ -2727,6 +2736,8 @@ export type ThroughputForecast = {
   computedAt: Scalars['String']['output'];
   /** Why the backlog read is not a healthy measurement: the backlogState value (STALE or NO_ROWS) when the read is stale or found no work-item row; null when backlogState is MEASURED or SUPPLIED. */
   degradedReason?: Maybe<Scalars['String']['output']>;
+  /** Per day of the throughput history of a team set (two or more teams): the completed items of that day that two or more teams of the set own. The history counts each of them once. A day read before the team-set rows were stored has no entry. Null for one team and for no team. */
+  doublySeen?: Maybe<Array<DoublySeenDay>>;
   estimateCoverage?: Maybe<ThroughputEstimateCoverage>;
   forecastId: Scalars['String']['output'];
   historyWeeks: Scalars['Int']['output'];
