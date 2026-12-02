@@ -248,10 +248,19 @@ describe("acp conditions", () => {
 
     it("2: the Set-Cookie names and attributes are byte-equal to Auth.js's own session route", async () => {
         const prior = await seal(dueToken());
-        const viaProxy = sessionSetCookies(await proxyModule.proxy(request("/dashboard", prior)));
-        const route = await auth.handlers.GET(
-            new NextRequest(new URL("/api/auth/session", ORIGIN), { headers: { cookie: prior } }),
-        );
+        vi.useFakeTimers({ toFake: ["Date"], now: Math.floor(Date.now() / 1000) * 1000 + 999 });
+        let viaProxy: string[];
+        let route: Response;
+        try {
+            viaProxy = sessionSetCookies(await proxyModule.proxy(request("/dashboard", prior)));
+            route = await auth.handlers.GET(
+                new NextRequest(new URL("/api/auth/session", ORIGIN), {
+                    headers: { cookie: prior },
+                }),
+            );
+        } finally {
+            vi.useRealTimers();
+        }
         const viaRoute = route.headers
             .getSetCookie()
             .filter((l) => l.startsWith("authjs.session-token"));
