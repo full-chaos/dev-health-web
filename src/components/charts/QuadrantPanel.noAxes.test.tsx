@@ -90,6 +90,7 @@ describe("QuadrantPanel with a served filter-empty reason and axes", () => {
         ["repository_not_found", "The selected repository was not found."],
         ["service_not_found", "The selected service was not found."],
         ["developer_not_found", "The selected developer was not found."],
+        ["team_owns_no_repository", "No owned repositories"],
         ["some_future_value", "The selected filter matched nothing."],
     ])("%s draws the reason text", (reason, text) => {
         render(

@@ -41,6 +41,22 @@ const draw = (initialData: unknown) =>
         />,
     );
 
+describe("HeatmapPanel with team_owns_no_repository (CHAOS-14756)", () => {
+    it("draws No owned repositories, not an empty grid", () => {
+        const { container } = draw(prodShape("team_owns_no_repository"));
+        expect(container).toHaveTextContent("No owned repositories");
+        expect(screen.queryByTestId("heatmap-chart")).toBeNull();
+    });
+
+    it("control: a null reason draws the chart", () => {
+        draw({
+            ...prodShape(null),
+            cells: [{ x: "1", y: "Mon", value: 3 }],
+        });
+        expect(screen.getByTestId("heatmap-chart")).toBeInTheDocument();
+    });
+});
+
 describe("HeatmapPanel with a served filter-empty reason and axes", () => {
     it.each([
         "repository_not_in_team",

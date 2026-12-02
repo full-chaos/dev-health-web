@@ -10,7 +10,7 @@ import type { MetricFilter } from "@/lib/filters/types";
 import { scrubIdentifiers } from "@/lib/labels/entityLabel";
 import { isRiskSignal } from "@/lib/cockpit/signalKinds";
 import { coverageNote, reworkCoverageNote } from "@/lib/metrics/coverageNote";
-import { filterEmptyReasonText } from "@/lib/metrics/filterEmptyReason";
+import { filterEmptyReasonText, teamOwnsNoRepository } from "@/lib/metrics/filterEmptyReason";
 import { noDataText } from "@/lib/metrics/metricDisplay";
 import { signalPriorText } from "@/lib/metrics/priorText";
 import { isRepoLinkNoValueState, repoLinkTileNote } from "@/lib/metrics/repoLinkNote";
@@ -62,6 +62,9 @@ export function CockpitSummary({ home, filters }: CockpitSummaryProps) {
             />
         </section>
     ) : null;
+
+    // A team that owns no repository: the served reason is the hero state, whatever signals ride along.
+    if (reasonEmpty && teamOwnsNoRepository(home.filter_empty_reason)) return reasonEmpty;
 
     if (home?.health_state?.status === "no_data") {
         if (reasonEmpty) return reasonEmpty;
