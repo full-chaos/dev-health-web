@@ -25,7 +25,7 @@ const NOT_UTF8 = () =>
 const NOT_JSON = () =>
     new HttpResponse("not json", { headers: { "Content-Type": "application/json" } });
 const ENTITLED = () =>
-    HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true });
+    HttpResponse.json({ features: { ask_dev: true }, is_valid: true });
 
 function ops(read: "entitlement" | "catalog", respond: () => Response): void {
     server.use(

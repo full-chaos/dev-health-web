@@ -478,7 +478,7 @@ describe("/dev is the surface: no panel, launcher or shortcut there", () => {
 describe("the full page without Ask Dev", () => {
     it("says Ask Dev is not available and draws no conversation", () => {
         nav.go("/dev");
-        renderShell(new FakeTransport(), { ask_dev: true, agent_context_runtime: false });
+        renderShell(new FakeTransport(), { ask_dev: false, agent_context_runtime: true });
         expect(within(page()).getByTestId("ask-dev-page-not-available")).toHaveTextContent(
             FULL_PAGE_COPY.notAvailable,
         );

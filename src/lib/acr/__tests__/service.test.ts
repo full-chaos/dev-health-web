@@ -109,7 +109,7 @@ function installOpsAuthorization(
             expect(request.headers.get("authorization")).toBe("Bearer ops-session-token");
             expect(request.headers.get("cache-control")).toBe("no-store");
             return HttpResponse.json({
-                features: { agent_context_runtime: agentContextRuntime },
+                features: { ask_dev: agentContextRuntime },
                 is_valid: true,
             });
         }),
@@ -366,7 +366,25 @@ describe("ACR server-only runtime service", () => {
     it("fails closed when the organization entitlement is false", async () => {
         server.use(
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-                HttpResponse.json({ features: { agent_context_runtime: false }, is_valid: true }),
+                HttpResponse.json({ features: { ask_dev: false }, is_valid: true }),
+            ),
+        );
+
+        await expect(
+            createContextPacket({
+                body: { goal: "verify", repository: "full-chaos/dev-health-acr" },
+                signal: new AbortController().signal,
+            }),
+        ).rejects.toMatchObject({ code: acrRuntimeErrorCodes.notEntitled, status: 403 });
+    });
+
+    it("fails closed when ask_dev is false and the legacy key is true", async () => {
+        server.use(
+            http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
+                HttpResponse.json({
+                    features: { agent_context_runtime: true, ask_dev: false },
+                    is_valid: true,
+                }),
             ),
         );
 
@@ -379,9 +397,27 @@ describe("ACR server-only runtime service", () => {
     });
 
     it.each([
-        ["missing", { features: { agent_context_runtime: true } }],
-        ["false", { features: { agent_context_runtime: true }, is_valid: false }],
-        ["malformed", { features: { agent_context_runtime: true }, is_valid: "true" }],
+        ["an old-shape map (legacy key present)", { agent_context_runtime: true, ask_dev: true }],
+        ["a new-shape map (legacy key absent)", { ask_dev: true }],
+    ])("accepts %s when ask_dev is on", async (_name, features) => {
+        server.use(
+            http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
+                HttpResponse.json({ features, is_valid: true }),
+            ),
+        );
+
+        await expect(
+            createContextPacket({
+                body: { goal: "verify", repository: "full-chaos/dev-health-acr" },
+                signal: new AbortController().signal,
+            }),
+        ).resolves.toBeDefined();
+    });
+
+    it.each([
+        ["missing", { features: { ask_dev: true } }],
+        ["false", { features: { ask_dev: true }, is_valid: false }],
+        ["malformed", { features: { ask_dev: true }, is_valid: "true" }],
     ])(
         "fails closed before scope or ACR requests when is_valid is %s",
         async (_name, entitlement) => {

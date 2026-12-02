@@ -688,7 +688,7 @@ export const navAreas: readonly NavArea[] = [
         legacyActiveIds: ["ask-dev"],
         hubItems: [],
         children: [],
-        requiredFeatures: ["ask_dev", "agent_context_runtime"],
+        requiredFeatures: ["ask_dev"],
         // The palette also offers the panel action "Ask Dev"; this is its page.
         paletteLabel: "Ask Dev full page",
     },

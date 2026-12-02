@@ -54,7 +54,7 @@ import { type AskDevAvailability, useAskDevAvailability } from "../useAskDevAvai
  */
 
 const ON = { ask_dev: true, agent_context_runtime: true };
-const OFF = { ask_dev: true, agent_context_runtime: false };
+const OFF = { ask_dev: false, agent_context_runtime: true };
 
 const ADMIN = { id: "admin-1", org_id: "org-1" };
 const PLAIN: SessionState = {
