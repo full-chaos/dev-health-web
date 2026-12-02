@@ -275,7 +275,7 @@ describe("CommandPalette", () => {
         });
 
         it("omits the entry without the entitlements and on an excluded route", () => {
-            const { unmount } = withAskDev({ ask_dev: true });
+            const { unmount } = withAskDev({ ask_dev: false, agent_context_runtime: true });
             press({ key: "k", metaKey: true });
             expect(
                 within(palette()).queryByRole("option", { name: /Open the Ask Dev panel/ }),
