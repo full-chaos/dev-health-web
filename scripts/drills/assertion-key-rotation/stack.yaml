@@ -8,6 +8,7 @@ metadata:
     name: entitlement-standin
 data:
     nginx.conf: |
+        load_module modules/ngx_http_js_module.so;
         worker_processes 1;
         pid /tmp/nginx.pid;
         error_log /dev/stderr warn;
@@ -16,20 +17,70 @@ data:
           access_log off;
           client_body_temp_path /tmp/cb; proxy_temp_path /tmp/pt; fastcgi_temp_path /tmp/ft;
           uwsgi_temp_path /tmp/ut; scgi_temp_path /tmp/st;
+          client_body_buffer_size 16k; client_body_in_single_buffer on;
+          js_import ex from /tpl/exchange.js;
+          js_shared_dict_zone zone=minted:1m timeout=600s;
           server {
             listen 8088;
             location = /healthz { return 200 "ok\n"; }
-            location = /api/v1/internal/acr/health {
-              default_type application/json;
-              return 200 '{"schema_version":"acr_service_health.v1","service":"dev-health-ops","status":"ok"}';
-            }
-            location ~ "^/api/v1/internal/acr/entitlements/([0-9A-Za-z_-]{1,64})$" {
-              default_type application/json;
-              return 200 '{"schema_version":"acr_entitlement.v1","org_id":"$1","agent_context_runtime":true}';
-            }
+            location = /internal/v1/token/exchange { js_content ex.exchange; }
+            location = /api/v1/internal/acr/health { js_content ex.health; }
+            location ~ "^/api/v1/internal/acr/entitlements/[0-9A-Za-z_-]{1,64}$" { js_content ex.entitlement; }
             location / { return 404; }
           }
         }
+    exchange.js: |
+        // drill only (scripts/drills/assertion-key-rotation): a stand-in for the auth-service workload-token exchange.
+        // It mints unsigned workload-token.v1-shaped tokens for acr-api's client checks; never use it outside this drill.
+        var qs = require('querystring');
+        var ISSUER = 'https://auth.drill.invalid';
+        var SUBJECT_AUDIENCE = 'dev-health-workload-exchange';
+        var JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+        function b64u(s) { return Buffer.from(s).toString('base64url'); }
+        function json(r, code, body) { r.headersOut['Content-Type'] = 'application/json'; r.return(code, body); }
+        function exchange(r) {
+          var f = r.method === 'POST' ? qs.parse(r.requestText || '') : {};
+          if (f.grant_type !== 'urn:ietf:params:oauth:grant-type:token-exchange' ||
+              f.subject_token_type !== 'urn:ietf:params:oauth:token-type:jwt' ||
+              typeof f.subject_token !== 'string' || !JWS.test(f.subject_token) ||
+              typeof f.audience !== 'string' || f.audience === '') {
+            ngx.log(ngx.WARN, 'standin exchange refused: invalid_request');
+            return json(r, 400, '{"error":"invalid_request"}');
+          }
+          var claims;
+          try { claims = JSON.parse(Buffer.from(f.subject_token.split('.')[1], 'base64url').toString()); } catch (e) { claims = {}; }
+          var aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+          if (aud.indexOf(SUBJECT_AUDIENCE) < 0 || typeof claims.sub !== 'string' || claims.sub.indexOf('system:serviceaccount:') !== 0) {
+            ngx.log(ngx.WARN, 'standin exchange refused: invalid_grant');
+            return json(r, 400, '{"error":"invalid_grant"}');
+          }
+          var now = Math.floor(Date.now() / 1000);
+          var jti = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url');
+          var head = b64u(JSON.stringify({ alg: 'EdDSA', typ: 'workload+jwt', kid: 'drill-standin' }));
+          var body = b64u(JSON.stringify({ iss: ISSUER, aud: f.audience, sub: 'prn_drillstandinacrapi', principal_type: 'workload',
+            jti: jti, iat: now - 5, nbf: now - 5, exp: now + 295 }));
+          var token = head + '.' + body + '.' + Buffer.alloc(64).toString('base64url');
+          ngx.shared.minted.set(token, f.audience);
+          ngx.log(ngx.WARN, 'standin exchange minted audience=' + f.audience + ' subject=projected-sa-token');
+          json(r, 200, JSON.stringify({ access_token: token, token_type: 'Bearer',
+            issued_token_type: 'urn:ietf:params:oauth:token-type:jwt', expires_in: 300 }));
+        }
+        function bearer(r, what) {
+          var a = r.headersIn['Authorization'] || '';
+          var ok = a.indexOf('Bearer ') === 0 && ngx.shared.minted.get(a.slice(7)) === 'dev-health-api';
+          ngx.log(ngx.WARN, 'standin ' + what + ' bearer=' + (ok ? 'minted-workload-token' : 'refused'));
+          if (!ok) r.return(401);
+          return ok;
+        }
+        function health(r) {
+          if (bearer(r, 'health')) json(r, 200, '{"schema_version":"acr_service_health.v1","service":"dev-health-ops","status":"ok"}');
+        }
+        function entitlement(r) {
+          var m = /^\/api\/v1\/internal\/acr\/entitlements\/([0-9A-Za-z_-]{1,64})$/.exec(r.uri);
+          if (!m) return r.return(404);
+          if (bearer(r, 'entitlement')) json(r, 200, JSON.stringify({ schema_version: 'acr_entitlement.v1', org_id: m[1], agent_context_runtime: true }));
+        }
+        export default { exchange, health, entitlement };
 ---
 apiVersion: v1
 kind: Pod
@@ -47,6 +98,15 @@ spec:
         - { name: seed, configMap: { name: jwks-seed } }
         - { name: tpl, configMap: { name: entitlement-standin } }
         - { name: sec, secret: { secretName: stack-secrets, defaultMode: 0440 } }
+        - name: auth-workload
+          projected:
+              sources:
+                  - serviceAccountToken:
+                        {
+                            path: token,
+                            audience: dev-health-workload-exchange,
+                            expirationSeconds: 600,
+                        }
     containers:
         - name: postgres
           image: postgres:18-alpine@sha256:a1d02e4bd40c94d3bf2bdd3678c137388e76d9efcd23c285e9429d336a834b44
@@ -116,10 +176,22 @@ spec:
               - { name: ACR_WEB_ASSERTION_ISSUER, value: dev-health-web }
               - { name: ACR_WEB_ASSERTION_AUDIENCE, value: acr-api }
               - { name: ACR_WEB_ASSERTION_JWKS_FILE, value: /jwks/web-jwks.json }
+              - { name: ACR_AUTH_WORKLOAD_EXCHANGE_URL, value: "http://127.0.0.1:8088" }
+              - { name: ACR_AUTH_WORKLOAD_ALLOW_PLAIN_HTTP, value: "true" }
+              - { name: ACR_AUTH_WORKLOAD_ISSUER, value: "https://auth.drill.invalid" }
+              - {
+                    name: ACR_AUTH_WORKLOAD_SUBJECT_FILE,
+                    value: /var/run/secrets/dev-health/auth-workload/token,
+                }
           securityContext: { runAsUser: 65532, runAsGroup: 65532 }
           volumeMounts:
               - { name: jwks, mountPath: /jwks, readOnly: true }
               - { name: tmp, mountPath: /tmp }
+              - {
+                    name: auth-workload,
+                    mountPath: /var/run/secrets/dev-health/auth-workload,
+                    readOnly: true,
+                }
 ---
 apiVersion: v1
 kind: Service
