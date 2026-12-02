@@ -33,9 +33,6 @@ setup() {
     mkdir -p "$keys" "$sec"
     kubectl get ns "$DRILL_NS" >/dev/null 2>&1 || kubectl create ns "$DRILL_NS" >/dev/null
     echo "ns=$DRILL_NS created"
-    # Pull secret by pipe only; never printed.
-    kubectl -n acr-trial-data get secret ghcr-pull -o json |
-        jq '{apiVersion,kind,type,data,metadata:{name:.metadata.name}}' | k apply -f - >/dev/null
     local f
     for f in pg-admin pg-runtime ch-pass; do
         [ -e "$sec/$f" ] || head -c 24 /dev/urandom | base64 | tr -d '/+=\n' >"$sec/$f"
