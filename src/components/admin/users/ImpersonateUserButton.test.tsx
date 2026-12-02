@@ -63,7 +63,6 @@ function makeUser(overrides: Partial<User> = {}): User {
         is_active: true,
         is_verified: true,
         is_superuser: false,
-        role: "member",
         last_login_at: null,
         created_at: "2026-01-01T00:00:00Z",
         updated_at: "2026-01-01T00:00:00Z",
@@ -127,11 +126,6 @@ describe("ImpersonateUserButton", () => {
         const { container } = render(
             <ImpersonateUserButton user={makeUser({ is_superuser: true })} />,
         );
-        expect(container.firstChild).toBeNull();
-    });
-
-    it("is hidden when targeting an admin", () => {
-        const { container } = render(<ImpersonateUserButton user={makeUser({ role: "admin" })} />);
         expect(container.firstChild).toBeNull();
     });
 

@@ -18,7 +18,6 @@ const baseUser: User = {
     is_active: true,
     is_verified: false,
     is_superuser: false,
-    role: "member",
     last_login_at: null,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
