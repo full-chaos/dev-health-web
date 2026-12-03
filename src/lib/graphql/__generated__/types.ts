@@ -2638,6 +2638,8 @@ export type TestOpsRiskResult = {
   releaseConfidenceUnknownFactors: Array<Scalars['String']['output']>;
   stabilityDelta?: Maybe<Scalars['Float']['output']>;
   stabilitySpark: Array<TestOpsRiskSparkPoint>;
+  /** Report completeness of the runs behind the test pass rate of releaseConfidence: summed over the live repository rows of the latest day that has a releaseConfidence. partialRuns and unmarkedRuns are of reportRuns. unmeasuredDays counts the repository rows of that day with a test pass rate and no completeness counts (stored before the counts): missing, not zero and not complete. All 0 when there is no releaseConfidence. */
+  testReportCompleteness: TestOpsReportCompleteness;
   timeseries: Array<TestOpsRiskTrendPoint>;
 };
 
