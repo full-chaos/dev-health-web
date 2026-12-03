@@ -3075,40 +3075,53 @@ export const handlers = [
             is_valid: scenario !== "invalid",
             features:
                 scenario === "provisioned"
-                    ? { ...MOCK_ORG_ENTITLEMENTS.features, agent_context_runtime: true }
-                    : scenario === "provisioned-investment"
-                      ? {
-                            ...MOCK_ORG_ENTITLEMENTS.features,
-                            agent_context_runtime: true,
-                            investment_view: true,
-                        }
-                      : scenario === "ask-dev-off"
+                    ? {
+                          ...MOCK_ORG_ENTITLEMENTS.features,
+                          agent_context_runtime: true,
+                          ask_dev: true,
+                      }
+                    : scenario === "unprovisioned"
+                      ? { ...MOCK_ORG_ENTITLEMENTS.features, ask_dev: false }
+                      : scenario === "legacy-grant-only"
                         ? {
                               ...MOCK_ORG_ENTITLEMENTS.features,
                               agent_context_runtime: true,
                               ask_dev: false,
                           }
-                        : scenario === "ask-dev-enabled"
+                        : scenario === "provisioned-investment"
                           ? {
                                 ...MOCK_ORG_ENTITLEMENTS.features,
                                 agent_context_runtime: true,
                                 ask_dev: true,
+                                investment_view: true,
                             }
-                          : scenario === "capacity-enabled"
-                            ? { ...MOCK_ORG_ENTITLEMENTS.features, capacity_forecast: true }
-                            : scenario === "investment-enabled"
-                              ? { ...MOCK_ORG_ENTITLEMENTS.features, investment_view: true }
-                              : scenario === "canonical-enabled"
-                                ? {
-                                      ...MOCK_ORG_ENTITLEMENTS.features,
-                                      canonical_incident_ingestion: true,
-                                  }
-                                : scenario === "canonical-disabled"
-                                  ? {
-                                        ...MOCK_ORG_ENTITLEMENTS.features,
-                                        canonical_incident_ingestion: false,
-                                    }
-                                  : MOCK_ORG_ENTITLEMENTS.features,
+                          : scenario === "ask-dev-off"
+                            ? {
+                                  ...MOCK_ORG_ENTITLEMENTS.features,
+                                  agent_context_runtime: true,
+                                  ask_dev: false,
+                              }
+                            : scenario === "ask-dev-enabled"
+                              ? {
+                                    ...MOCK_ORG_ENTITLEMENTS.features,
+                                    agent_context_runtime: true,
+                                    ask_dev: true,
+                                }
+                              : scenario === "capacity-enabled"
+                                ? { ...MOCK_ORG_ENTITLEMENTS.features, capacity_forecast: true }
+                                : scenario === "investment-enabled"
+                                  ? { ...MOCK_ORG_ENTITLEMENTS.features, investment_view: true }
+                                  : scenario === "canonical-enabled"
+                                    ? {
+                                          ...MOCK_ORG_ENTITLEMENTS.features,
+                                          canonical_incident_ingestion: true,
+                                      }
+                                    : scenario === "canonical-disabled"
+                                      ? {
+                                            ...MOCK_ORG_ENTITLEMENTS.features,
+                                            canonical_incident_ingestion: false,
+                                        }
+                                      : MOCK_ORG_ENTITLEMENTS.features,
         });
     }),
 

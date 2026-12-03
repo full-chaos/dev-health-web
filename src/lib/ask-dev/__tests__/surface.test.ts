@@ -34,11 +34,11 @@ describe("isAskDevExcludedPath", () => {
 });
 
 describe("isAskDevEnabled", () => {
-    it("needs both entitlements", () => {
+    it("reads ask_dev only", () => {
         expect(isAskDevEnabled({ ask_dev: true, agent_context_runtime: true })).toBe(true);
-        expect(isAskDevEnabled({ ask_dev: true, agent_context_runtime: false })).toBe(false);
+        expect(isAskDevEnabled({ ask_dev: true, agent_context_runtime: false })).toBe(true);
+        expect(isAskDevEnabled({ ask_dev: true })).toBe(true);
         expect(isAskDevEnabled({ ask_dev: false, agent_context_runtime: true })).toBe(false);
-        expect(isAskDevEnabled({ ask_dev: true })).toBe(false);
         expect(isAskDevEnabled({ agent_context_runtime: true })).toBe(false);
         expect(isAskDevEnabled({})).toBe(false);
     });

@@ -268,7 +268,7 @@ beforeEach(() => {
     statusAnswer = () => ({ status: 200, body: { is_impersonating: false } });
     entitlementAnswer = () => ({
         status: 200,
-        body: { features: { agent_context_runtime: true }, is_valid: true },
+        body: { features: { ask_dev: true }, is_valid: true },
     });
 });
 
@@ -412,7 +412,7 @@ describe("POST /api/ask-dev/authorize", () => {
     it("refuses an org with no Agent Context Runtime by name, and gives no code", async () => {
         entitlementAnswer = () => ({
             status: 200,
-            body: { features: { agent_context_runtime: false }, is_valid: true },
+            body: { features: { ask_dev: false }, is_valid: true },
         });
         const response = await POST(post());
         expect(response.status).toBe(403);

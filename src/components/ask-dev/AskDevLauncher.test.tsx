@@ -63,9 +63,14 @@ describe("AskDevLauncher", () => {
         expect(button.querySelector("svg")).toBeNull();
     });
 
+    it("draws the launcher with ask_dev alone", () => {
+        render(withFeatures({ ask_dev: true }, <AskDevLauncher placement="top-bar" />));
+
+        expect(screen.getByRole("button", { name: "Open Ask Dev" })).toBeInTheDocument();
+    });
+
     it.each([
         ["ask_dev off", { ask_dev: false, agent_context_runtime: true }],
-        ["agent_context_runtime off", { ask_dev: true, agent_context_runtime: false }],
         ["both missing", {}],
     ])("draws nothing with %s", (_name, features) => {
         render(withFeatures(features, <AskDevLauncher placement="top-bar" />));
@@ -164,7 +169,7 @@ describe("one launcher per bar, one visible", () => {
     it("draws none in the shell with a flag off", () => {
         render(
             withFeatures(
-                { ask_dev: true, agent_context_runtime: false },
+                { ask_dev: false, agent_context_runtime: true },
                 <AppShell>
                     <h1>Page</h1>
                 </AppShell>,

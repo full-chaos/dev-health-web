@@ -17,7 +17,7 @@ const base = {
 function graphql(respond: () => Response): void {
     server.use(
         http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-            HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true }),
+            HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
         ),
         http.post("http://ops.example.test/graphql", respond),
     );
@@ -69,8 +69,7 @@ describe("readRepositoryScopes non-200 answers", () => {
         ["an HTML body", "<html>denied</html>", "text/html"],
         ["a non-JSON body labelled JSON", "not json", "application/json"],
     ] as const;
-    const entitlementOk = () =>
-        HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true });
+    const entitlementOk = () => HttpResponse.json({ features: { ask_dev: true }, is_valid: true });
 
     describe.each(["entitlement", "catalog"] as const)("the %s read", (read) => {
         function answer(status: number, body: string, contentType: string): void {

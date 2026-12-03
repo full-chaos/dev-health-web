@@ -433,7 +433,7 @@ describe("the surface is off", () => {
         render(
             <AdminTierProvider
                 tier="team"
-                features={{ ask_dev: true, agent_context_runtime: false }}
+                features={{ ask_dev: false, agent_context_runtime: true }}
             >
                 <EvidenceDrawerProvider>
                     <AppShell>

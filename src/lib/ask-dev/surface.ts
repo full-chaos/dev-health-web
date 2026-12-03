@@ -42,10 +42,10 @@ export function isAskDevPanelPath(pathname: string): boolean {
 }
 
 /**
- * Ask Dev is on only when BOTH entitlements are on. The server route checks the same two again on
+ * Ask Dev is on only when the `ask_dev` entitlement is on. The server route checks it again on
  * every call; this only decides whether the shell draws the launcher, so a user is not offered a
  * button that the route would refuse.
  */
 export function isAskDevEnabled(features: Readonly<Record<string, boolean>>): boolean {
-    return features.ask_dev === true && features.agent_context_runtime === true;
+    return features.ask_dev === true;
 }

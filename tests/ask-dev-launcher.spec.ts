@@ -61,8 +61,15 @@ for (const viewport of [
             expect(requests).toEqual([]);
         });
 
-        test("shows no launcher when agent_context_runtime is off", async ({ page, request }) => {
+        test("shows no launcher when ask_dev is off", async ({ page, request }) => {
             await setScenario(request, "unprovisioned");
+            await page.goto("/dashboard");
+            await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+            await expect(page.getByRole("button", LAUNCHER)).toHaveCount(0);
+        });
+
+        test("shows no launcher with the old grant alone", async ({ page, request }) => {
+            await setScenario(request, "legacy-grant-only");
             await page.goto("/dashboard");
             await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
             await expect(page.getByRole("button", LAUNCHER)).toHaveCount(0);

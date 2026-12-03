@@ -563,10 +563,10 @@ describe("Ask Dev row (CHAOS-12210, chris 2026-10-31: after AI)", () => {
         expect(selectedAreaIdForPathname(navAreas, "/developer")).not.toBe("ask-dev");
     });
 
-    it("is listed only when Ask Dev is on: both ask_dev and agent_context_runtime", () => {
+    it("is listed only when Ask Dev is on: ask_dev alone", () => {
         const askDev = areaById("ask-dev");
         expect(isNavAreaVisible(askDev, {})).toBe(false);
-        expect(isNavAreaVisible(askDev, { ask_dev: true })).toBe(false);
+        expect(isNavAreaVisible(askDev, { ask_dev: true })).toBe(true);
         expect(isNavAreaVisible(askDev, { agent_context_runtime: true })).toBe(false);
         expect(isNavAreaVisible(askDev, { ask_dev: true, agent_context_runtime: true })).toBe(true);
         // Every other area is listed whatever the features.

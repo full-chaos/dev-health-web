@@ -22,7 +22,12 @@ import { ACR_REPOSITORY_SCOPES_QUERY } from "./queries";
 
 const entitlementSchema = z
     .object({
-        features: z.object({ agent_context_runtime: z.boolean() }).loose(),
+        features: z
+            .object({
+                agent_context_runtime: z.boolean().optional(),
+                ask_dev: z.boolean().optional(),
+            })
+            .loose(),
         is_valid: z.boolean(),
     })
     .loose();
@@ -185,7 +190,7 @@ async function requireAcrEntitlement(input: {
     if (
         !parsedEntitlement.success ||
         !parsedEntitlement.data.is_valid ||
-        !parsedEntitlement.data.features.agent_context_runtime
+        parsedEntitlement.data.features.ask_dev !== true
     ) {
         throw new AcrRuntimeError(
             acrRuntimeErrorCodes.notEntitled,

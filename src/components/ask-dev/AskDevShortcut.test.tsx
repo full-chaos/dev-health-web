@@ -95,7 +95,7 @@ describe("Ask Dev shortcut (Cmd/Ctrl+J)", () => {
     });
 
     it("follows the launcher gate: no entitlement or an excluded route means no shortcut", () => {
-        const { unmount } = setup({ ask_dev: true });
+        const { unmount } = setup({ ask_dev: false, agent_context_runtime: true });
         expect(press({ key: "j", ctrlKey: true }).defaultPrevented).toBe(false);
         expect(state()).toBe("closed");
         unmount();

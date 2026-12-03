@@ -85,10 +85,10 @@ describe("ShellSidebar — the Ask Dev row", () => {
         );
     });
 
-    it("lists no Ask Dev row when either feature is off", () => {
+    it("lists no Ask Dev row when ask_dev is off", () => {
         const offs: Record<string, boolean>[] = [
             {},
-            { ask_dev: true },
+            { ask_dev: false, agent_context_runtime: true },
             { agent_context_runtime: true },
         ];
         for (const features of offs) {
@@ -96,6 +96,11 @@ describe("ShellSidebar — the Ask Dev row", () => {
             expect(screen.queryByRole("link", { name: "Ask Dev" })).toBeNull();
             unmount();
         }
+    });
+
+    it("lists the Ask Dev row with ask_dev alone", () => {
+        renderSidebar({ ask_dev: true });
+        expect(screen.getByRole("link", { name: "Ask Dev" })).toBeInTheDocument();
     });
 
     it("marks Ask Dev as the current page on /dev", () => {
