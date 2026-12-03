@@ -2632,6 +2632,10 @@ export type TestOpsRiskResult = {
   /** True when any repository row of the latest quality-drag day has a failure-rework, flake-investigation, queue-wait or retry-overhead part that was not measured; qualityDragHours and the breakdown then sum only the known parts. */
   qualityDragPartial: Scalars['Boolean']['output'];
   releaseConfidence?: Maybe<Scalars['Float']['output']>;
+  /** True when any repository row of the latest day that has a releaseConfidence left a factor unknown (null in the stored breakdown, or not stored); releaseConfidence is then built from fewer than all four factors: an unknown coverage is left out and the other weights are renormalized, an unknown pipeline, tests or flake factor adds 0. A measured 0 is known. False when there is no releaseConfidence. */
+  releaseConfidencePartial: Scalars['Boolean']['output'];
+  /** The factors left unknown in releaseConfidence (see releaseConfidencePartial), each of coverage, flake, pipeline, tests, in that sorted order. Empty when every factor was known, and when there is no releaseConfidence. No other value is served. */
+  releaseConfidenceUnknownFactors: Array<Scalars['String']['output']>;
   stabilityDelta?: Maybe<Scalars['Float']['output']>;
   stabilitySpark: Array<TestOpsRiskSparkPoint>;
   timeseries: Array<TestOpsRiskTrendPoint>;
