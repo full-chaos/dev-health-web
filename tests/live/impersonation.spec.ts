@@ -90,7 +90,7 @@ test.describe("impersonation lifecycle", () => {
         }
     });
 
-    test("start impersonation returns active status without access_token", async ({ request }) => {
+    test("start impersonation returns active status", async ({ request }) => {
         if (!targetUserId) {
             envFault("TEST_TARGET_USER_ID not set — skipping start impersonation test");
             return;
@@ -111,14 +111,14 @@ test.describe("impersonation lifecycle", () => {
             status?: string;
             target_user?: { id: string; email: string; org_id: string; role: string };
             expires_at?: string;
-            access_token?: unknown;
         };
         expect(data.status).toBe("active");
         expect(data.target_user).toBeDefined();
         expect(data.target_user?.id).toBe(targetUserId);
         expect(data.expires_at).toBeDefined();
-        // Response must NOT expose an access_token field
-        expect("access_token" in data).toBe(false);
+        // This is the go-api to web-server hop: with the delegated path on, it carries the
+        // delegated token by design. The browser-facing answer (the server action result) is held
+        // to an allow-list by src/lib/__tests__/impersonation-delegated-token.test.ts.
     });
 
     test("impersonation status is true while impersonating", async ({ request }) => {

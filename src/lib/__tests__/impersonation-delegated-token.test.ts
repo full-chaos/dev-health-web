@@ -203,6 +203,18 @@ describe("start: the delegated token never reaches the browser", () => {
             "status",
             "target_user",
         ]);
+        for (const key of [
+            "access_token",
+            "session_access_token",
+            "token_type",
+            "expires_in",
+            "refresh_token",
+            "handoff_id",
+            "id_token",
+            "bearer_credential",
+        ]) {
+            expect(r.data, key).not.toHaveProperty(key);
+        }
         const text = JSON.stringify(r.data);
         expect(text).not.toContain("synthetic-id-token-1");
         expect(text).not.toContain("synthetic-credential-1");
