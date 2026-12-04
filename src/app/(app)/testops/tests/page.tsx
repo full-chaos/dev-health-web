@@ -20,6 +20,7 @@ import { testOpsScopeFromFilters } from "@/lib/testops/scope";
 import { isPartialCoverage, testWindowFailed } from "@/lib/testops/testWindow";
 import { testWindowTiles } from "@/lib/testops/testWindowTiles";
 import { getSparkline, seriesForScope } from "@/lib/testops/aggregateSeries";
+import { incompleteDayNote } from "@/lib/testops/reportCompleteness";
 import { isMissingKey, UNATTRIBUTED_LABEL } from "@/lib/testops/failure-patterns";
 import { formatMetricValue, formatNumber } from "@/lib/formatters";
 import {
@@ -42,7 +43,11 @@ type TestsPageProps = {
 function trendPoints(timeseries: TimeseriesResult[], measureId: string) {
     const series = seriesForScope(timeseries, measureId);
     return series
-        ? series.buckets.map((b: TimeseriesBucket) => ({ day: b.date, value: b.value }))
+        ? series.buckets.map((b: TimeseriesBucket) => ({
+              day: b.date,
+              value: b.value,
+              incompleteNote: incompleteDayNote(b),
+          }))
         : [];
 }
 

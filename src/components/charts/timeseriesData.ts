@@ -15,6 +15,8 @@ export type TimeseriesPoint = {
     /** Optional compact axis label (e.g. "MM-DD"). Ordering always uses `day`, so a
      *  truncated label can never reorder the series across a month/year boundary. */
     label?: string;
+    /** Optional note that the day's data is not known to be complete: the day is marked and the note is shown. */
+    incompleteNote?: string;
 };
 
 /**
@@ -26,10 +28,12 @@ export type TimeseriesPoint = {
 export function orderTimeseriesPoints(data: TimeseriesPoint[]): {
     categories: string[];
     values: Array<number | null>;
+    incompleteNotes: Array<string | undefined>;
 } {
     const ordered = [...data].sort((a, b) => a.day.localeCompare(b.day));
     return {
         categories: ordered.map((point) => point.label ?? point.day),
         values: ordered.map((point) => point.value),
+        incompleteNotes: ordered.map((point) => point.incompleteNote),
     };
 }
