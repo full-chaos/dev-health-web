@@ -1,7 +1,5 @@
 import { logger } from "@/lib/logger";
 
-const log = logger.child({ module: "session-handoff-apply" });
-
 export const SESSION_HANDOFF_TRIES = 3;
 
 type Update = (data: { sessionHandoff?: string }) => Promise<unknown>;
@@ -38,8 +36,9 @@ export async function applyOrgSessionHandoff(
         await update({ sessionHandoff });
         const orgId = await sessionOrgId();
         if (orgId === targetOrgId) return true;
-        log.warn(
+        logger.warn(
             {
+                module: "session-handoff-apply",
                 attempt,
                 tries: SESSION_HANDOFF_TRIES,
                 want_org: cut(targetOrgId),

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
 vi.mock("@/lib/logger", () => ({
-    logger: { child: () => ({ warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() }) },
+    logger: { warn },
 }));
 
 import { applyOrgSessionHandoff, SESSION_HANDOFF_TRIES } from "@/lib/sessionHandoffApply";
@@ -57,6 +57,7 @@ describe("applyOrgSessionHandoff (CHAOS-14882)", () => {
         expect(warn).toHaveBeenCalledTimes(3);
         expect(warn.mock.calls.map(([fields]) => fields)).toEqual(
             [1, 2, 3].map((attempt) => ({
+                module: "session-handoff-apply",
                 attempt,
                 tries: 3,
                 want_org: TARGET.slice(0, 8),
