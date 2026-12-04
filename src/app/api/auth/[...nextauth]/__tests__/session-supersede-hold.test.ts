@@ -1,0 +1,290 @@
+/**
+ * CHAOS-14884: a session read that carries the id of a session replaced less than 120 s ago (an org
+ * switch, a password change, onboarding) writes no session cookie, whatever its refresh or validation
+ * outcome, so a read in flight on a raw channel cannot clear or roll back the new session. The record is
+ * a Valkey key of the sha256 of the session id, written by the replacing route; without Valkey nothing
+ * is held (the behaviour before), with one warning.
+ */
+import { createHash } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { decode, encode } from "next-auth/jwt";
+import { NextRequest } from "next/server";
+
+import { ACTOR, ISSUER, eddsaFetch, inSeconds, mint } from "@/test/eddsaAnswer";
+
+const SECRET = "chaos-14884-hold-test-secret";
+const COOKIE = "authjs.session-token";
+const ORIGIN = "http://localhost:3000";
+const SID_O = "ses_OOOOOOOOOOOOOOOOOOOOOQ";
+const SID_B = "ses_BBBBBBBBBBBBBBBBBBBBBQ";
+const SID_C = "ses_CCCCCCCCCCCCCCCCCCCCCQ";
+
+vi.stubEnv("AUTH_SECRET", SECRET);
+vi.stubEnv("AUTH_URL", `${ORIGIN}/api/auth`);
+vi.stubEnv("BACKEND_URL", "http://backend.test");
+vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
+
+// An in-memory Valkey with expiry on the (fakeable) clock, and the three ways it can fail.
+const valkey = vi.hoisted(() => ({
+    mode: "ok" as "ok" | "none" | "throw" | "hang",
+    store: new Map<string, number>(),
+}));
+vi.mock("@/lib/redis", () => {
+    const client = {
+        async set(key: string, _value: string, ex: string, seconds: number) {
+            if (valkey.mode === "throw") throw new Error("valkey down");
+            if (valkey.mode === "hang") return new Promise(() => undefined);
+            expect(ex).toBe("EX");
+            valkey.store.set(key, Date.now() + seconds * 1000);
+            return "OK";
+        },
+        async exists(key: string) {
+            if (valkey.mode === "throw") throw new Error("valkey down");
+            if (valkey.mode === "hang") return new Promise(() => undefined);
+            return (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
+        },
+    };
+    return { getRedis: async () => (valkey.mode === "none" ? null : client) };
+});
+
+const backend = vi.fn();
+
+type Route = (req: NextRequest) => Promise<Response>;
+let GET: Route;
+let POST: Route;
+let seal: typeof import("@/lib/auth").sealSessionHandoff;
+let auth: typeof import("@/lib/auth").auth;
+let logger: typeof import("@/lib/logger").logger;
+
+beforeAll(async () => {
+    vi.stubGlobal("fetch", backend);
+    ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
+    ({ sealSessionHandoff: seal, auth } = await import("@/lib/auth"));
+    ({ logger } = await import("@/lib/logger"));
+}, 120_000);
+
+afterAll(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+});
+
+beforeEach(() => {
+    valkey.mode = "ok";
+    valkey.store.clear();
+    backend.mockReset();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+/** The record the replacing routes write: the sha256 of the session id, never the id. */
+const markedKey = (sid: string) =>
+    `web:session-superseded:${createHash("sha256").update(sid).digest("hex")}`;
+const markReplaced = (sid: string) => valkey.store.set(markedKey(sid), Date.now() + 120_000);
+
+type Arm = "plain" | "refresh" | "validation";
+
+async function sessionCookie(sid: string, org: string, arm: Arm): Promise<string> {
+    const now = Date.now();
+    const value = await encode({
+        secret: SECRET,
+        salt: COOKIE,
+        token: {
+            sub: "user-1",
+            id: "user-1",
+            org_id: org,
+            role: "member",
+            is_superuser: false,
+            sid,
+            access_token: `access-${org}`,
+            refresh_token: `refresh-${org}`,
+            expires_at: arm === "refresh" ? now + 60 * 1000 : now + 60 * 60 * 1000,
+            last_validated: arm === "validation" ? now - 120 * 1000 : now,
+        },
+    });
+    return `${COOKIE}=${value}`;
+}
+
+const refused = () =>
+    new Response(JSON.stringify({ detail: "session revoked" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+    });
+
+function sessionCookieOf(res: Response): string | undefined {
+    return res.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c.startsWith(`${COOKIE}=`));
+}
+
+async function pairOf(cookie: string) {
+    const token = await decode({
+        secret: SECRET,
+        salt: COOKIE,
+        token: cookie.slice(COOKIE.length + 1),
+    });
+    return { org: token?.org_id, access: token?.access_token, sid: token?.sid };
+}
+
+async function applyUpdate(cookie: string, sessionHandoff: string): Promise<string> {
+    const csrfRes = await GET(new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie } }));
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+    const csrfCookie = csrfRes.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c.startsWith("authjs.csrf-token="));
+    const res = await POST(
+        new NextRequest(`${ORIGIN}/api/auth/session`, {
+            method: "POST",
+            headers: { cookie: `${cookie}; ${csrfCookie}`, "content-type": "application/json" },
+            body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+        }),
+    );
+    expect(res.status).toBe(200);
+    const jar = sessionCookieOf(res);
+    expect(jar, "the update wrote a session cookie").toBeDefined();
+    return jar!;
+}
+
+const backendPaths = () =>
+    backend.mock.calls.map((call) => new URL(String((call as unknown[])[0])).pathname);
+const holdWarnings = (spy: ReturnType<typeof vi.spyOn>) =>
+    spy.mock.calls.filter(
+        ([fields]) => (fields as { module?: string })?.module === "session-supersede",
+    );
+
+describe("a raw session read in flight over the org switch update (sid O replaced)", () => {
+    it.each([
+        ["plain", []],
+        ["refresh", ["/api/v1/auth/refresh"]],
+        ["validation", ["/api/v1/auth/validate"]],
+    ] as const)("%s read: the cookie ends on org B", async (arm, calls) => {
+        backend.mockImplementation(async () => refused());
+        const jarO = await sessionCookie(SID_O, "org-O", arm);
+        // The switch-org route marks O before it answers the browser.
+        markReplaced(SID_O);
+        const readInFlight = GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie: jarO } }),
+        );
+        const handoff = await seal(
+            "activeOrg",
+            {
+                access_token: "access-B",
+                refresh_token: "refresh-B",
+                expires_in: 3600,
+                sid: SID_B,
+                user: { org_id: "org-B", role: "member" },
+            },
+            "user-1",
+        );
+        let jar = await applyUpdate(jarO, handoff);
+        const read = await readInFlight;
+        jar = sessionCookieOf(read) ?? jar;
+        expect(backendPaths(), "the backend calls of the read in flight").toEqual(calls);
+        expect(await pairOf(jar)).toEqual({ org: "org-B", access: "access-B", sid: SID_B });
+    });
+});
+
+describe("the hold", () => {
+    it("a refused read of a marked sid writes no session cookie", async () => {
+        backend.mockImplementation(async () => refused());
+        markReplaced(SID_O);
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                headers: { cookie: await sessionCookie(SID_O, "org-O", "refresh") },
+            }),
+        );
+        expect(backendPaths()).toEqual(["/api/v1/auth/refresh"]);
+        expect(sessionCookieOf(res)).toBeUndefined();
+    });
+
+    it("the proxy read of a marked sid hands the proxy no cookie lines", async () => {
+        backend.mockImplementation(async () => refused());
+        markReplaced(SID_O);
+        const onSessionCookies = vi.fn();
+        await auth({
+            request: new Request(`${ORIGIN}/dashboard`, {
+                headers: { cookie: await sessionCookie(SID_O, "org-O", "validation") },
+            }),
+            onSessionCookies,
+        });
+        expect(backendPaths()).toEqual(["/api/v1/auth/validate"]);
+        expect(onSessionCookies).not.toHaveBeenCalled();
+    });
+
+    it("a mark older than 120 s holds nothing: the refused read clears as before", async () => {
+        backend.mockImplementation(async () => refused());
+        markReplaced(SID_O);
+        const cookie = await sessionCookie(SID_O, "org-O", "refresh");
+        vi.useFakeTimers({ now: Date.now() + 121_000, toFake: ["Date"] });
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie } }),
+        );
+        const jar = sessionCookieOf(res);
+        expect(jar, "the cleared session is written").toBeDefined();
+        expect((await pairOf(jar!)).access).toBeUndefined();
+    });
+
+    it("the successor B (not marked) refreshes and writes its rotated pair", async () => {
+        markReplaced(SID_O);
+        const rotated = mint({ sid: SID_B, exp: inSeconds(1800), act: ACTOR });
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/refresh": () =>
+                    new Response(
+                        JSON.stringify({
+                            access_token: rotated,
+                            refresh_token: "refresh-B2",
+                            expires_in: 3600,
+                        }),
+                        { status: 200, headers: { "content-type": "application/json" } },
+                    ),
+            }),
+        );
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                headers: { cookie: await sessionCookie(SID_B, "org-B", "refresh") },
+            }),
+        );
+        const jar = sessionCookieOf(res);
+        expect(jar, "the successor's refresh is written").toBeDefined();
+        expect((await pairOf(jar!)).access).toBe(rotated);
+    });
+
+    it("an unrelated session C of the same user is not held: its refused read clears", async () => {
+        backend.mockImplementation(async () => refused());
+        markReplaced(SID_O);
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                headers: { cookie: await sessionCookie(SID_C, "org-O", "refresh") },
+            }),
+        );
+        const jar = sessionCookieOf(res);
+        expect(jar).toBeDefined();
+        expect((await pairOf(jar!)).access).toBeUndefined();
+    });
+
+    it.each(["none", "throw", "hang"] as const)(
+        "Valkey %s: the refused read clears as before, with exactly one warning",
+        async (mode) => {
+            backend.mockImplementation(async () => refused());
+            markReplaced(SID_O);
+            valkey.mode = mode;
+            const warn = vi.spyOn(logger, "warn");
+            const res = await GET(
+                new NextRequest(`${ORIGIN}/api/auth/session`, {
+                    headers: { cookie: await sessionCookie(SID_O, "org-O", "refresh") },
+                }),
+            );
+            const jar = sessionCookieOf(res);
+            expect(jar).toBeDefined();
+            expect((await pairOf(jar!)).access).toBeUndefined();
+            const lines = holdWarnings(warn);
+            expect(lines).toHaveLength(1);
+            expect(JSON.stringify(lines)).not.toContain(SID_O);
+        },
+    );
+});
