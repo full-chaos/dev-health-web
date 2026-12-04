@@ -88,8 +88,9 @@ describe("GET /api/auth/session (what useSession reads)", () => {
         expect(body).not.toHaveProperty("refresh_token");
         expect(text).not.toContain(ACCESS);
         expect(text).not.toContain(REFRESH);
-        // The rolling cookie refresh still reaches the browser.
-        expect(res.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE}=`))).toBe(true);
+        // A read that changed nothing writes no session cookie (CHAOS-14882): it cannot write an
+        // old session back over a newer one. session-lifetime.test.ts pins the changed read.
+        expect(res.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE}=`))).toBe(false);
         expect(fetchSpy).not.toHaveBeenCalled();
     });
 

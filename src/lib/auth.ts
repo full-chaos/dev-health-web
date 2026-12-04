@@ -801,9 +801,9 @@ type ActiveOrgPair = {
 /**
  * Seals a new Ops token pair for the signed-in user (CHAOS-12088). The result is an encrypted JWT
  * (the auth secret, its own salt, 120 s, bound to the user id): the page passes it to
- * `useSession().update({ sessionHandoff })` and cannot read it. The update goes through the page's
- * own session channel, so a session read the page started earlier cannot write the old session
- * back over the new one.
+ * `useSession().update({ sessionHandoff })` and cannot read it. A session read that changes nothing
+ * writes no cookie (CHAOS-14882), so a read in flight cannot write the old session back over the new
+ * one; a read in flight that refreshes or ends the old session still writes it (docs/auth-system.md).
  */
 export async function sealSessionHandoff(
     kind: SessionHandoffKind,

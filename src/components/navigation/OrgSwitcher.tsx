@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
+import { applyOrgSessionHandoff } from "@/lib/sessionHandoffApply";
+
 type OrganizationOption = {
     id: string;
     slug: string;
@@ -168,10 +170,12 @@ export function OrgSwitcher({ onActiveOrganizationChange }: OrgSwitcherProps = {
                 return;
             }
             const data = (await response.json()) as SwitchOrgResponse;
-            await update({ sessionHandoff: data.sessionHandoff });
-            setState((current) =>
-                current ? { ...current, active_org_id: data.org_id ?? orgId } : current,
-            );
+            const target = data.org_id ?? orgId;
+            if (!(await applyOrgSessionHandoff(update, data.sessionHandoff, target))) {
+                setError("Could not switch organization");
+                return;
+            }
+            setState((current) => (current ? { ...current, active_org_id: target } : current));
             router.refresh();
         });
     }

@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { warn, getSession } = vi.hoisted(() => ({ warn: vi.fn(), getSession: vi.fn() }));
+vi.mock("@/lib/logger", () => ({
+    logger: { warn },
+}));
+vi.mock("next-auth/react", () => ({ getSession }));
+
+import { applyOrgSessionHandoff, SESSION_HANDOFF_TRIES } from "@/lib/sessionHandoffApply";
+
+const TARGET = "7f000000-0000-4000-8000-00000000000b";
+const OLD = "7f000000-0000-4000-8000-00000000000a";
+const HANDOFF = "sealed-handoff-value";
+
+/** Each getSession call answers the next organization (the last one repeats); null = a failed read. */
+function sessionReads(...orgs: (string | null)[]) {
+    getSession.mockImplementation(async () => {
+        const org = orgs.length > 1 ? orgs.shift() : orgs[0];
+        return org === null ? null : { user: { org_id: org }, expires: "e" };
+    });
+    return getSession;
+}
+
+describe("applyOrgSessionHandoff (CHAOS-14882)", () => {
+    beforeEach(() => {
+        warn.mockReset();
+        getSession.mockReset();
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("one update when the session holds the target; the read goes through the queued next-auth client", async () => {
+        const fetchMock = vi.fn();
+        vi.stubGlobal("fetch", fetchMock);
+        const reads = sessionReads(TARGET);
+        const update = vi.fn(async () => ({}));
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(true);
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledWith({ sessionHandoff: HANDOFF });
+        expect(reads.mock.calls).toEqual([[{ broadcast: false }]]);
+        // No raw fetch of the session route (session-fetch-census.test.ts).
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it("reads the session again after every update: a fresh read per try, never a kept answer", async () => {
+        const reads = sessionReads(OLD, OLD, TARGET);
+        const update = vi.fn(async () => ({}));
+        const order: string[] = [];
+        update.mockImplementation(async () => order.push("update"));
+        reads.mockImplementation(async () => {
+            order.push("read");
+            return { user: { org_id: order.length >= 6 ? TARGET : OLD }, expires: "e" };
+        });
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(true);
+        expect(order).toEqual(["update", "read", "update", "read", "update", "read"]);
+    });
+
+    it("a read that wrote the old organization back: the same handoff is applied again", async () => {
+        sessionReads(OLD, TARGET);
+        const update = vi.fn(async () => ({}));
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(true);
+        expect(update.mock.calls).toEqual([
+            [{ sessionHandoff: HANDOFF }],
+            [{ sessionHandoff: HANDOFF }],
+        ]);
+        expect(warn).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops after 3 updates, one line per miss, with 8-char id cuts only", async () => {
+        sessionReads(OLD);
+        const update = vi.fn(async () => ({}));
+        expect(SESSION_HANDOFF_TRIES).toBe(3);
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(false);
+        expect(update).toHaveBeenCalledTimes(3);
+        expect(warn).toHaveBeenCalledTimes(3);
+        expect(warn.mock.calls.map(([fields]) => fields)).toEqual(
+            [1, 2, 3].map((attempt) => ({
+                module: "session-handoff-apply",
+                attempt,
+                tries: 3,
+                want_org: TARGET.slice(0, 8),
+                got_org: OLD.slice(0, 8),
+            })),
+        );
+        const text = JSON.stringify(warn.mock.calls);
+        expect(text).not.toContain(TARGET);
+        expect(text).not.toContain(OLD);
+        expect(text).not.toContain(HANDOFF);
+    });
+
+    it("a failed read (null) is a miss inside the same bound, never a confirm", async () => {
+        sessionReads(null, TARGET);
+        const update = vi.fn(async () => ({}));
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(true);
+        expect(update).toHaveBeenCalledTimes(2);
+        expect(warn.mock.calls[0][0]).toMatchObject({ attempt: 1, got_org: "none" });
+    });
+
+    it("failed reads only: 3 updates, then false (the switcher shows its error; no sign-out)", async () => {
+        sessionReads(null);
+        const update = vi.fn(async () => ({}));
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(false);
+        expect(update).toHaveBeenCalledTimes(3);
+        expect(warn.mock.calls.map(([fields]) => fields.got_org)).toEqual(["none", "none", "none"]);
+    });
+
+    it("a read that throws is a miss too", async () => {
+        getSession.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+            user: { org_id: TARGET },
+            expires: "e",
+        });
+        const update = vi.fn(async () => ({}));
+        expect(await applyOrgSessionHandoff(update, HANDOFF, TARGET)).toBe(true);
+        expect(update).toHaveBeenCalledTimes(2);
+    });
+});
