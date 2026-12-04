@@ -1,19 +1,22 @@
+import { getSession } from "next-auth/react";
+
 import { logger } from "@/lib/logger";
 
 export const SESSION_HANDOFF_TRIES = 3;
 
 type Update = (data: { sessionHandoff?: string }) => Promise<unknown>;
 
-/** The organization the session cookie holds now: a fresh read, never a cached one. */
+/**
+ * The organization the session cookie holds now, read through the next-auth client: its session
+ * calls are queued in this tab (patches/next-auth@5.0.0-beta.32.patch), so this read starts after the
+ * update answered, and every call fetches the session again (the answer is never cached). A failed
+ * read is undefined: a miss, never a confirm.
+ */
 async function sessionOrgId(): Promise<string | undefined> {
     try {
-        const res = await fetch("/api/auth/session", {
-            cache: "no-store",
-            credentials: "same-origin",
-        });
-        if (!res.ok) return undefined;
-        const body = (await res.json()) as { user?: { org_id?: unknown } } | null;
-        return typeof body?.user?.org_id === "string" ? body.user.org_id : undefined;
+        const session = await getSession({ broadcast: false });
+        const orgId: unknown = session?.user?.org_id;
+        return typeof orgId === "string" ? orgId : undefined;
     } catch {
         return undefined;
     }

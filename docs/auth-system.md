@@ -129,9 +129,10 @@ first, so no session ends earlier than before. A read in flight that refreshes o
 OLD pair (its token inside the 5 minute refresh lead, or its 60 s validation due) is refused, since
 the switch superseded that session, and still writes its cleared session over the new cookie: the
 server cannot see the newer cookie. So the organization switcher confirms the switch
-(`applyOrgSessionHandoff`, `src/lib/sessionHandoffApply.ts`): after `update()` it reads
-`/api/auth/session` with `cache: "no-store"`, and when the session does not hold the new
-organization it applies the same sealed handoff again (an `activeOrg` handoff is accepted again
+(`applyOrgSessionHandoff`, `src/lib/sessionHandoffApply.ts`): after `update()` it reads the
+session again with `getSession({ broadcast: false })` (the next-auth client queues its session calls
+in one tab, so this read starts after the update answered; a failed read is a miss, never a
+confirm), and when the session does not hold the new organization it applies the same sealed handoff again (an `activeOrg` handoff is accepted again
 while it lives: 120 s plus the 15 s decode tolerance; its use count and life are unchanged). At
 most 3 updates, one warning line per miss with 8-character id cuts only, then the existing "Could
 not switch organization" error. Password change and impersonation start / stop do not confirm
@@ -141,6 +142,14 @@ Guards: `src/app/api/auth/[...nextauth]/__tests__/session-read-race.test.ts`,
 `session-lifetime.test.ts`, `session-handoff-reapply.test.ts`,
 `src/lib/__tests__/authBrowserSession.test.ts`, `src/lib/__tests__/sessionHandoffApply.test.ts`,
 `src/components/navigation/OrgSwitcher.test.tsx`.
+
+**Raw session reads.** Browser code reads `/api/auth/session` through the next-auth client only
+(`useSession`, `getSession`, `update()`), whose calls are queued per tab. Two raw readers remain and
+are listed with their reason in `src/lib/__tests__/session-fetch-census.test.ts`, which fails on any
+new code line that names the route: the `UserMenu` probe (it must tell "signed out" from "the read
+failed", which `getSession` cannot) and the route handed to the ask-dev client in
+`src/lib/ask-dev/acr-auth.ts` (its `sessionHasEnded()` reads raw for the same reason). Both are
+plain reads, so they write no cookie unless they refresh or end the session.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,
 never the session token; that handler serves named fields or a fixed error, never the Ops body as

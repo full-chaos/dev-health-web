@@ -17,6 +17,11 @@ vi.mock("next-auth/react", () => ({
         data: { user: { org_id: "org-empty" } },
         update: mockUpdate,
     }),
+    // The switch confirm reads through getSession (the queued channel), never a raw fetch.
+    getSession: vi.fn(async () => {
+        const org = sessionOrgs.length > 1 ? sessionOrgs.shift() : sessionOrgs[0];
+        return { user: { org_id: org }, expires: "e" };
+    }),
 }));
 
 describe("OrgSwitcher", () => {
@@ -28,10 +33,6 @@ describe("OrgSwitcher", () => {
             "fetch",
             vi.fn(async (input: RequestInfo | URL) => {
                 const url = String(input);
-                if (url === "/api/auth/session") {
-                    const org = sessionOrgs.length > 1 ? sessionOrgs.shift() : sessionOrgs[0];
-                    return Response.json({ user: { org_id: org } });
-                }
                 if (url === "/api/auth/organizations") {
                     return Response.json({
                         active_org_id: "org-empty",
