@@ -6,6 +6,7 @@ import { readExchangeAnswer, wireConfigFromEnv, wireConfigUsable } from "@/lib/a
 import { serviceBearer } from "@/lib/authServiceOutcome";
 import { logger } from "@/lib/logger";
 import { getBackendUrl } from "@/lib/origin";
+import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 const routeLogger = logger.child({ module: "change-password" });
 
@@ -140,6 +141,9 @@ export async function POST(request: Request) {
                 { status: 502 },
             );
         }
+        // The password stamp revoked the caller's own session too: mark it before the browser gets
+        // the handoff, so a read in flight with the old cookie writes nothing (CHAOS-14884).
+        await markSessionSuperseded(sessionIdOf(session));
         return NextResponse.json(
             { ok: true, sessionHandoff },
             { status: 200, headers: { "cache-control": "no-store" } },

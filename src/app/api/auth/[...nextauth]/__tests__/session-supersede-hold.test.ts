@@ -28,6 +28,7 @@ vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
 const valkey = vi.hoisted(() => ({
     mode: "ok" as "ok" | "none" | "throw" | "hang",
     store: new Map<string, number>(),
+    checks: 0,
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
@@ -39,12 +40,30 @@ vi.mock("@/lib/redis", () => {
             return "OK";
         },
         async exists(key: string) {
+            valkey.checks += 1;
             if (valkey.mode === "throw") throw new Error("valkey down");
             if (valkey.mode === "hang") return new Promise(() => undefined);
             return (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
         },
     };
     return { getRedis: async () => (valkey.mode === "none" ? null : client) };
+});
+
+// The real logger, with its warn calls recorded (the logger is a Proxy: vi.spyOn cannot wrap it).
+const { warnCalls } = vi.hoisted(() => ({ warnCalls: [] as unknown[][] }));
+vi.mock("@/lib/logger", async (importOriginal) => {
+    const real = await importOriginal<typeof import("@/lib/logger")>();
+    const logger = new Proxy(real.logger, {
+        get(target, prop, receiver) {
+            const value = Reflect.get(target, prop, receiver) as unknown;
+            if (prop !== "warn" || typeof value !== "function") return value;
+            return (...args: unknown[]) => {
+                warnCalls.push(args);
+                return (value as (...a: unknown[]) => unknown).apply(target, args);
+            };
+        },
+    });
+    return { ...real, logger };
 });
 
 const backend = vi.fn();
@@ -54,13 +73,11 @@ let GET: Route;
 let POST: Route;
 let seal: typeof import("@/lib/auth").sealSessionHandoff;
 let auth: typeof import("@/lib/auth").auth;
-let logger: typeof import("@/lib/logger").logger;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
     ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
     ({ sealSessionHandoff: seal, auth } = await import("@/lib/auth"));
-    ({ logger } = await import("@/lib/logger"));
 }, 120_000);
 
 afterAll(() => {
@@ -71,6 +88,7 @@ afterAll(() => {
 beforeEach(() => {
     valkey.mode = "ok";
     valkey.store.clear();
+    valkey.checks = 0;
     backend.mockReset();
 });
 
@@ -151,10 +169,8 @@ async function applyUpdate(cookie: string, sessionHandoff: string): Promise<stri
 
 const backendPaths = () =>
     backend.mock.calls.map((call) => new URL(String((call as unknown[])[0])).pathname);
-const holdWarnings = (spy: ReturnType<typeof vi.spyOn>) =>
-    spy.mock.calls.filter(
-        ([fields]) => (fields as { module?: string })?.module === "session-supersede",
-    );
+const holdWarnings = () =>
+    warnCalls.filter(([fields]) => (fields as { module?: string })?.module === "session-supersede");
 
 describe("a raw session read in flight over the org switch update (sid O replaced)", () => {
     it.each([
@@ -189,6 +205,18 @@ describe("a raw session read in flight over the org switch update (sid O replace
 });
 
 describe("the hold", () => {
+    it("a plain read (nothing to write) asks Valkey nothing, even for a marked sid", async () => {
+        markReplaced(SID_O);
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                headers: { cookie: await sessionCookie(SID_O, "org-O", "plain") },
+            }),
+        );
+        expect(res.status).toBe(200);
+        expect(backendPaths()).toEqual([]);
+        expect(valkey.checks).toBe(0);
+    });
+
     it("a refused read of a marked sid writes no session cookie", async () => {
         backend.mockImplementation(async () => refused());
         markReplaced(SID_O);
@@ -199,6 +227,10 @@ describe("the hold", () => {
         );
         expect(backendPaths()).toEqual(["/api/v1/auth/refresh"]);
         expect(sessionCookieOf(res)).toBeUndefined();
+        // The session as it came: no error that would make the page act as signed out.
+        const body = (await res.json()) as { error?: unknown; user?: { org_id?: unknown } };
+        expect(body.error).toBeUndefined();
+        expect(body.user?.org_id).toBe("org-O");
     });
 
     it("the proxy read of a marked sid hands the proxy no cookie lines", async () => {
@@ -273,7 +305,7 @@ describe("the hold", () => {
             backend.mockImplementation(async () => refused());
             markReplaced(SID_O);
             valkey.mode = mode;
-            const warn = vi.spyOn(logger, "warn");
+            warnCalls.length = 0;
             const res = await GET(
                 new NextRequest(`${ORIGIN}/api/auth/session`, {
                     headers: { cookie: await sessionCookie(SID_O, "org-O", "refresh") },
@@ -282,7 +314,7 @@ describe("the hold", () => {
             const jar = sessionCookieOf(res);
             expect(jar).toBeDefined();
             expect((await pairOf(jar!)).access).toBeUndefined();
-            const lines = holdWarnings(warn);
+            const lines = holdWarnings();
             expect(lines).toHaveLength(1);
             expect(JSON.stringify(lines)).not.toContain(SID_O);
         },
