@@ -15,6 +15,8 @@ vi.mock("@/lib/logger", () => ({
 
 import { auth } from "@/lib/auth";
 import { logger } from "@/lib/logger";
+import { AcrRuntimeClient } from "../client";
+import { loadAcrRuntimeConfig } from "../config";
 import { approveDeviceAuthorization } from "../service";
 
 const ACR_REQUEST_ID = /^req_[0-9a-f]{32}$/;
@@ -76,6 +78,18 @@ function captureRequestIds(): string[] {
     return seen;
 }
 
+function expectNoCredentialOrIdentity(): void {
+    const everything = JSON.stringify([
+        vi.mocked(logger.debug).mock.calls,
+        vi.mocked(logger.info).mock.calls,
+        vi.mocked(logger.warn).mock.calls,
+        vi.mocked(logger.error).mock.calls,
+    ]);
+    expect(everything).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/);
+    expect(everything).not.toMatch(/bearer\s+\S{8,}/i);
+    for (const value of [ORG, USER, "ses_"]) expect(everything).not.toContain(value);
+}
+
 const approve = () =>
     approveDeviceAuthorization({
         repositoryScopes: ["*"],
@@ -125,8 +139,53 @@ describe("the request id on ACR calls", () => {
             acr_request_id: "req_00112233445566778899aabbccddeeff",
             status: 200,
         });
-        const everything = JSON.stringify(vi.mocked(logger.info).mock.calls);
-        expect(everything).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/);
-        expect(everything).not.toMatch(/bearer\s+\S{8,}/i);
+        expect(Object.keys(line as object).sort()).toEqual([
+            "acr_request_id",
+            "module",
+            "path",
+            "request_id",
+            "status",
+        ]);
+        expectNoCredentialOrIdentity();
+    });
+
+    it("first-party authorize sends the same form and logs it joined to ACR's echo", async () => {
+        const seen: string[] = [];
+        server.use(
+            http.post("https://acr.example.test/authorize/first-party", ({ request }) => {
+                seen.push(request.headers.get("X-Request-ID") ?? "");
+                return new HttpResponse(null, {
+                    headers: {
+                        location: "https://www.example.test/acr/authorize?handle=h",
+                        "X-Request-ID": "req_00112233445566778899aabbccddeeff",
+                    },
+                    status: 302,
+                });
+            }),
+        );
+        await new AcrRuntimeClient(loadAcrRuntimeConfig()).oauthAuthorizeFirstParty({
+            authorization: { orgId: ORG, repositoryScopes: ["*"], subject: USER } as never,
+            params: { response_type: "code" },
+            signal: new AbortController().signal,
+        });
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatch(ACR_REQUEST_ID);
+        const line = vi
+            .mocked(logger.info)
+            .mock.calls.map(([fields]) => fields as unknown as Record<string, unknown>)
+            .find((fields) => fields?.["request_id"] === seen[0]);
+        expect(line).toMatchObject({
+            acr_request_id: "req_00112233445566778899aabbccddeeff",
+            path: "/authorize/first-party",
+            status: 302,
+        });
+        expect(Object.keys(line as object).sort()).toEqual([
+            "acr_request_id",
+            "module",
+            "path",
+            "request_id",
+            "status",
+        ]);
+        expectNoCredentialOrIdentity();
     });
 });

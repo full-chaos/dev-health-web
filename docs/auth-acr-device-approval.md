@@ -300,11 +300,11 @@ more than 24 hours ahead is refused. The rotation order and the drill
 
 ## 12a. Request id and logs
 
-Every web call to ACR (approval, preview, first-party authorize) sends `X-Request-ID` as `req_` plus 32
+Every web call to ACR (capabilities, context packets, evidence, device approval and preview, consent, first-party authorize) sends `X-Request-ID` as `req_` plus 32
 lowercase hex digits (`src/lib/acr/requestId.ts`). ACR keeps only that form; any other value (a UUID)
 is replaced by an id ACR mints, and the join is lost. Web writes one `acr call` info line per call with
-`request_id` (sent), `acr_request_id` (ACR's echo), `path` and `status`, and never a header, query or
-body value. ACR's `device approval decision` line carries the same `request_id`, a `pdp_request_id`
+`request_id` (sent), `acr_request_id` (ACR's echo), `path` and `status`, and never a header, query, body, org id, user id or session id. One info line per ACR call
+(context packets included) is the log volume to expect. ACR's `device approval decision` line carries the same `request_id`, a `pdp_request_id`
 (`req_` plus the unpadded base32 of the same 16 bytes, the form the PDP and ops accept) and the PDP `decision_id`; see ACR
 `docs/observability.md`. Web never sees the decision id.
 
