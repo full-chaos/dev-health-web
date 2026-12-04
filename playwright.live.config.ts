@@ -217,6 +217,9 @@ export default defineConfig({
                       // one the other playwright configs use; the backend limiter is still in the path.
                       DEV_HEALTH_TEST_MODE: "true",
                       NEXT_PUBLIC_DEV_HEALTH_TEST_MODE: "true",
+                      // The auth journeys tier browses 127.0.0.1:3002: the server's own origin, as prod sets AUTH_URL, so
+                      // the sign-out revoke's origin check (src/app/api/auth/revoke-session/route.ts) compares like with like.
+                      ...(authJourneys ? { AUTH_URL: "http://127.0.0.1:3002" } : {}),
                       ...(guided ? { NEXT_PUBLIC_GUIDED_ONBOARDING: "true" } : {}),
                       ...(webDecisions ? { AUTHZ_PLATFORM_UI: "shadow" } : {}),
                       ...(decisionsEnforced ? { AUTHZ_DECISIONS_ENFORCE: "on" } : {}),

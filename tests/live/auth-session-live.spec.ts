@@ -198,7 +198,7 @@ test.describe("session lifecycle", () => {
         expect(await refusalMessage(after)).toBe("Invalid or expired refresh token");
     });
 
-    test("UI sign-out returns to sign-in and a protected page needs sign-in again", async ({
+    test("UI sign-out revokes the session, and a protected page and the old cookie need sign-in again", async ({
         page,
         request,
     }) => {
@@ -216,7 +216,8 @@ test.describe("session lifecycle", () => {
 
         // The user menu (src/components/auth/UserMenu.tsx): "Account options" opens it, "Sign out" ends the session.
         // Sign-out revokes the Ops session first (src/lib/signOutEverywhere.ts step 1); a failed revoke still signs the
-        // browser out but lands on signedOut=partial, so the revoke answer and the final URL are both asserted.
+        // browser out but lands on /auth/signin?signedOut=partial, so the revoke answer and the final URL are both asserted.
+        // A complete sign-out leaves through NextAuth's own signOut() default (step 4), not a fixed page.
         await page.getByRole("button", { name: "Account options" }).click();
         const revoke = page.waitForResponse(
             (response) =>
@@ -229,7 +230,7 @@ test.describe("session lifecycle", () => {
             "the Ops session revoke (/api/auth/revoke-session) answered ok",
         ).toBe(true);
 
-        await expect(page).toHaveURL((url) => url.pathname === "/auth/signin", { timeout: 60_000 });
+        await expect(page).toHaveURL((url) => url.pathname !== "/dashboard", { timeout: 60_000 });
         expect(
             new URL(page.url()).searchParams.get("signedOut"),
             "sign-out was complete (no signedOut=partial)",
