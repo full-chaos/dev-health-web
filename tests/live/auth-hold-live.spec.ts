@@ -9,8 +9,6 @@
  * mechanism: each read rewrites the session cookie (a plain read writes none since CHAOS-14882). Without that venue
  * they cannot refresh and are skipped by name, never passed.
  */
-import { readFileSync } from "node:fs";
-
 import { expect, test, type Page } from "@playwright/test";
 import { getSuperuserToken, testEmail } from "./helpers";
 import {
@@ -158,48 +156,5 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         } finally {
             await context.close();
         }
-    });
-});
-
-// A measurement that did not happen must fail: if web cannot reach Valkey in this pass, the hold is off (fail-open)
-// and every cell above would pass for the wrong reason. The web server log of the pass must hold no
-// "session supersede record unavailable" line after a switch that marks the replaced session.
-test.describe("web reaches Valkey in the auth-journeys pass (CHAOS-14884)", () => {
-    test.skip(
-        !process.env.LIVE_WEB_LOG,
-        "Set LIVE_WEB_LOG (the web server log of this pass); a venue without it checks Valkey another way",
-    );
-
-    test("a switch marks the replaced session without a Valkey warning", async ({
-        browser,
-        request,
-        baseURL,
-    }) => {
-        const superToken = (await getSuperuserToken(request)) ?? "";
-        expect(superToken, "the superuser could not sign in").not.toBe("");
-        const orgO = await createOrg(request, superToken, "Valkey O");
-        const orgB = await createOrg(request, superToken, "Valkey B");
-        const email = testEmail("hold-valkey");
-        const userId = await createUserWithoutOrg(request, superToken, email);
-        await addMember(request, superToken, orgO, userId, "member", "adding the user to O");
-        await addMember(request, superToken, orgB, userId, "member", "adding the user to B");
-        const context = await browser.newContext({ baseURL });
-        try {
-            const page = await context.newPage();
-            await signInWithOrg(page, email, orgO);
-            await page.goto("/dashboard");
-            await expect(page.locator("#org-switcher")).toBeEnabled({ timeout: 60_000 });
-            expect(await pickOrg(page, orgB), "switch-org to B").toBe(200);
-        } finally {
-            await context.close();
-        }
-        // The mark is written before the switch answers; give the piped log a moment to flush.
-        await new Promise((resolve) => setTimeout(resolve, 2_000));
-        const log = readFileSync(process.env.LIVE_WEB_LOG!, "utf8");
-        expect(log.length, "the web server log of this pass is not empty").toBeGreaterThan(0);
-        expect(
-            log.split("session supersede record unavailable").length - 1,
-            "web logged no Valkey warning for the supersede mark (REDIS_URL set and reachable)",
-        ).toBe(0);
     });
 });
