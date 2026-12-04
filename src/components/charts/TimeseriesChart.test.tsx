@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@/test/utils";
 
 import { orderTimeseriesPoints } from "./timeseriesData";
-import { buildBaselineMarkLine, TimeseriesChart } from "./TimeseriesChart";
+import { buildBaselineMarkLine, buildIncompleteBand, TimeseriesChart } from "./TimeseriesChart";
 
 const chartTheme = {
     text: "#111827",
@@ -189,5 +189,82 @@ describe("TimeseriesChart with a null (missing) point", () => {
         const option = (chartSpy.mock.calls.at(-1)?.[0] as { option: Record<string, unknown> })
             .option as { tooltip: { formatter: (p: unknown) => string } };
         expect(option.tooltip.formatter([{ name: "2026-06-01", value: 0 }])).toMatch(/:\s*0/);
+    });
+});
+
+describe("TimeseriesChart incomplete days (CHAOS-14845)", () => {
+    beforeEach(() => chartSpy.mockClear());
+
+    it("orderTimeseriesPoints carries each day's note in day order", () => {
+        const { incompleteNotes } = orderTimeseriesPoints([
+            { day: "2026-01-03", value: 2, incompleteNote: "Incomplete: 1 of 4 runs partial" },
+            { day: "2026-01-02", value: 1 },
+        ]);
+        expect(incompleteNotes).toEqual([undefined, "Incomplete: 1 of 4 runs partial"]);
+    });
+
+    it("builds no band when no day is incomplete", () => {
+        expect(buildIncompleteBand([undefined, undefined], chartTheme.muted)).toBeUndefined();
+    });
+
+    it("draws a silent muted band only behind the incomplete days, on its own hidden 0..1 axis", () => {
+        render(
+            <TimeseriesChart
+                data={[
+                    { day: "2026-01-01", value: 98 },
+                    {
+                        day: "2026-01-02",
+                        value: 97,
+                        incompleteNote: "Incomplete: 1 of 4 runs partial",
+                    },
+                    {
+                        day: "2026-01-03",
+                        value: null,
+                        incompleteNote: "Incomplete: 1 repository day not measured",
+                    },
+                ]}
+            />,
+        );
+        const option = (chartSpy.mock.calls.at(-1)?.[0] as { option: Record<string, unknown> })
+            .option as {
+            series: Array<{
+                type: string;
+                data: Array<number | null>;
+                silent?: boolean;
+                yAxisIndex?: number;
+            }>;
+            yAxis: Array<{ show?: boolean; min?: number; max?: number }>;
+            tooltip: { formatter: (p: unknown) => string };
+        };
+        const [line, band] = option.series;
+        expect(line.type).toBe("line");
+        expect(line.data).toEqual([98, 97, null]);
+        expect(band).toMatchObject({
+            type: "bar",
+            silent: true,
+            yAxisIndex: 1,
+            data: [null, 1, 1],
+        });
+        expect(option.yAxis[1]).toMatchObject({ show: false, min: 0, max: 1 });
+        const html = option.tooltip.formatter([
+            { name: "2026-01-02", value: 97, seriesType: "line" },
+            { name: "2026-01-02", value: 1, seriesType: "bar" },
+        ]);
+        expect(html).toContain("2026-01-02");
+        expect(html).toContain("Incomplete: 1 of 4 runs partial");
+        expect(html.split("<br/>")).toHaveLength(2);
+    });
+
+    it("adds no band series and no note for a complete series", () => {
+        render(<TimeseriesChart data={[{ day: "2026-01-01", value: 98 }]} />);
+        const option = (chartSpy.mock.calls.at(-1)?.[0] as { option: Record<string, unknown> })
+            .option as {
+            series: unknown[];
+            tooltip: { formatter: (p: unknown) => string };
+        };
+        expect(option.series).toHaveLength(1);
+        expect(option.tooltip.formatter([{ name: "2026-01-01", value: 98 }])).not.toContain(
+            "Incomplete",
+        );
     });
 });

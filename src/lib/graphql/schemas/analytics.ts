@@ -17,9 +17,18 @@ export const DateRangeSchema = z.object({
 // Timeseries schemas
 // =============================================================================
 
+export const ReportCompletenessSchema = z.object({
+    reportRuns: z.number(),
+    partialRuns: z.number(),
+    unmarkedRuns: z.number(),
+    unmeasuredDays: z.number(),
+});
+
 export const TimeseriesBucketSchema = z.object({
     date: z.string(),
     value: z.number().nullable(),
+    // Served for the TEST_* measures only; absent when the operation does not select it, null when not applicable.
+    reportCompleteness: ReportCompletenessSchema.nullable().optional(),
 });
 
 export const TimeseriesResultSchema = z.object({

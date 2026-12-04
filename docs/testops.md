@@ -95,6 +95,12 @@ Test suite health. Tracks pass rate, failure rate, flake rate, and P95 suite dur
 
 **Fetcher:** `fetchTestOpsData` (`src/lib/testops/fetchers.ts`) — returns `testOpsData.tests`
 
+**Incomplete days:** the Pass rate and Suite duration trend charts draw a muted band behind each day whose runs are
+not known to be complete, and the tooltip of that day says why ("Incomplete: 1 of 4 runs partial, ..."). The band comes
+from the served `reportCompleteness` of the bucket (`partialRuns`, `unmarkedRuns`, `unmeasuredDays`); a day with all
+three at 0, or with no `reportCompleteness`, has no band. The chart value of the day is unchanged, and a day with no
+bucket stays a gap.
+
 ---
 
 ## Data Shapes
@@ -113,7 +119,7 @@ type TimeseriesResult = {
     dimension: string;
     dimensionValue: string;
     measure: string;
-    buckets: TimeseriesBucket[]; // { date: string; value: number }[]
+    buckets: TimeseriesBucket[]; // { date: string; value: number | null; reportCompleteness? }[]
 };
 
 type BreakdownResult = {

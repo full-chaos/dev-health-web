@@ -47,6 +47,26 @@ export function buildBaselineMarkLine(baseline: TimeseriesBaseline | undefined, 
     };
 }
 
+/**
+ * A muted full-height band behind each day whose data is not known to be complete (the muted band of
+ * CompletionRangeChart's planning range): a silent bar series on a hidden 0..1 axis, one bar per marked day.
+ */
+export function buildIncompleteBand(notes: Array<string | undefined>, color: string) {
+    if (!notes.some(Boolean)) {
+        return undefined;
+    }
+    return {
+        type: "bar" as const,
+        yAxisIndex: 1,
+        data: notes.map((note) => (note ? 1 : null)),
+        barWidth: "70%",
+        silent: true,
+        z: 0,
+        itemStyle: { color, opacity: 0.16 },
+        emphasis: { disabled: true },
+    };
+}
+
 type NumericChartParam = {
     name?: string;
     value?: number | string;
@@ -63,8 +83,10 @@ export function TimeseriesChart({
     baseline,
 }: TimeseriesChartProps) {
     const chartTheme = useChartTheme();
-    const { categories, values } = orderTimeseriesPoints(data);
+    const { categories, values, incompleteNotes } = orderTimeseriesPoints(data);
     const baselineMarkLine = buildBaselineMarkLine(baseline, chartTheme.muted);
+    const incompleteBand = buildIncompleteBand(incompleteNotes, chartTheme.muted);
+    const noteByCategory = new Map(categories.map((category, i) => [category, incompleteNotes[i]]));
 
     const mergedStyle: CSSProperties = {
         height,
@@ -87,11 +109,16 @@ export function TimeseriesChart({
                     formatter: (params: unknown): string => {
                         const list = Array.isArray(params) ? params : [params];
                         return list
+                            .filter(
+                                (entry) => (entry as { seriesType?: string }).seriesType !== "bar",
+                            )
                             .map((entry) => {
                                 const item = entry as NumericChartParam;
                                 const label = item.name ?? "Value";
+                                const note = item.name ? noteByCategory.get(item.name) : undefined;
                                 // ECharts hands a raw-null data point to the formatter as `undefined`.
-                                return `${item.marker ?? ""}${escapeHtml(label)}: ${escapeHtml(formatValue(item.value ?? null))}`;
+                                const line = `${item.marker ?? ""}${escapeHtml(label)}: ${escapeHtml(formatValue(item.value ?? null))}`;
+                                return note ? `${line}<br/>${escapeHtml(note)}` : line;
                             })
                             .join("<br/>");
                     },
@@ -104,11 +131,14 @@ export function TimeseriesChart({
                     axisLine: { lineStyle: { color: chartTheme.grid } },
                     axisLabel: { color: chartTheme.muted, formatter: formatValue },
                 },
-                yAxis: {
-                    type: "value",
-                    splitLine: { lineStyle: { color: chartTheme.grid } },
-                    axisLabel: { color: chartTheme.muted },
-                },
+                yAxis: [
+                    {
+                        type: "value",
+                        splitLine: { lineStyle: { color: chartTheme.grid } },
+                        axisLabel: { color: chartTheme.muted },
+                    },
+                    { type: "value", min: 0, max: 1, show: false },
+                ],
                 series: [
                     {
                         type: "line",
@@ -125,6 +155,7 @@ export function TimeseriesChart({
                         areaStyle: { opacity: 0.12 },
                         ...(baselineMarkLine ? { markLine: baselineMarkLine } : {}),
                     },
+                    ...(incompleteBand ? [incompleteBand] : []),
                 ],
             }}
             className={className}
