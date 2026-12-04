@@ -204,6 +204,90 @@ describe("a raw session read in flight over the org switch update (sid O replace
     });
 });
 
+describe("the new session after a handoff that keeps the old sid in the cookie (onboard, a legacy activeOrg pair)", () => {
+    const SID_N = "ses_NNNNNNNNNNNNNNNNNNNNNQ";
+    const rotatedAnswer = (refreshToken: string) => () =>
+        new Response(
+            JSON.stringify({
+                access_token: mint({ sid: SID_N, exp: inSeconds(200), act: ACTOR }),
+                refresh_token: refreshToken,
+                expires_in: 60,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+        );
+
+    it.each([
+        [
+            "onboardComplete",
+            (access: string) => ({
+                access_token: access,
+                refresh_token: "refresh-N1",
+                org_id: "org-N",
+                role: "owner",
+                expires_in: 360,
+            }),
+        ],
+        [
+            "activeOrg",
+            (access: string) => ({
+                access_token: access,
+                refresh_token: "refresh-N1",
+                expires_in: 360,
+                user: { org_id: "org-N", role: "member" },
+            }),
+        ],
+    ] as const)(
+        "%s: the new pair's refresh inside 120 s is written, and the next read sends the rotated refresh token",
+        async (kind, pairOfAccess) => {
+            // The route marked the old session O; the handoff pair belongs to the new session N and
+            // carries no sid field, so the cookie keeps token.sid O.
+            markReplaced(SID_O);
+            const jarO = await sessionCookie(SID_O, "org-O", "plain");
+            const handoff = await seal(
+                kind as "activeOrg",
+                pairOfAccess(mint({ sid: SID_N, exp: inSeconds(60), act: ACTOR })) as never,
+                "user-1",
+            );
+            const jarN = await applyUpdate(jarO, handoff);
+            expect((await pairOf(jarN)).sid, "the cookie still names the old sid").toBe(SID_O);
+
+            // 100 s later (inside the 120 s mark, inside the 5 min refresh lead): the new pair refreshes.
+            vi.useFakeTimers({ now: Date.now() + 100_000, toFake: ["Date"] });
+            let rotations = 0;
+            backend.mockImplementation(
+                eddsaFetch({
+                    "/api/v1/auth/refresh": () => {
+                        rotations += 1;
+                        return rotatedAnswer(`refresh-N${rotations + 1}`)();
+                    },
+                }),
+            );
+            const sent = () =>
+                backend.mock.calls
+                    .filter((call) =>
+                        String((call as unknown[])[0]).endsWith("/api/v1/auth/refresh"),
+                    )
+                    .map((call) => {
+                        const body = ((call as unknown[])[1] as RequestInit | undefined)?.body;
+                        return (JSON.parse(String(body)) as { refresh_token: string })
+                            .refresh_token;
+                    });
+            const first = await GET(
+                new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie: jarN } }),
+            );
+            const jar2 = sessionCookieOf(first);
+            expect(jar2, "the new session's rotated pair is written").toBeDefined();
+            await GET(
+                new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie: jar2! } }),
+            );
+            expect(sent(), "each refresh sends the token the last rotation stored").toEqual([
+                "refresh-N1",
+                "refresh-N2",
+            ]);
+        },
+    );
+});
+
 describe("the hold", () => {
     it("a plain read (nothing to write) asks Valkey nothing, even for a marked sid", async () => {
         markReplaced(SID_O);

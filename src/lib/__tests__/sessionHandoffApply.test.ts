@@ -49,7 +49,7 @@ describe("applyOrgSessionHandoff (CHAOS-14882)", () => {
         expect(update).toHaveBeenCalledTimes(1);
         expect(update).toHaveBeenCalledWith({ sessionHandoff: HANDOFF });
         expect(reads.mock.calls).toEqual([[{ broadcast: false }]]);
-        // No raw fetch of the session route (session-fetch-census.test.ts).
+        // The confirm reads through the queued next-auth client, never a raw fetch of the session route.
         expect(fetchMock).not.toHaveBeenCalled();
         expect(warn).not.toHaveBeenCalled();
     });

@@ -16,11 +16,20 @@ export const SUPERSEDE_TTL_SECONDS = 120;
 export const SUPERSEDE_CALL_DEADLINE_MS = 250;
 const KEY_PREFIX = "web:session-superseded:";
 
-/** The auth-service session id a token pair belongs to: the sid kept with it, else its access token's claim. */
+/**
+ * The auth-service session id a token pair belongs to: the `sid` claim of its access token, else the sid
+ * kept with it. The claim first: a handoff pair without a sid field (onboard, a legacy activeOrg pair)
+ * leaves the old sid in the cookie while the access token is already the new session's.
+ */
 export function sessionIdOf(tokens: { sid?: unknown; access_token?: unknown }): string | undefined {
-    if (typeof tokens.sid === "string" && tokens.sid) return tokens.sid;
-    if (typeof tokens.access_token !== "string") return undefined;
-    const payload = tokens.access_token.split(".")[1];
+    const claim = sidClaim(tokens.access_token);
+    if (claim) return claim;
+    return typeof tokens.sid === "string" && tokens.sid ? tokens.sid : undefined;
+}
+
+function sidClaim(accessToken: unknown): string | undefined {
+    if (typeof accessToken !== "string") return undefined;
+    const payload = accessToken.split(".")[1];
     if (!payload) return undefined;
     try {
         const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as unknown;
