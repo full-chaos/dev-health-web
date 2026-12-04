@@ -78,12 +78,38 @@ async function refusalMessage(res: APIResponse): Promise<string | undefined> {
     return body.detail?.message;
 }
 
+/**
+ * The access token in use: GET /api/v1/auth/me (ops internal/api/session/session.go:148, policy.Authenticated) with it as the
+ * Bearer must answer 200 for the same user. A token go-api does not accept (key, kid, iss, aud, JWKS fault) fails here.
+ */
+async function expectAccepted(
+    request: APIRequestContext,
+    access: string,
+    email: string,
+    what: string,
+) {
+    const res = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
+        headers: { Authorization: `Bearer ${access}` },
+    });
+    expect(res.status(), `${what}: GET /api/v1/auth/me with it as the Bearer`).toBe(200);
+    const body = (await res.json()) as { email?: string };
+    expect(body.email === email, `${what}: /api/v1/auth/me names the signed-in user`).toBe(true);
+}
+
+/** The issuer every access token must carry. Unset is a failure, never a skip: an unchecked iss proves nothing. */
+function expectedIssuer(): string {
+    const issuer = process.env.LIVE_E2E_AUTH_ISSUER ?? "";
+    expect(issuer, "LIVE_E2E_AUTH_ISSUER names the auth-service issuer").not.toBe("");
+    return issuer;
+}
+
 function decodeJwtPart(part: string): Record<string, unknown> {
     return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<string, unknown>;
 }
 
 test.describe("session lifecycle", () => {
     test("login mints an EdDSA access token from the auth-service issuer", async ({ request }) => {
+        const issuer = expectedIssuer();
         const { access, refresh: refreshToken } = await login(request);
 
         const parts = access.split(".");
@@ -99,10 +125,15 @@ test.describe("session lifecycle", () => {
         expect(typeof claims.sub === "string" && claims.sub.length > 0).toBe(true);
         expect(typeof claims.jti === "string" && claims.jti.length > 0).toBe(true);
         expect(typeof claims.exp === "number" && claims.exp > Date.now() / 1000).toBe(true);
-        const issuer = process.env.LIVE_E2E_AUTH_ISSUER;
-        if (issuer) {
-            expect(claims.iss).toBe(issuer);
-        }
+        expect(claims.iss === issuer, "the access token's iss is the auth-service issuer").toBe(
+            true,
+        );
+        await expectAccepted(
+            request,
+            access,
+            await sessionUserEmail(request),
+            "the minted access token",
+        );
 
         // The refresh credential is opaque (no dots, so not a JWT: compat.go isJWT) and is not the access token.
         expect(refreshToken.includes(".")).toBe(false);
@@ -113,17 +144,30 @@ test.describe("session lifecycle", () => {
         request,
     }) => {
         const first = await login(request);
+        const email = await sessionUserEmail(request);
 
-        // First rotation: a new access token and a new credential.
+        // First rotation: a new access token and a new credential, and go-api accepts the new access token.
         const second = await rotated(await refresh(request, first.refresh));
         expect(second.access !== first.access).toBe(true);
         expect(second.refresh !== first.refresh).toBe(true);
+        await expectAccepted(
+            request,
+            second.access,
+            email,
+            "the access token of the first rotation",
+        );
 
         // Presenting the used credential again inside the 30 s grace window returns the same successor and is no reuse
         // while that successor is unused (internal/auth/session/store.go:46-49, 445-448, 531-541). So the successor is
         // spent first: the second rotation consumes it, and only then is the first credential a reuse.
         const third = await rotated(await refresh(request, second.refresh));
         expect(third.refresh !== second.refresh).toBe(true);
+        await expectAccepted(
+            request,
+            third.access,
+            email,
+            "the access token of the second rotation",
+        );
 
         const replay = await refresh(request, first.refresh);
         // A consumed credential outside the grace case revokes the session and family (store.go:542-543, 615-651) and
@@ -165,12 +209,41 @@ test.describe("session lifecycle", () => {
         await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 60_000 });
         await expect.poll(async () => (await sessionUser(page))?.email).toBe(email);
 
+        // The session cookies as they were before sign-out, to replay after it.
+        const oldCookies = (await page.context().cookies())
+            .map((cookie) => `${cookie.name}=${cookie.value}`)
+            .join("; ");
+
         // The user menu (src/components/auth/UserMenu.tsx): "Account options" opens it, "Sign out" ends the session.
+        // Sign-out revokes the Ops session first (src/lib/signOutEverywhere.ts step 1); a failed revoke still signs the
+        // browser out but lands on signedOut=partial, so the revoke answer and the final URL are both asserted.
         await page.getByRole("button", { name: "Account options" }).click();
+        const revoke = page.waitForResponse(
+            (response) =>
+                new URL(response.url()).pathname === "/api/auth/revoke-session" &&
+                response.request().method() === "POST",
+        );
         await page.getByRole("button", { name: "Sign out" }).click();
+        expect(
+            (await revoke).ok(),
+            "the Ops session revoke (/api/auth/revoke-session) answered ok",
+        ).toBe(true);
 
         await expect(page).toHaveURL((url) => url.pathname === "/auth/signin", { timeout: 60_000 });
+        expect(
+            new URL(page.url()).searchParams.get("signedOut"),
+            "sign-out was complete (no signedOut=partial)",
+        ).not.toBe("partial");
         await expect.poll(async () => Boolean(await sessionUser(page))).toBe(false);
+
+        // The cookies of the signed-out session, replayed by a client that never signed out, give no user.
+        const replay = await request.get("/api/auth/session", { headers: { Cookie: oldCookies } });
+        expect(replay.ok()).toBe(true);
+        const replayed = (await replay.json()) as { user?: unknown } | null;
+        expect(
+            Boolean(replayed?.user),
+            "the session cookie from before sign-out names no user",
+        ).toBe(false);
 
         await page.goto("/dashboard");
         await expect(page).toHaveURL(
