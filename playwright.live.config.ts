@@ -81,7 +81,8 @@ export default defineConfig({
         : webDecisions
           ? { grep: new RegExp(`@${webDecisions}`) }
           : guided
-            ? { grep: /@guided/ }
+            ? // CHAOS-14884: the @forced-refresh cells run in the guided --forced-refresh pass and skip by name elsewhere.
+              { grep: /@guided|@forced-refresh/ }
             : { grepInvert: /@guided/ }),
     /* Run onboarding-ui first — it exercises the browser signup form and is
      sensitive to the backend's 3-per-hour register rate limit. */
@@ -220,6 +221,9 @@ export default defineConfig({
                       // The auth journeys tier browses 127.0.0.1:3002: the server's own origin, as prod sets AUTH_URL, so
                       // the sign-out revoke's origin check (src/app/api/auth/revoke-session/route.ts) compares like with like.
                       ...(authJourneys ? { AUTH_URL: "http://127.0.0.1:3002" } : {}),
+                      // CHAOS-14884: web reaches Valkey as in prod (the chart sets REDIS_URL), so the supersede hold is
+                      // live in this tier; the runner's Valkey service listens on 6379 (auth-service uses db 1 too).
+                      ...(authJourneys ? { REDIS_URL: "redis://127.0.0.1:6379/1" } : {}),
                       ...(guided ? { NEXT_PUBLIC_GUIDED_ONBOARDING: "true" } : {}),
                       ...(webDecisions ? { AUTHZ_PLATFORM_UI: "shadow" } : {}),
                       ...(decisionsEnforced ? { AUTHZ_DECISIONS_ENFORCE: "on" } : {}),
