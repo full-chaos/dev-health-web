@@ -25,8 +25,10 @@ test.describe.configure({ mode: "serial", retries: 0 });
 test.setTimeout(180_000);
 
 const FORCED_REFRESH = process.env.LIVE_FORCED_REFRESH === "1";
+// The live skip gate (ci/live-e2e-skip-gate.mjs) lists a skipped case as NOT RUN only when its own title carries
+// "[behind a flag]" and its skip reason starts with "NOT RUN"; any other skip fails the pass.
 const NO_VENUE =
-    "Set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=5m: every session read then refreshes";
+    "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=5m: every session read then refreshes";
 
 /** The session cookie as the browser holds it (every chunk, in order). */
 async function sessionCookie(page: Page): Promise<string> {
@@ -67,7 +69,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         expect(superToken, "the superuser could not sign in").not.toBe("");
     });
 
-    test("switch-org: the new session refreshes twice inside 120 s and stays signed in", async ({
+    test("switch-org: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
@@ -91,7 +93,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         }
     });
 
-    test("change-password: the new session refreshes twice inside 120 s and stays signed in", async ({
+    test("change-password: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
@@ -123,14 +125,14 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         }
     });
 
-    test("onboard: the new session refreshes twice inside 120 s and stays signed in", async ({
+    test("onboard: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
     }) => {
         test.skip(
             process.env.LIVE_GUIDED_ONBOARDING !== "1",
-            "Set LIVE_GUIDED_ONBOARDING=1 (backend AUTH_AUTO_CREATE_ORG_ON_REGISTER=false) for the orgless onboarding step",
+            "NOT RUN: set LIVE_GUIDED_ONBOARDING=1 (backend AUTH_AUTO_CREATE_ORG_ON_REGISTER=false) for the orgless onboarding step",
         );
         const email = testEmail("hold-onboard");
         await createUserWithoutOrg(request, superToken, email);
