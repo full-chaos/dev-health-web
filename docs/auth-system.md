@@ -154,7 +154,9 @@ superseded), change-password (the password stamp revokes it) and workspace creat
 stays live, so its refresh would succeed and write the old pair back). The mark is a Valkey key of the
 sha256 of the session id (`src/lib/sessionSupersede.ts`; never the id or a token), `EX 120`. A session
 read (`GET /api/auth/session` or the proxy read) that would write the cookie (a refresh call, an ended
-session) checks the mark of the session id it carries; when it is marked, the read writes no cookie
+session) checks the mark of the session it carries: the `sid` claim of its access token (never the
+sid kept beside it, which a handoff without a sid field leaves stale; no access token or no claim =
+no hold, one warning with `reason: "no_sid"`); when it is marked, the read writes no cookie
 and returns the session as it came (`holdSessionWrite`, `src/lib/sessionWriteScope.ts`). So a read
 in flight on any channel, the next-auth client or a raw `fetch` (the `UserMenu` probe, the ask-dev
 `sessionHasEnded()`), cannot clear or roll back the new session; raw readers need no list any more.

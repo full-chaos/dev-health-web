@@ -17,14 +17,13 @@ export const SUPERSEDE_CALL_DEADLINE_MS = 250;
 const KEY_PREFIX = "web:session-superseded:";
 
 /**
- * The auth-service session id a token pair belongs to: the `sid` claim of its access token, else the sid
- * kept with it. The claim first: a handoff pair without a sid field (onboard, a legacy activeOrg pair)
- * leaves the old sid in the cookie while the access token is already the new session's.
+ * The auth-service session id a token pair belongs to: the `sid` claim of its access token only. A handoff
+ * pair without a sid field (onboard, a legacy activeOrg pair) leaves the old sid in the cookie while the
+ * access token is already the new session's, so the kept sid is never used. No access token (dropped
+ * after a failed refresh) or no claim = no id: nothing is marked or held.
  */
-export function sessionIdOf(tokens: { sid?: unknown; access_token?: unknown }): string | undefined {
-    const claim = sidClaim(tokens.access_token);
-    if (claim) return claim;
-    return typeof tokens.sid === "string" && tokens.sid ? tokens.sid : undefined;
+export function sessionIdOf(tokens: { access_token?: unknown }): string | undefined {
+    return sidClaim(tokens.access_token);
 }
 
 function sidClaim(accessToken: unknown): string | undefined {
@@ -47,7 +46,10 @@ export function supersedeKey(sid: string): string {
 
 type Operation = "mark" | "check";
 
-function unavailable(operation: Operation, reason: "no_client" | "timeout" | "error"): undefined {
+function unavailable(
+    operation: Operation,
+    reason: "no_sid" | "no_client" | "timeout" | "error",
+): undefined {
     logger.warn(
         { module: "session-supersede", operation, reason },
         "session supersede record unavailable",
@@ -72,15 +74,15 @@ async function bounded<T>(operation: Operation, call: () => Promise<T>): Promise
 
 /** Marks a replaced session for SUPERSEDE_TTL_SECONDS. Never throws; a failure leaves it unmarked. */
 export async function markSessionSuperseded(sid: string | undefined): Promise<void> {
-    if (!sid) return;
+    if (!sid) return unavailable("mark", "no_sid");
     const redis = await getRedis();
     if (!redis) return unavailable("mark", "no_client");
     await bounded("mark", () => redis.set(supersedeKey(sid), "1", "EX", SUPERSEDE_TTL_SECONDS));
 }
 
-/** Whether the session was marked within SUPERSEDE_TTL_SECONDS. Unknown (no Valkey, error, slow) is false. */
+/** Whether the session was marked within SUPERSEDE_TTL_SECONDS. Unknown (no id, no Valkey, error, slow) is false. */
 export async function isSessionSuperseded(sid: string | undefined): Promise<boolean> {
-    if (!sid) return false;
+    if (!sid) return Boolean(unavailable("check", "no_sid"));
     const redis = await getRedis();
     if (!redis) return Boolean(unavailable("check", "no_client"));
     return (await bounded("check", () => redis.exists(supersedeKey(sid)))) === 1;
