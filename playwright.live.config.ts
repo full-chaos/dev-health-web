@@ -7,7 +7,7 @@ const guided =
 // The auth journeys tier: UI sign-in and recovery against auth-service, in their own job (the per-address login limit).
 const authJourneys =
     process.env.LIVE_AUTH_JOURNEYS === "true" || process.env.LIVE_AUTH_JOURNEYS === "1";
-const AUTH_JOURNEY_SPECS = /auth-(signin|recovery|orgswitch|multiorg)-live\.spec\.ts/;
+const AUTH_JOURNEY_SPECS = /auth-(signin|recovery|orgswitch|multiorg|session)-live\.spec\.ts/;
 
 // The auth SSO tier: OIDC and SAML sign-in through the ops IdP stand-in, in its own job (enable-sso edits the stack).
 const authSso = process.env.LIVE_AUTH_SSO === "true" || process.env.LIVE_AUTH_SSO === "1";
@@ -217,6 +217,9 @@ export default defineConfig({
                       // one the other playwright configs use; the backend limiter is still in the path.
                       DEV_HEALTH_TEST_MODE: "true",
                       NEXT_PUBLIC_DEV_HEALTH_TEST_MODE: "true",
+                      // The auth journeys tier browses 127.0.0.1:3002: the server's own origin, as prod sets AUTH_URL, so
+                      // the sign-out revoke's origin check (src/app/api/auth/revoke-session/route.ts) compares like with like.
+                      ...(authJourneys ? { AUTH_URL: "http://127.0.0.1:3002" } : {}),
                       ...(guided ? { NEXT_PUBLIC_GUIDED_ONBOARDING: "true" } : {}),
                       ...(webDecisions ? { AUTHZ_PLATFORM_UI: "shadow" } : {}),
                       ...(decisionsEnforced ? { AUTHZ_DECISIONS_ENFORCE: "on" } : {}),

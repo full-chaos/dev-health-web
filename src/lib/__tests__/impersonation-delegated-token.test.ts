@@ -186,6 +186,40 @@ describe("start: the delegated token never reaches the browser", () => {
         expect((r.data as { sessionHandoff?: string }).sessionHandoff).toEqual(expect.any(String));
     });
 
+    it("R11 an unknown token-like member of the answer never reaches the browser", async () => {
+        backend.startBody = {
+            access_token: DELEGATED,
+            token_type: "Bearer",
+            expires_in: 600,
+            handoff_id: ops.issue(),
+            id_token: "synthetic-id-token-1",
+            bearer_credential: "synthetic-credential-1",
+        };
+        const r = await startImpersonation("target-1");
+        expect(r.error).toBeUndefined();
+        expect(Object.keys(r.data as object).sort()).toEqual([
+            "expires_at",
+            "sessionHandoff",
+            "status",
+            "target_user",
+        ]);
+        for (const key of [
+            "access_token",
+            "session_access_token",
+            "token_type",
+            "expires_in",
+            "refresh_token",
+            "handoff_id",
+            "id_token",
+            "bearer_credential",
+        ]) {
+            expect(r.data, key).not.toHaveProperty(key);
+        }
+        const text = JSON.stringify(r.data);
+        expect(text).not.toContain("synthetic-id-token-1");
+        expect(text).not.toContain("synthetic-credential-1");
+    });
+
     // D6720 option A (acp): the delegated token is the only impersonation state, so an answer
     // without one (AUTH_PROXY_IMPERSONATION off) is stopped at once and refused.
     // CHAOS-13184: the handoff is admitted only through go-api's one-use record of the start.

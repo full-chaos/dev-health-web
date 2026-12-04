@@ -801,6 +801,9 @@ jobs:
                   # The Next web server alone pins the issuer and trusts the job-local CA (SSL_CERT_FILE replaces the
                   # system roots): playwright.live.config.ts puts this wrapper in front of its dev-server command only.
                   LIVE_E2E_WEB_WRAPPER: bash ${{ github.workspace }}/dev-health-ops/ci/live_e2e_auth_stack.sh with-env web ${{ runner.temp }}/live-e2e-auth --
+                  # CHAOS-14877: the issuer the auth stack signs under (ops ci/live_e2e_auth_stack.sh ISSUER default); the session
+                  # spec checks every access token's iss against it and fails when it is unset.
+                  LIVE_E2E_AUTH_ISSUER: https://localhost:8443
                   # CHAOS-13375: the specs verify and promote their users through the stack verbs (users are owned by auth-service).
                   LIVE_E2E_STACK_SCRIPT: ${{ github.workspace }}/dev-health-ops/ci/live_e2e_auth_stack.sh
                   LIVE_E2E_STACK_STATE: ${{ runner.temp }}/live-e2e-auth

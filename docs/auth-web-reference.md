@@ -32,6 +32,7 @@ Callbacks:
 
 The Ops token never reaches page JavaScript: `/api/auth/*` answers go through
 `browserSafeAuthHandlers`, which removes `access_token` and `refresh_token`.
+The impersonation start server action answers the browser with an allow-list only: `status`, `target_user`, `expires_at` and an opaque sealed `sessionHandoff`. The go-api start answer carries the delegated token by design (server to server); any member not on the list is dropped.
 
 Guards (server only, `src/lib/auth.ts`): `requireSession` (redirects on a missing session, a
 terminal session error or `needs_onboarding`), `requireRole` (superuser bypass does not apply while
