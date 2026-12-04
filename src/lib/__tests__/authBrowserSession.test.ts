@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 import { browserSafeAuthHandler } from "@/lib/authBrowserSession";
+import { markSessionChanged } from "@/lib/sessionWriteScope";
 
 const URL_SESSION = "http://localhost:3000/api/auth/session";
 
@@ -16,12 +17,14 @@ describe("browserSafeAuthHandler (CHAOS-12088)", () => {
         const headers = new Headers();
         headers.append("set-cookie", "authjs.session-token=abc; Path=/; HttpOnly");
         headers.append("set-cookie", "authjs.callback-url=x; Path=/");
-        const handler = vi.fn(async () =>
-            json(
+        // A read whose jwt callback changed the session: its cookie must reach the browser.
+        const handler = vi.fn(async () => {
+            markSessionChanged();
+            return json(
                 { user: { id: "u" }, expires: "e", access_token: "AT-1", refresh_token: "RT-1" },
                 { status: 200, headers },
-            ),
-        );
+            );
+        });
         const res = await browserSafeAuthHandler(handler)(new NextRequest(URL_SESSION));
 
         expect(res.status).toBe(200);
@@ -230,9 +233,13 @@ describe("browserSafeAuthHandler and the service session token (CHAOS-10876)", (
         const headers = new Headers();
         headers.append("set-cookie", "authjs.session-token=sealed; Path=/; HttpOnly");
         headers.set("location", "/dashboard");
-        const handler = vi.fn(async () =>
-            json({ user: { id: "u" }, session_access_token: "SVC-1" }, { status: 200, headers }),
-        );
+        const handler = vi.fn(async () => {
+            markSessionChanged();
+            return json(
+                { user: { id: "u" }, session_access_token: "SVC-1" },
+                { status: 200, headers },
+            );
+        });
         const res = await browserSafeAuthHandler(handler)(new NextRequest(URL_SESSION));
         const all = [...res.headers.entries()].map(([k, v]) => `${k}: ${v}`).join("\n");
         expect(all).not.toContain("SVC-1");
@@ -282,5 +289,62 @@ describe("browserSafeAuthHandler and an unconfirmed start handoff (CHAOS-13184)"
         const handler = vi.fn(async () => json({ user: { id: "u" }, error: "refresh_failed" }));
         const res = await browserSafeAuthHandler(handler)(post());
         expect(res.status).toBe(200);
+    });
+
+    describe("a session read that changed nothing (CHAOS-14882)", () => {
+        const answer = (...lines: string[]) =>
+            vi.fn(async () => {
+                const headers = new Headers();
+                for (const line of lines) headers.append("set-cookie", line);
+                return json({ user: { id: "u" }, expires: "e" }, { status: 200, headers });
+            });
+
+        it("writes no session cookie (chunks too) and keeps every other cookie", async () => {
+            const res = await browserSafeAuthHandler(
+                answer(
+                    "authjs.session-token=old; Path=/; HttpOnly",
+                    "__Secure-authjs.session-token.0=old0; Path=/; HttpOnly; Secure",
+                    "authjs.callback-url=x; Path=/",
+                ),
+            )(new NextRequest(URL_SESSION));
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ user: { id: "u" }, expires: "e" });
+            expect(res.headers.getSetCookie()).toEqual(["authjs.callback-url=x; Path=/"]);
+        });
+
+        it("keeps a line that removes the session cookie (an unreadable cookie is cleaned)", async () => {
+            const cleaned = [
+                "authjs.session-token=; Path=/; Max-Age=0",
+                "authjs.session-token.1=gone; Path=/; Max-Age=0",
+                "authjs.session-token.2=; Path=/",
+            ];
+            const res = await browserSafeAuthHandler(answer(...cleaned))(
+                new NextRequest(URL_SESSION),
+            );
+            expect(res.headers.getSetCookie()).toEqual(cleaned);
+        });
+
+        it("keeps the session cookie of a GET that is not the session read (the OAuth callback signs in)", async () => {
+            const line = "authjs.session-token=signed-in; Path=/; HttpOnly";
+            const res = await browserSafeAuthHandler(answer(line))(
+                new NextRequest("http://localhost:3000/api/auth/callback/github?code=c&state=s"),
+            );
+            expect(res.headers.getSetCookie()).toEqual([line]);
+        });
+
+        it("keeps the session cookie of an update (POST) and of a changed read", async () => {
+            const line = "authjs.session-token=new; Path=/; HttpOnly";
+            const post = await browserSafeAuthHandler(answer(line))(
+                new NextRequest(URL_SESSION, { method: "POST", body: "{}" }),
+            );
+            expect(post.headers.getSetCookie()).toEqual([line]);
+            const changed = await browserSafeAuthHandler(
+                vi.fn(async () => {
+                    markSessionChanged();
+                    return await answer(line)();
+                }),
+            )(new NextRequest(URL_SESSION));
+            expect(changed.headers.getSetCookie()).toEqual([line]);
+        });
     });
 });

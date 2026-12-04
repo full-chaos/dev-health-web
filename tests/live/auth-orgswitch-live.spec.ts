@@ -79,6 +79,36 @@ test.describe("org switch", () => {
             .toBe(orgO);
     });
 
+    // CHAOS-14882: a session read in flight while the page's update() answers must not write the old organization back.
+    test("the session follows 10 switches while a second channel keeps reading the session", async () => {
+        let reading = true;
+        let reads = 0;
+        const reader = (async () => {
+            while (reading) {
+                await sessionOrgId(page);
+                reads += 1;
+            }
+        })();
+        try {
+            for (let i = 0; i < 10; i += 1) {
+                const target = i % 2 === 0 ? orgB : orgO;
+                await expect(page.locator("#org-switcher")).toBeEnabled();
+                expect(await pickOrg(page, target), `switch ${i + 1}`).toBe(200);
+                await expect
+                    .poll(() => sessionOrgId(page), {
+                        message: `session org after switch ${i + 1}`,
+                    })
+                    .toBe(target);
+            }
+        } finally {
+            reading = false;
+            await reader;
+        }
+        expect(reads, "the second channel read the session during the switches").toBeGreaterThan(
+            10,
+        );
+    });
+
     test("an org the user never joined is refused and the session stays", async () => {
         const res = await page.request.post(SWITCH_ROUTE, { data: { org_id: orgC } });
         expect(res.status(), "switch-org to an organization with no membership row").toBe(403);

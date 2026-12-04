@@ -5,6 +5,8 @@ import { OrgSwitcher, describeOrganizationData } from "./OrgSwitcher";
 
 const mockRefresh = vi.fn();
 const mockUpdate = vi.fn();
+// The organization each confirm read of /api/auth/session answers after an update (CHAOS-14882).
+let sessionOrgs: string[] = [];
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ refresh: mockRefresh }),
@@ -21,10 +23,15 @@ describe("OrgSwitcher", () => {
     beforeEach(() => {
         mockRefresh.mockReset();
         mockUpdate.mockReset();
+        sessionOrgs = ["org-data"];
         vi.stubGlobal(
             "fetch",
             vi.fn(async (input: RequestInfo | URL) => {
                 const url = String(input);
+                if (url === "/api/auth/session") {
+                    const org = sessionOrgs.length > 1 ? sessionOrgs.shift() : sessionOrgs[0];
+                    return Response.json({ user: { org_id: org } });
+                }
                 if (url === "/api/auth/organizations") {
                     return Response.json({
                         active_org_id: "org-empty",
@@ -97,6 +104,33 @@ describe("OrgSwitcher", () => {
         );
         expect(mockRefresh).toHaveBeenCalled();
         expect(screen.getByLabelText(/organization/i)).toHaveValue("org-data");
+    });
+
+    it("a session read that wrote the old organization back: the handoff is applied again (CHAOS-14882)", async () => {
+        sessionOrgs = ["org-empty", "org-data"];
+        render(<OrgSwitcher />);
+        fireEvent.change(await screen.findByLabelText(/organization/i), {
+            target: { value: "org-data" },
+        });
+        await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+        expect(mockUpdate.mock.calls).toEqual([
+            [{ sessionHandoff: "sealed-handoff" }],
+            [{ sessionHandoff: "sealed-handoff" }],
+        ]);
+        expect(screen.getByLabelText(/organization/i)).toHaveValue("org-data");
+        expect(screen.queryByText("Could not switch organization")).toBeNull();
+    });
+
+    it("the session never shows the new organization after 3 updates: the existing error, no refresh", async () => {
+        sessionOrgs = ["org-empty"];
+        render(<OrgSwitcher />);
+        fireEvent.change(await screen.findByLabelText(/organization/i), {
+            target: { value: "org-data" },
+        });
+        expect(await screen.findByText("Could not switch organization")).toBeInTheDocument();
+        expect(mockUpdate).toHaveBeenCalledTimes(3);
+        expect(mockRefresh).not.toHaveBeenCalled();
+        expect(screen.getByLabelText(/organization/i)).toHaveValue("org-empty");
     });
 
     it("shows the current organization even when there is nothing to switch", async () => {

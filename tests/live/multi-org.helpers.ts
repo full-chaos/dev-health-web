@@ -126,13 +126,31 @@ export async function signInWithOrg(page: Page, email: string, orgId: string): P
 
 const SWITCH_ROUTE = "/api/auth/switch-org";
 
-/** Picks an organization in the shell's select and returns the status of the switch request it sends. */
+/**
+ * Picks an organization in the shell's select and returns the status of the switch request it sends. The switch 200 is
+ * not the session write: on a 200 this also waits for the page's update() (POST /api/auth/session) that writes it and
+ * for the switch to end (CHAOS-14882), so a session read after this returns starts with the new cookie.
+ */
 export async function pickOrg(page: Page, orgId: string): Promise<number> {
     const answer = page.waitForResponse(
         (response) =>
             new URL(response.url()).pathname === SWITCH_ROUTE &&
             response.request().method() === "POST",
     );
+    const update = page.waitForResponse(
+        (response) =>
+            new URL(response.url()).pathname === "/api/auth/session" &&
+            response.request().method() === "POST",
+    );
+    // A refused switch sends no update: this wait then never settles, and must not fail the test.
+    update.catch(() => undefined);
     await page.locator("#org-switcher").selectOption(orgId);
-    return (await answer).status();
+    const status = (await answer).status();
+    if (status === 200) {
+        expect((await update).status(), "the session update after the switch").toBe(200);
+        // The select is disabled until the switch has confirmed the session (and applied the handoff again if a
+        // read wrote the old organization back).
+        await expect(page.locator("#org-switcher")).toBeEnabled();
+    }
+    return status;
 }
