@@ -2580,7 +2580,7 @@ export type TestOpsJobFailuresResult = {
   truncated: Scalars['Boolean']['output'];
 };
 
-/** Report completeness of the runs behind the window's case counts, summed over its measured repository days (a run with counted suites on two days counts on each). A run is partial when a counted attempt, or its newest attempt, has a completeness row that names a lost report; unmarked when such an attempt has no completeness row (for example a provider that writes none); else complete. A repository day stored before these counts is not measured: it adds nothing to the sums and is counted in unmeasuredDays, never read as complete. */
+/** Report completeness of the runs behind the case counts of a window (testopsTestWindow, testopsRisk) or of a timeseries bucket (TimeseriesBucket), summed over its measured repository days (a run with counted suites on two days counts on each). A run is partial when a counted attempt, or its newest attempt, has a completeness row that names a lost report; unmarked when such an attempt has no completeness row (for example a provider that writes none); else complete. A repository day stored before these counts is not measured: it adds nothing to the sums and is counted in unmeasuredDays, never read as complete. */
 export type TestOpsReportCompleteness = {
   __typename?: 'TestOpsReportCompleteness';
   /** Count of runs, of reportRuns, read as partial: a report was lost, so some of their cases are not counted. */
@@ -2589,7 +2589,7 @@ export type TestOpsReportCompleteness = {
   reportRuns: Scalars['Int']['output'];
   /** Count of runs, of reportRuns, with no completeness mark: not known to be complete. */
   unmarkedRuns: Scalars['Int']['output'];
-  /** Count of repository days of the window with no completeness record: missing, not zero and not healthy. Such a day adds nothing to the three run counts. */
+  /** Count of repository days of the window or bucket with no completeness record: missing, not zero and not healthy. Such a day adds nothing to the three run counts. */
   unmeasuredDays: Scalars['Int']['output'];
 };
 
@@ -2818,6 +2818,8 @@ export type TimeGranularity =
 export type TimeseriesBucket = {
   __typename?: 'TimeseriesBucket';
   date: Scalars['Date']['output'];
+  /** Report completeness of the test runs behind this bucket, for TEST_PASS_RATE, TEST_FAILURE_RATE, TEST_FLAKE_RATE and TEST_SUITE_DURATION_P95 on the non-investment path: the counts of the stored daily test rows of the bucket's live repository days that the series covers (a TEAM series its owned repositories, a REPO series its repository, the ORG series every repository). null for every other measure: not applicable. A bucket with partialRuns, unmarkedRuns or unmeasuredDays above 0 holds runs or days that are not known to be complete. A day with no stored row has no bucket; it is never filled with 0. */
+  reportCompleteness?: Maybe<TestOpsReportCompleteness>;
   value?: Maybe<Scalars['Float']['output']>;
 };
 
