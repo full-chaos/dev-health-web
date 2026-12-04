@@ -118,7 +118,7 @@ describe("the request id on ACR calls", () => {
         await approve();
         const calls = vi.mocked(logger.info).mock.calls;
         const line = calls
-            .map(([fields]) => fields as Record<string, unknown>)
+            .map(([fields]) => fields as unknown as Record<string, unknown>)
             .find((fields) => fields?.["request_id"] === seen[0]);
         expect(line).toBeDefined();
         expect(line).toMatchObject({

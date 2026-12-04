@@ -107,6 +107,21 @@ function releaseBody(response: Response): void {
     void response.body?.cancel().catch(() => undefined);
 }
 
+/** One info line per ACR call: the ids and the path only, never a header, query or body value. */
+export function logAcrCall(url: URL, sentRequestId: string | undefined, response: Response): void {
+    if (sentRequestId === undefined) return;
+    logger.info(
+        {
+            module: "acr-http",
+            path: url.pathname,
+            request_id: sentRequestId,
+            acr_request_id: response.headers.get("x-request-id") ?? undefined,
+            status: response.status,
+        },
+        "acr call",
+    );
+}
+
 export async function fetchBoundedJson(input: BoundedJsonRequest): Promise<JsonHttpResponse> {
     const timeoutSignal = AbortSignal.timeout(input.timeoutMs);
     const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
@@ -134,6 +149,7 @@ export async function fetchBoundedJson(input: BoundedJsonRequest): Promise<JsonH
             { cause: error, retryable: true },
         );
     }
+    logAcrCall(input.url, input.headers["X-Request-ID"], response);
     const statusError = input.classifyStatus?.(response.status) ?? null;
     if (statusError !== null) {
         releaseBody(response);

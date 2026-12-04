@@ -298,6 +298,16 @@ more than 24 hours ahead is refused. The rotation order and the drill
 [auth-endpoint-profiles.md](auth-endpoint-profiles.md). Examples use the placeholders `<old-kid>` and
 `<new-kid>`; never write a key, token or assertion in a document.
 
+## 12a. Request id and logs
+
+Every web call to ACR (approval, preview, first-party authorize) sends `X-Request-ID` as `req_` plus 32
+lowercase hex digits (`src/lib/acr/requestId.ts`). ACR keeps only that form; any other value (a UUID)
+is replaced by an id ACR mints, and the join is lost. Web writes one `acr call` info line per call with
+`request_id` (sent), `acr_request_id` (ACR's echo), `path` and `status`, and never a header, query or
+body value. ACR's `device approval decision` line carries the same `request_id`, a `pdp_request_id`
+(`req_` plus the first 26 hex digits, the form the PDP accepts) and the PDP `decision_id`; see ACR
+`docs/observability.md`. Web never sees the decision id.
+
 ## 13. Rollback
 
 Set `ACR_DEVICE_APPROVAL_PDP` to `off` (or remove it) and roll ACR to stop the approver decision in
