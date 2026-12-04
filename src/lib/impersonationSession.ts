@@ -12,32 +12,27 @@ export const NO_DELEGATED_TOKEN_MESSAGE =
 // The delegated token of the start answer never reaches the browser; it travels as a sealed handoff.
 
 export type StartAnswer = Awaited<ReturnType<typeof impersonationApi.start>>;
-export type StartResult = Omit<
-    StartAnswer,
-    "access_token" | "session_access_token" | "token_type" | "expires_in" | "handoff_id"
-> & { sessionHandoff?: string };
+// An allow-list: only these members of the go-api answer reach the browser. A member that is not
+// named here (a new token-like key included) is dropped.
+export type StartResult = Pick<StartAnswer, "status" | "target_user" | "expires_at"> & {
+    sessionHandoff?: string;
+};
 
 /**
- * The start answer for the browser: the old members and a sealed handoff of the delegated token.
- * The delegated token is the only impersonation state (D6720): an answer without one (the
+ * The start answer for the browser: the allow-listed members and a sealed handoff of the delegated
+ * token. The delegated token is the only impersonation state (D6720): an answer without one (the
  * administrator bearer impersonating, AUTH_PROXY_IMPERSONATION off) is stopped at once with the
  * administrator bearer and refused. When that stop fails, the user is signed out (fail closed).
  */
 export async function startResultWithHandoff(answer: StartAnswer): Promise<StartResult> {
-    // A delegated token has no refresh path: a refresh token in the answer is never passed on.
-    // The delegated service token is not kept either (ImpersonationPair).
-    const {
-        access_token,
-        session_access_token,
-        expires_in,
-        token_type,
-        refresh_token,
-        handoff_id,
-        ...rest
-    } = answer as StartAnswer & { refresh_token?: unknown };
-    void session_access_token;
-    void token_type;
-    void refresh_token;
+    // A delegated token has no refresh path, and the delegated service token is not kept either
+    // (ImpersonationPair): neither is named in the allow-list.
+    const { access_token, expires_in, handoff_id } = answer;
+    const rest: Omit<StartResult, "sessionHandoff"> = {
+        status: answer.status,
+        target_user: answer.target_user,
+        expires_at: answer.expires_at,
+    };
     const session = await auth();
     if (typeof access_token !== "string" || !access_token) {
         await stopStartWithoutDelegatedToken(session, rest, "start_without_delegated_token");
