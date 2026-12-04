@@ -54,7 +54,10 @@ async function newSessionRefreshesAndStays(page: Page, wantOrg: string): Promise
     expect(body?.user?.org_id, "still signed in on the new session").toBe(wantOrg);
 }
 
-test.describe("the new session is never held (CHAOS-14884)", () => {
+// Tagged @guided: the --forced-refresh venue runs the auth-journeys tier with LIVE_GUIDED_ONBOARDING=1, and the live
+// config then runs only @guided tests. The switch-org and change-password cells add their own members, so they run on
+// a backend that creates no org on register too.
+test.describe("the new session is never held (CHAOS-14884) @guided", () => {
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
     let superToken = "";
