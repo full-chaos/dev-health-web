@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { HANDOFF_UNCONFIRMED_ERROR } from "@/lib/impersonationToken";
 import { logger } from "@/lib/logger";
+import { runSessionRead } from "@/lib/sessionWriteScope";
 
 /**
  * CHAOS-12088: the browser face of the Auth.js router (`/api/auth/*`).
@@ -119,6 +120,41 @@ function refused(status: number, error: string): Response {
     });
 }
 
+const SESSION_COOKIE_LINE = /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=([^;]*)/u;
+
+function isSessionRead(request: NextRequest): boolean {
+    return request.method === "GET" && request.nextUrl.pathname.endsWith("/session");
+}
+
+/**
+ * CHAOS-14882: a session read that changed nothing writes no session cookie. The browser applies
+ * Set-Cookie in answer order, so a read that left with the old cookie and answered after an
+ * update() wrote the old session back over the new one. A line that removes the cookie stays.
+ */
+function withoutSessionRewrite(response: Response): Response {
+    const lines = response.headers.getSetCookie();
+    const kept = lines.filter((line) => {
+        const match = SESSION_COOKIE_LINE.exec(line);
+        if (!match) return true;
+        return match[1] === "" || /;\s*max-age\s*=\s*0\s*(?:;|$)/iu.test(line);
+    });
+    if (kept.length === lines.length) return response;
+    const headers = new Headers(response.headers);
+    headers.delete("set-cookie");
+    for (const line of kept) headers.append("set-cookie", line);
+    return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+    });
+}
+
+async function runHandler(handler: AuthRouteHandler, request: NextRequest): Promise<Response> {
+    if (!isSessionRead(request)) return handler(request);
+    const { value, changed } = await runSessionRead(() => handler(request));
+    return changed ? value : withoutSessionRewrite(value);
+}
+
 /** Wraps an Auth.js route handler so that no Ops token crosses the HTTP route in either direction. */
 export function browserSafeAuthHandler(handler: AuthRouteHandler): AuthRouteHandler {
     return async (request) => {
@@ -131,7 +167,7 @@ export function browserSafeAuthHandler(handler: AuthRouteHandler): AuthRouteHand
             return refused(400, "unsupported_session_update");
         }
 
-        const response = await handler(request);
+        const response = await runHandler(handler, request);
         if (!isJson(response.headers.get("content-type"))) return response;
         return (
             (await withoutServerOnlyKeys(response, request.method)) ??
