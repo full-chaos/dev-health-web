@@ -72,6 +72,8 @@ const providers = getAvailableSocialProviders();
 
 See [`getAvailableSocialProviders()`](../src/lib/auth.ts) for the provider list.
 
+The list holds provider names only, so provider discovery sends no client id or secret to the browser. Sign-in then redirects the browser to the provider with its `client_id` in the authorize URL. A client id is public in OAuth; the client secret stays on the server.
+
 ## Registering GitHub callbacks for local dev
 
 You may either reuse the Dev Health GitHub App's Client ID/secret or create a
