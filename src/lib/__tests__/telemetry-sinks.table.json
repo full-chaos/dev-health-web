@@ -175,6 +175,10 @@
         "log": 1,
         "sentry": 0
     },
+    "src/components/settings/ChangePasswordSettings.tsx": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/components/shared/ErrorView.tsx": {
         "log": 1,
         "sentry": 0

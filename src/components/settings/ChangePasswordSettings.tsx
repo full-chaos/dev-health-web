@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useSession } from "next-auth/react";
+
+import { logger } from "@/lib/logger";
+import { SESSION_READY_BOUND_MS } from "@/lib/sessionHandoffApply";
+import { useReadySessionUpdate } from "@/lib/useReadySessionUpdate";
 
 import { SettingsSection } from "./SettingsSection";
 
@@ -17,7 +20,7 @@ const inputClass =
  * logged or shown back.
  */
 export function ChangePasswordSettings() {
-    const { update } = useSession();
+    const { update, sessionReady } = useReadySessionUpdate();
     const [pending, setPending] = useState(false);
     const [notice, setNotice] = useState<Notice | null>(null);
 
@@ -59,8 +62,26 @@ export function ChangePasswordSettings() {
                 });
                 return;
             }
-            // A sealed handoff of the fresh token pair: the page passes it on and cannot read it.
-            await update({ sessionHandoff: body.sessionHandoff });
+            // A sealed handoff of the fresh token pair: the page passes it on and cannot read it. CHAOS-14903:
+            // update() is a no-op while the provider loads, so wait for it; never report success over a no-op.
+            if (
+                !(await sessionReady()) ||
+                !(await update({ sessionHandoff: body.sessionHandoff }))
+            ) {
+                logger.error(
+                    {
+                        module: "change-password-settings",
+                        reason: "session_handoff_not_applied",
+                        bound_ms: SESSION_READY_BOUND_MS,
+                    },
+                    "the password was changed but the session did not adopt the handoff",
+                );
+                setNotice({
+                    kind: "error",
+                    text: "Your password was changed, but this page could not adopt the new session. Sign in again.",
+                });
+                return;
+            }
             form.reset();
             setNotice({
                 kind: "ok",

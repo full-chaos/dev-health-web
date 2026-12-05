@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
-import { applyOrgSessionHandoff, SESSION_READY_BOUND_MS } from "@/lib/sessionHandoffApply";
+import { applyOrgSessionHandoff } from "@/lib/sessionHandoffApply";
+import { useReadySessionUpdate } from "@/lib/useReadySessionUpdate";
 
 type OrganizationOption = {
     id: string;
@@ -93,36 +93,7 @@ function initialsOf(name: string | undefined): string {
 export function OrgSwitcher({ onActiveOrganizationChange }: OrgSwitcherProps = {}) {
     const classes = CLASSES;
     const router = useRouter();
-    const { data: session, status, update } = useSession();
-    // CHAOS-14898: next-auth's update() does nothing while the provider is loading. The switch waits on the
-    // provider's real state, and calls the update() of the latest render (an older one keeps `loading`).
-    const updateRef = useRef(update);
-    const statusRef = useRef(status);
-    const readyWaiters = useRef(new Set<() => void>());
-    useEffect(() => {
-        updateRef.current = update;
-        statusRef.current = status;
-        if (status === "loading") return;
-        for (const ready of readyWaiters.current) ready();
-        readyWaiters.current.clear();
-    });
-    const sessionReady = useCallback(
-        (): Promise<boolean> =>
-            statusRef.current !== "loading"
-                ? Promise.resolve(true)
-                : new Promise<boolean>((resolve) => {
-                      const ready = () => {
-                          clearTimeout(bound);
-                          resolve(true);
-                      };
-                      const bound = setTimeout(() => {
-                          readyWaiters.current.delete(ready);
-                          resolve(false);
-                      }, SESSION_READY_BOUND_MS);
-                      readyWaiters.current.add(ready);
-                  }),
-        [],
-    );
+    const { session, update, sessionReady } = useReadySessionUpdate();
     const [state, setState] = useState<OrganizationsResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loadFailed, setLoadFailed] = useState(false);
@@ -201,7 +172,7 @@ export function OrgSwitcher({ onActiveOrganizationChange }: OrgSwitcherProps = {
             const data = (await response.json()) as SwitchOrgResponse;
             const target = data.org_id ?? orgId;
             const applied = await applyOrgSessionHandoff(
-                (args) => updateRef.current(args),
+                update,
                 data.sessionHandoff,
                 target,
                 sessionReady,
