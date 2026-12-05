@@ -21,8 +21,7 @@ describe("captureDevServer", () => {
         expect(stdout).toBe("pipe");
         expect(command).toContain('export NODE_OPTIONS="${NODE_OPTIONS:-} --import file://');
         expect(command).toContain("gc-clock.mjs");
-        expect(command).toContain(
-            '( npm run dev ) 2>&1 | tee -a "$E2E_CAPTURE_DIR/dev-server-x.log"',
-        );
+        expect(command).toContain("( npm run dev ) 2>&1 | perl -MTime::HiRes=time");
+        expect(command).toContain('| tee -a "$E2E_CAPTURE_DIR/dev-server-x.log"');
     });
 });

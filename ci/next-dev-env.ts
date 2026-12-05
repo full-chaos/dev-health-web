@@ -32,6 +32,12 @@ export function e2eAuthEnv(mockOrigin: string): Record<string, string> {
     };
 }
 
+// next dev prints "Compiling <route> ..." and "GET <route> 200 in <time>" lines without a wall-clock time. This
+// prefixes each output line with the UTC time it was read (perl is in the runner image; one process, no fork per line).
+const stampLines =
+    "perl -MTime::HiRes=time -MPOSIX=strftime -ne 'BEGIN{$|=1} my $t=time; " +
+    'printf("%s.%03dZ %s", strftime("%Y-%m-%dT%H:%M:%S", gmtime($t)), ($t-int($t))*1000, $_)\'';
+
 const gcClockOption = `--import ${pathToFileURL(path.resolve(__dirname, "gc-clock.mjs")).href}`;
 
 /**
@@ -40,7 +46,7 @@ const gcClockOption = `--import ${pathToFileURL(path.resolve(__dirname, "gc-cloc
  * uploads. Without it the command and the default (ignored) stdout are unchanged. The output is next's own
  * request and compile lines; nothing here prints the environment. The server also gets the ci/gc-clock.mjs
  * preload (it turns on --trace-gc, which NODE_OPTIONS refuses) added to its existing NODE_OPTIONS, never replacing
- * them, so GC pauses can be lined up with the request log.
+ * them, so GC pauses can be lined up with the request log. Every output line is prefixed with its UTC read time.
  */
 export function captureDevServer(
     command: string,
@@ -48,7 +54,7 @@ export function captureDevServer(
 ): { command: string; stdout: "pipe" | "ignore" } {
     if (!process.env.E2E_CAPTURE_DIR) return { command, stdout: "ignore" };
     return {
-        command: `mkdir -p "$E2E_CAPTURE_DIR" && export NODE_OPTIONS="\${NODE_OPTIONS:-} ${gcClockOption}" && ( ${command} ) 2>&1 | tee -a "$E2E_CAPTURE_DIR/dev-server-${name}.log"`,
+        command: `mkdir -p "$E2E_CAPTURE_DIR" && export NODE_OPTIONS="\${NODE_OPTIONS:-} ${gcClockOption}" && ( ${command} ) 2>&1 | ${stampLines} | tee -a "$E2E_CAPTURE_DIR/dev-server-${name}.log"`,
         stdout: "pipe",
     };
 }
