@@ -351,6 +351,10 @@
         "log": 3,
         "sentry": 0
     },
+    "src/lib/socialProviders.ts": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/lib/telemetry.ts": {
         "log": 3,
         "sentry": 0

@@ -6,23 +6,22 @@
 
 ## Overview
 
-GitHub social login is an optional provider in NextAuth.js v5. It is enabled only when `AUTH_GITHUB_ID` is set in the environment. See [`src/lib/auth.ts`](../src/lib/auth.ts).
+GitHub social login is an optional provider in NextAuth.js v5. It is enabled only when `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` are both set in the environment; one of the two alone skips the provider (no button, not registered, one warn line). See [`src/lib/socialProviders.ts`](../src/lib/socialProviders.ts) and [`src/lib/auth.ts`](../src/lib/auth.ts).
 
 ```ts
-...(authEnv.AUTH_GITHUB_ID
-  ? [GitHub({ clientId: authEnv.AUTH_GITHUB_ID, clientSecret: authEnv.AUTH_GITHUB_SECRET! })]
-  : []),
+// every provider with its client id AND client secret set, in the order github, google, gitlab
+...configuredSocialProviders(authEnv).map(socialProvider),
 ```
 
 ## Configuration
 
 See [`src/lib/config.ts`](../src/lib/config.ts) for the runtime env schema.
 
-| Variable             | Required                           | Description                                                                                     |
-| -------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `AUTH_URL`           | Yes outside simple localhost dev   | Public web origin Auth.js uses to derive `redirect_uri`, for example `https://app.example.com`. |
-| `AUTH_GITHUB_ID`     | Yes (to enable)                    | GitHub OAuth Client ID. Can be the same value as `GITHUB_APP_CLIENT_ID` in `ops/.env`.          |
-| `AUTH_GITHUB_SECRET` | Yes (when `AUTH_GITHUB_ID` is set) | GitHub OAuth Client secret. Can be the same value as `GITHUB_APP_CLIENT_SECRET` in `ops/.env`.  |
+| Variable             | Required                         | Description                                                                                     |
+| -------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `AUTH_URL`           | Yes outside simple localhost dev | Public web origin Auth.js uses to derive `redirect_uri`, for example `https://app.example.com`. |
+| `AUTH_GITHUB_ID`     | Yes (to enable, with the secret) | GitHub OAuth Client ID. Can be the same value as `GITHUB_APP_CLIENT_ID` in `ops/.env`.          |
+| `AUTH_GITHUB_SECRET` | Yes (with `AUTH_GITHUB_ID`)      | GitHub OAuth Client secret. Can be the same value as `GITHUB_APP_CLIENT_SECRET` in `ops/.env`.  |
 
 The ops backend must also know the same OAuth credentials so `/api/v1/auth/social-login`
 can verify the GitHub access token before issuing a Dev Health session:

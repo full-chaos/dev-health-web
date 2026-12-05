@@ -14,6 +14,7 @@ import { noteCallbackRefusal } from "@/lib/authCallbackRefusal";
 import { logger } from "@/lib/logger";
 import { getClientIpFromEnv } from "@/lib/client-ip";
 import { getServerEnv } from "@/lib/config";
+import { configuredSocialProviders, type ConfiguredSocialProvider } from "@/lib/socialProviders";
 import { resolveActiveOrgId } from "@/lib/impersonation";
 import { applyBackendValidationMemo, VALIDATION_INTERVAL_MS } from "@/lib/authValidationMemo";
 import { forgetImpersonationStatus, readImpersonationStatus } from "@/lib/impersonationStatusMemo";
@@ -166,6 +167,19 @@ class AuthUnavailable extends CredentialsSignin {
     code = "auth_unavailable";
 }
 
+// A social provider that can complete (client id and client secret both set), as its Auth.js provider.
+function socialProvider({ key, clientId, clientSecret }: ConfiguredSocialProvider) {
+    const config = { clientId, clientSecret, checks: ["pkce", "state"] as ("pkce" | "state")[] };
+    switch (key) {
+        case "github":
+            return GitHub(config);
+        case "google":
+            return Google(config);
+        case "gitlab":
+            return GitLab(config);
+    }
+}
+
 // Lazy secret: outside development and test, pass undefined so Auth.js validates
 // per-request instead of the old IIFE that threw at module-load and killed all exports.
 const authEnv = getServerEnv();
@@ -299,33 +313,7 @@ const nextAuth = NextAuth({
                 };
             },
         }),
-        ...(authEnv.AUTH_GITHUB_ID
-            ? [
-                  GitHub({
-                      clientId: authEnv.AUTH_GITHUB_ID,
-                      clientSecret: authEnv.AUTH_GITHUB_SECRET!,
-                      checks: ["pkce", "state"],
-                  }),
-              ]
-            : []),
-        ...(authEnv.AUTH_GOOGLE_ID
-            ? [
-                  Google({
-                      clientId: authEnv.AUTH_GOOGLE_ID,
-                      clientSecret: authEnv.AUTH_GOOGLE_SECRET!,
-                      checks: ["pkce", "state"],
-                  }),
-              ]
-            : []),
-        ...(authEnv.AUTH_GITLAB_ID
-            ? [
-                  GitLab({
-                      clientId: authEnv.AUTH_GITLAB_ID,
-                      clientSecret: authEnv.AUTH_GITLAB_SECRET!,
-                      checks: ["pkce", "state"],
-                  }),
-              ]
-            : []),
+        ...configuredSocialProviders(authEnv).map(socialProvider),
     ],
     callbacks: {
         // A social sign-in exchanges the provider token here, before any session is written: a refusal
@@ -1139,10 +1127,5 @@ export async function requireSuperuser(callbackUrl?: string, surfaceId?: string)
 }
 
 export function getAvailableSocialProviders(): string[] {
-    const env = getServerEnv();
-    const providers: string[] = [];
-    if (env.AUTH_GITHUB_ID) providers.push("github");
-    if (env.AUTH_GOOGLE_ID) providers.push("google");
-    if (env.AUTH_GITLAB_ID) providers.push("gitlab");
-    return providers;
+    return configuredSocialProviders(getServerEnv()).map(({ key }) => key);
 }
