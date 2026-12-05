@@ -280,10 +280,13 @@ test("this is a production build: a valid test-mode turn draws nothing", async (
         window.sessionStorage.setItem("ask-dev:test-mode-answer", turn);
     }, JSON.stringify(capture.result));
     await page.goto("/dashboard");
-    await page.getByRole("button", { name: "Open Ask Dev" }).click();
-    const panel = page.getByRole("complementary", { name: "Ask Dev" });
-    await expect(panel).toBeVisible();
-    await expect(panel.getByRole("article", { name: "Answer" })).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    // CHAOS-14918: this build has no browser ACR client and no test mode, so no Ask Dev surface is
+    // drawn, and the turn is drawn nowhere.
+    await expect(page.getByRole("button", { name: "Open Ask Dev" })).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "Ask Dev" })).toHaveCount(0);
+    await expect(page.getByRole("article", { name: "Answer" })).toHaveCount(0);
+    await expect(page.getByText(capture.result.deterministic_answer)).toHaveCount(0);
 });
 
 test("the render's code loads on the panel's first open, not with the page", async ({ page }) => {

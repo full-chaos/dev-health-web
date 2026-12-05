@@ -32,11 +32,13 @@ const transportOn = () => clientOn() || isAskDevTestMode();
 // The server cannot read the browser's runtime config: it renders "client off", and so does the
 // hydration render, so the two match. The client value applies right after hydration.
 const clientOffOnServer = () => false;
+// Test mode is a build constant, so the server knows it: its HTML already holds the Ask Dev row.
+const transportOnServer = () => isAskDevTestMode();
 
 export function useAskDevAvailability(): AskDevAvailability {
     const { features } = useAdminTier();
     const acrClient = useSyncExternalStore(noSubscription, clientOn, clientOffOnServer);
-    const transport = useSyncExternalStore(noSubscription, transportOn, clientOffOnServer);
+    const transport = useSyncExternalStore(noSubscription, transportOn, transportOnServer);
     const { data: session } = useSession();
     if (!isAskDevEnabled(features) || !transport) return "off";
     if (!acrClient) return "on";
