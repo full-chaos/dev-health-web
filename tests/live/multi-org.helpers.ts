@@ -5,11 +5,11 @@
  */
 import { expect, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
 import {
+    adminUserLookup,
     authHeaders,
     dropAutoOrg,
     expectRegisterAccepted,
     liveBackendUrl,
-    userIdByEmail,
     verifyUserViaStack,
 } from "./helpers";
 
@@ -60,7 +60,9 @@ export async function createUserWithoutOrg(
     );
     expect(verifyUserViaStack(email), "verifying the multi-org user").toBe(true);
     await dropAutoOrg(request, email, superToken, { allowNone: anyBackend });
-    const userId = await userIdByEmail(request, email, superToken);
+    const lookup = await adminUserLookup(request, email, superToken);
+    expect(lookup.status, `the admin user list answered ${lookup.status}`).toBe(200);
+    const userId = lookup.id;
     expect(userId, "the multi-org user is not in the admin user list").not.toBe("");
     return userId;
 }

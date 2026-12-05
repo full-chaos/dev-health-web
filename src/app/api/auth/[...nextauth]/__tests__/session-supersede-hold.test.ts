@@ -210,7 +210,14 @@ describe("the new session after a handoff that keeps the old sid in the cookie (
     const rotatedAnswer = (refreshToken: string) => () =>
         new Response(
             JSON.stringify({
-                access_token: mint({ sid: SID_N, exp: inSeconds(200), act: ACTOR }),
+                // A 60 min pair 200 s from its exp: inside the 5 min lead, so the next read refreshes again and must
+                // send this rotation's refresh token (the skew is half the token's lifetime capped at 5 min, CHAOS-14908).
+                access_token: mint({
+                    sid: SID_N,
+                    iat: inSeconds(200 - 3600),
+                    exp: inSeconds(200),
+                    act: ACTOR,
+                }),
                 refresh_token: refreshToken,
                 expires_in: 60,
             }),
@@ -246,7 +253,16 @@ describe("the new session after a handoff that keeps the old sid in the cookie (
             const jarO = await sessionCookie(SID_O, "org-O", "plain");
             const handoff = await seal(
                 kind as "activeOrg",
-                pairOfAccess(mint({ sid: SID_N, exp: inSeconds(60), act: ACTOR })) as never,
+                // A 60 min pair whose exp matches the answer's expires_in (360 s): the refresh skew is half the token's
+                // lifetime capped at 5 min (CHAOS-14908), so at +100 s it is inside the 5 min lead.
+                pairOfAccess(
+                    mint({
+                        sid: SID_N,
+                        iat: inSeconds(360 - 3600),
+                        exp: inSeconds(360),
+                        act: ACTOR,
+                    }),
+                ) as never,
                 "user-1",
             );
             const jarN = await applyUpdate(jarO, handoff);

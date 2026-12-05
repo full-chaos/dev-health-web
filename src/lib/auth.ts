@@ -52,6 +52,7 @@ import {
     wireConfigUsable,
 } from "@/lib/authServiceWire";
 import { ssoEnabled, type SsoSession } from "@/lib/authSso";
+import { refreshSkewMs } from "@/lib/refreshSkew";
 import {
     classifySocialRefusal,
     refusedSocialSignInPath,
@@ -564,7 +565,7 @@ const nextAuth = NextAuth({
             }
 
             const expiresAt = token.expires_at as number | undefined;
-            const tokenExpired = expiresAt && now > expiresAt - 5 * 60 * 1000;
+            const tokenExpired = expiresAt && now > expiresAt - refreshSkewMs(token.access_token);
 
             // Step 1: Refresh expired tokens first (before validation).
             // On a failed refresh attempt (429/5xx/network), use the same

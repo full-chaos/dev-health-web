@@ -14,6 +14,8 @@ const b64 = (s: string) => Buffer.from(s).toString("base64url");
 
 export interface MintOptions {
     aud?: "dev-health-api" | "auth-service";
+    /** Seconds since the epoch; default 10 s ago. */
+    iat?: number;
     exp?: number;
     sid?: string;
     sub?: string;
@@ -48,8 +50,8 @@ export function mint(opts: MintOptions = {}): string {
             principal_type: "human",
             sid: opts.sid ?? SID,
             jti: "000000000000000000000001",
-            iat: nowS - 10,
-            nbf: nowS - 10,
+            iat: opts.iat ?? nowS - 10,
+            nbf: opts.iat ?? nowS - 10,
             exp: opts.exp ?? nowS + 3000,
             scope: aud === "auth-service" ? "auth:session" : "api:access",
             ...(opts.org === undefined ? {} : { org_id: opts.org }),

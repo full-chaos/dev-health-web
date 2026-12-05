@@ -102,7 +102,9 @@ export async function dropAutoOrg(
     superToken: string,
     { allowNone = false }: { allowNone?: boolean } = {},
 ): Promise<void> {
-    const userId = await userIdByEmail(request, email, superToken);
+    const lookup = await adminUserLookup(request, email, superToken);
+    expect(lookup.status, `the admin user list answered ${lookup.status} for ${email}`).toBe(200);
+    const userId = lookup.id;
     expect(userId, `${email} is not in the admin user list`).not.toBe("");
     const orgsRes = await request.get(`${liveBackendUrl}/api/v1/admin/orgs?limit=100`, {
         headers: authHeaders(superToken),
@@ -226,16 +228,26 @@ export async function userIdByEmail(
     email: string,
     superuserToken: string,
 ): Promise<string> {
+    return (await adminUserLookup(request, email, superuserToken)).id;
+}
+
+/** The admin user-list answer for email: its HTTP status and the user id ("" when not listed or not 200). */
+export async function adminUserLookup(
+    request: APIRequestContext,
+    email: string,
+    superuserToken: string,
+): Promise<{ status: number; id: string }> {
     const res = await request.get(
         `${liveBackendUrl}/api/v1/admin/users?q=${encodeURIComponent(email)}&limit=5`,
         { headers: authHeaders(superuserToken) },
     );
-    if (!res.ok()) return "";
+    if (!res.ok()) return { status: res.status(), id: "" };
     const body = (await res.json()) as unknown;
     const rows = (
         Array.isArray(body) ? body : ((body as { items?: unknown[] }).items ?? [])
     ) as Array<{ id?: string; email?: string }>;
-    return rows.find((row) => row.email?.toLowerCase() === email.toLowerCase())?.id ?? "";
+    const id = rows.find((row) => row.email?.toLowerCase() === email.toLowerCase())?.id ?? "";
+    return { status: res.status(), id };
 }
 
 /**
