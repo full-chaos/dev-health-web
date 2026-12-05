@@ -372,3 +372,67 @@ describe("Astra round web-2156 r1: a delegated bearer is never served for a refu
         );
     });
 });
+
+describe("Astra round web-2156 r2: a delegated bearer needs a live administrator credential", () => {
+    it("R2-A: a status 401 for the administrator bearer inside the validation interval serves no delegated bearer", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "refused" }, 401);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const now = Date.now();
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 30 * 60 * 1000,
+            last_validated: now - 10_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        const session = await proxyRead(cookie);
+        expect(
+            backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname),
+            "control: the status read refused the administrator bearer",
+        ).toEqual(["/api/v1/admin/impersonate/status"]);
+        expect(bearerOf(session, delegated), "the read serves no delegated bearer").toBe(
+            "no bearer",
+        );
+    });
+
+    it("R2-B: an access-only administrator session whose access token expired serves no delegated bearer", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "unavailable" }, 503);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const now = Date.now();
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            // An access-only pair (the switch-org handoff may carry no refresh token), expired a second ago.
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(-1) }),
+            expires_at: now - 1_000,
+            last_validated: now - 10_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        const session = await proxyRead(cookie);
+        expect(bearerOf(session, delegated), "the read serves no delegated bearer").toBe(
+            "no bearer",
+        );
+    });
+});
