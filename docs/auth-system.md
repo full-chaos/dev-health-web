@@ -170,6 +170,27 @@ flight are then exposed again, as before this change. Web reaches Valkey already
 new boot dependency. Guards: `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts`
 and the `supersede-mark.test.ts` cells of switch-org, change-password and onboarding.
 
+**A cookie replayed after a complete sign-out names no user (CHAOS-14892).** Sign-out revokes the
+Ops session and clears this browser's cookie, but a copy of the JWT cookie stays valid to its own
+expiry. So the revoke route (`/api/auth/revoke-session`), after the Ops logout answered 200, marks the
+ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX 120`
+(`src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
+read (`GET /api/auth/session`, the proxy read) checks it; a marked session serves no session and
+clears the cookie. After the mark the periodic validation ends a replay: a read in which the backend
+refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
+sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
+later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
+handoff replaces it. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
+apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. The 120 s bound: a replayed cookie was last
+validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
+memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
+session too) ends through that validation, so it is served for at most 60 s after its last check. The
+sid is the claim of the access token in the server-sealed cookie (decoded, as for the 14884 hold); no
+access token or no claim marks nothing, with one warning. Known gap: with Valkey down (no client, an
+error, or a call slower than 250 ms) a replay inside the first validation interval still names the
+user, as before; one warning per process per minute (`module: "session-ended"`). Guards: `src/app/api/auth/[...nextauth]/__tests__/session-ended.test.ts`,
+`src/app/api/auth/revoke-session/__tests__/ended-mark.test.ts`, `tests/live/auth-session-live.spec.ts`.
+
 A client component that needs an authenticated Ops call uses a server action or a route handler,
 never the session token; that handler serves named fields or a fixed error, never the Ops body as
 it came. Guards: `src/app/api/auth/[...nextauth]/__tests__/route.test.ts` and
