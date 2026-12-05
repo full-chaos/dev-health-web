@@ -190,7 +190,7 @@ sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Op
 later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
 handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
 session's error, so it cannot revive it; a validation refusal also drops a held delegated token. A cookie that holds a delegated
-token with neither administrator token ends at its next read, and a supersede-held read (CHAOS-14884) that ends a delegation
+token with no usable administrator credential (no live access token and no refresh token) ends at its next read, and a supersede-held read (CHAOS-14884) that ends a delegation
 answers with its own session, never the held copy's delegated token. One gate serves a delegated (impersonation)
 bearer: only while the administrator's own bearer is live and the session has no error; a status read that refuses the
 administrator bearer (401) ends an impersonating session as a validation refusal does, and a status read refused by policy
