@@ -58,8 +58,9 @@ async function newSessionRefreshesAndStays(page: Page, wantOrg: string): Promise
 
 // Tagged @forced-refresh: the --forced-refresh venue runs the auth-journeys tier with LIVE_GUIDED_ONBOARDING=1, whose
 // grep keeps @guided and @forced-refresh tests (playwright.live.config.ts); every other pass keeps them too and they
-// skip there BY NAME (never dropped silently). The switch-org and change-password cells add their own members, so they
-// run on a backend that creates no org on register too.
+// skip there BY NAME (never dropped silently). Every cell registers a user with no membership on either backend
+// (createUserWithoutOrg anyBackend: an auto-created org is dropped, none is accepted); the switch-org and
+// change-password cells then create their own orgs and add the user as a member.
 test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () => {
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
@@ -81,7 +82,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         const orgO = await createOrg(request, superToken, "Hold O");
         const orgB = await createOrg(request, superToken, "Hold B");
         const email = testEmail("hold-switch");
-        const userId = await createUserWithoutOrg(request, superToken, email);
+        const userId = await createUserWithoutOrg(request, superToken, email, { anyBackend: true });
         await addMember(request, superToken, orgO, userId, "member", "adding the user to O");
         await addMember(request, superToken, orgB, userId, "member", "adding the user to B");
         const context = await browser.newContext({ baseURL });
@@ -135,7 +136,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
     }) => {
         const org = await createOrg(request, superToken, "Hold P");
         const email = testEmail("hold-password");
-        const userId = await createUserWithoutOrg(request, superToken, email);
+        const userId = await createUserWithoutOrg(request, superToken, email, { anyBackend: true });
         await addMember(request, superToken, org, userId, "member", "adding the user to the org");
         const context = await browser.newContext({ baseURL });
         try {
@@ -167,10 +168,10 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
     }) => {
         test.skip(
             process.env.LIVE_GUIDED_ONBOARDING !== "1",
-            "NOT RUN: set LIVE_GUIDED_ONBOARDING=1 (backend AUTH_AUTO_CREATE_ORG_ON_REGISTER=false) for the orgless onboarding step",
+            "NOT RUN: set LIVE_GUIDED_ONBOARDING=1 (web guided onboarding) for the onboard step; the user is made orgless on either backend",
         );
         const email = testEmail("hold-onboard");
-        await createUserWithoutOrg(request, superToken, email);
+        await createUserWithoutOrg(request, superToken, email, { anyBackend: true });
         const context = await browser.newContext({ baseURL });
         try {
             const page = await context.newPage();
