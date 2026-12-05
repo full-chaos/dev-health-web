@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
@@ -241,6 +241,33 @@ test.describe("Credential creation — one-time token display (D9)", () => {
 });
 
 test.describe("Credential management — rotate/revoke", () => {
+    const revokeConfirmTokenName = (): string => "revoke-confirm-e2e-token";
+
+    async function createTokenViaForm(page: Page, name: string): Promise<void> {
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
+        );
+        await page.locator("#customer-push-token-name").fill(name);
+        await page.getByRole("button", { name: "Create credential" }).click();
+        await expect(page.getByText(`${name} — token created`)).toBeVisible();
+        await page.getByRole("button", { name: "Done" }).click();
+    }
+
+    async function revokeViaConfirmDialog(page: Page, name: string): Promise<void> {
+        // "Done" returns to the create form, not the list — navigate there
+        // explicitly to find the row for the token just created.
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
+        );
+        const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        await row.getByRole("button", { name: "Revoke" }).click();
+        await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
+        await row.getByRole("button", { name: "Revoke" }).last().click();
+
+        await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
+        await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
+        await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
+    }
     test("rotate shows a new one-time token; revoke disables the row", async ({ page }) => {
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
@@ -269,29 +296,19 @@ test.describe("Credential management — rotate/revoke", () => {
         // be revoked by the "rotate" test above (shared MSW mock state
         // across tests in this file), which would make its Revoke button
         // permanently disabled and hang this test's click.
-        await page.goto(
-            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
-        );
-        await page.locator("#customer-push-token-name").fill("revoke-confirm-e2e-token");
-        await page.getByRole("button", { name: "Create credential" }).click();
-        await expect(page.getByText("revoke-confirm-e2e-token — token created")).toBeVisible();
-        await page.getByRole("button", { name: "Done" }).click();
+        const name = revokeConfirmTokenName();
+        await createTokenViaForm(page, name);
+        await revokeViaConfirmDialog(page, name);
+    });
 
-        // "Done" returns to the create form, not the list — navigate there
-        // explicitly to find the row for the token just created.
-        await page.goto(
-            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
-        );
-        const row = page.locator('[data-testid^="token-row-"]', {
-            hasText: "revoke-confirm-e2e-token",
-        });
-        await row.getByRole("button", { name: "Revoke" }).click();
-        await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
-        await row.getByRole("button", { name: "Revoke" }).last().click();
-
-        await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
-        await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
-        await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
+    test("the revoke flow finds only its own row when an earlier attempt left one", async ({
+        page,
+    }) => {
+        // The mock keeps rows across retries: an earlier attempt that failed after its create left a row.
+        await createTokenViaForm(page, revokeConfirmTokenName());
+        const name = revokeConfirmTokenName();
+        await createTokenViaForm(page, name);
+        await revokeViaConfirmDialog(page, name);
     });
 });
 
