@@ -38,7 +38,9 @@ then sign-in is `auth_unavailable`; a key id that is not in the keys gets one re
 still unknown is refused. A key set with a repeated `kid` or an invalid key is refused whole.
 
 **Refresh** (`refreshSession` in `src/lib/authServiceWire.ts`; the jwt callback calls it when the access
-token is within 5 minutes of its `exp`): one backend call per refresh credential per process
+token is within min(5 minutes, half its lifetime) of its `exp`, `src/lib/refreshSkew.ts`; CHAOS-14908: with a
+lifetime at or below 5 minutes a fixed 5 minute skew refreshed a just-rotated pair at once, so a burst of reads
+chained rotations and a late read with an older credential was refresh reuse, the family revoked): one backend call per refresh credential per process
 (parallel callbacks share it; the key is a hash). The answer maps by status: 408, 425, 429, 5xx and a
 failed call are transient (the access token is dropped, the refresh token is kept, jittered
 backoff); every other non-2xx status is terminal (both tokens are cleared, `refresh_failed`); a 200
