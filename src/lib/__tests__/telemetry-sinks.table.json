@@ -196,7 +196,7 @@
         "sentry": 0
     },
     "src/lib/acr/http.ts": {
-        "log": 1,
+        "log": 2,
         "sentry": 0
     },
     "src/lib/acr/ops.ts": {

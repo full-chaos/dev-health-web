@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { APPROVER_REFERENCE_HEADER, signApproverReference, signWebAssertion } from "./assertion";
@@ -8,7 +7,8 @@ import type { AcrRuntimeConfig } from "./config";
 import capabilitiesContract from "./contracts/schemas/capabilities.v1.schema.json";
 import { validateAcrContract } from "./contracts";
 import { AcrRuntimeError, acrRuntimeErrorCodes } from "./errors";
-import { fetchBoundedJson, retryAfterSeconds } from "./http";
+import { fetchBoundedJson, logAcrCall, retryAfterSeconds } from "./http";
+import { newAcrRequestId } from "./requestId";
 import { logger } from "@/lib/logger";
 import type { OpsAuthorization } from "./ops";
 
@@ -457,6 +457,7 @@ export class AcrRuntimeClient {
         readonly signal: AbortSignal;
     }): Promise<OAuthAuthorizeAnswer> {
         const body = new URLSearchParams(Object.entries(input.params)).toString();
+        const requestId = newAcrRequestId();
         const timeoutSignal = AbortSignal.timeout(this.config.timeoutMs);
         let response: Response;
         try {
@@ -482,7 +483,7 @@ export class AcrRuntimeClient {
                         repositoryScopes: input.authorization.repositoryScopes,
                         subject: input.authorization.subject,
                     }),
-                    "X-Request-ID": randomUUID(),
+                    "X-Request-ID": requestId,
                 },
                 method: "POST",
                 redirect: "manual",
@@ -502,6 +503,7 @@ export class AcrRuntimeClient {
                 { cause: error, retryable: true },
             );
         }
+        logAcrCall(clientUrl(this.config, OAUTH_AUTHORIZE_FIRST_PARTY_PATH), requestId, response);
         // Only the status and these headers count: ACR's HTML problem page is for a browser.
         await response.body?.cancel().catch(() => undefined);
         return {
@@ -540,7 +542,7 @@ export class AcrRuntimeClient {
                 ...(approverReference === undefined
                     ? {}
                     : { [APPROVER_REFERENCE_HEADER]: approverReference }),
-                "X-Request-ID": randomUUID(),
+                "X-Request-ID": newAcrRequestId(),
             },
             method: input.method,
             signal: input.signal,
