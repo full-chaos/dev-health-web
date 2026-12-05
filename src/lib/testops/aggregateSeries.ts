@@ -1,4 +1,7 @@
 import type { TimeseriesResult, TimeseriesBucket } from "@/lib/graphql/schemas/analytics";
+import type { SparkPoint } from "@/lib/types";
+
+import { incompleteNote } from "./reportCompleteness";
 
 /**
  * The one served series a TestOps tile or trend reads for `measureId`: the ORG series, for every
@@ -48,10 +51,13 @@ export function latestReportCompleteness(
 export function getSparkline(
     timeseries: TimeseriesResult[],
     measureId: string,
-): { ts: string; value: number | null }[] | undefined {
+): SparkPoint[] | undefined {
     const series = seriesForScope(timeseries, measureId);
     if (!series) return undefined;
-    return series.buckets.map((b: TimeseriesBucket) => ({ ts: b.date, value: b.value }));
+    return series.buckets.map((b: TimeseriesBucket) => {
+        const note = incompleteNote(b.reportCompleteness);
+        return { ts: b.date, value: b.value, ...(note ? { note } : {}) };
+    });
 }
 
 /**

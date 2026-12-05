@@ -122,6 +122,7 @@ export function MetricCard({
 }: MetricCardProps) {
     const sparkValues = spark?.map((point) => point.value) ?? [];
     const sparkLabels = spark?.map((point) => point.ts) ?? [];
+    const sparkNotes = spark?.map((point) => point.note) ?? [];
     const hasSpark = !hideTrend && sparkValues.filter((v) => v !== null).length > 1;
     const numericValue = value !== undefined && value !== null ? value : null;
     const hasValue = valueText !== undefined || numericValue !== null;
@@ -284,6 +285,7 @@ export function MetricCard({
                         variant="tile"
                         data={sparkValues}
                         categories={sparkLabels}
+                        notes={sparkNotes}
                         height={31}
                         tone={!deltaSlot && deltaParts?.polarity === "bad" ? "bad" : "default"}
                     />

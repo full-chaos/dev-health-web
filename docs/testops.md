@@ -18,7 +18,9 @@ All four routes live under the `(app)` authenticated route group and share the s
 hold a partial run, an unmarked run (not known to be complete) or a repository day not measured, the tile caption is the
 note of the served `reportCompleteness` of that day ("Incomplete: 1 of 4 runs partial, 1 of 4 runs not known to be
 complete, 1 repository day not measured"). All three at 0, or no counts served, adds no note. The rate is unchanged, and
-an older incomplete day adds nothing. The other tiles are not test-run rates and have no note.
+an older incomplete day adds nothing. The other tiles are not test-run rates and have no note. Hovering a point of the
+tile's trend mark names that day's own note under its value ("Sep 2: 4" then "Incomplete: 1 of 4 runs partial"); a day
+with all three at 0, or with no counts served, shows date and value only.
 
 ---
 
@@ -119,6 +121,8 @@ and `reportCompleteness`, the runs behind those rates. When it has partial runs,
 measured, the Pass Rate, Failure Rate and Flake Rate tiles add the same note after their caption (" · Incomplete: 1 of 4
 runs partial, 1 of 4 runs not known to be complete, 1 repository day not measured"). The rates are unchanged; missing
 is never read as complete.
+
+**Trend marks of the tiles:** the tooltip of a point of the Pass Rate, Failure Rate and Flake Rate sparklines adds the note of that day's served `reportCompleteness` under the value, as the overview Flake Rate tile does.
 
 **Incomplete days:** the Pass rate and Suite duration trend charts draw a muted band behind each day whose runs are
 not known to be complete, and the tooltip of that day says why ("Incomplete: 1 of 4 runs partial, ..."). The band comes
