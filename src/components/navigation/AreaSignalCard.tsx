@@ -211,6 +211,11 @@ export function AreaSignalCard({ signal, filters, role, emphasized = false }: Ar
                     {signal.driver}
                 </p>
             ) : null}
+            {signal.note ? (
+                <p data-testid="area-signal-note" className="mt-1.5 text-xs text-(--ink-muted)">
+                    {signal.note}
+                </p>
+            ) : null}
         </Link>
     );
 }

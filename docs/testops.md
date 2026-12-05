@@ -128,6 +128,12 @@ bucket stays a gap.
 
 ---
 
+## Govern TestOps card
+
+The TestOps card of `/govern` (`getGovernSignals`, `src/lib/areaSignals/govern.ts`) shows the worst of the pipeline, test and coverage readings. When that headline is the flake rate ("4% flake") and the latest day's runs hold a partial run, an unmarked run or a repository day not measured, the card adds the note of the served `reportCompleteness` of that day under the value (`AreaSignal.note`, same wording as the Tests tab). When another reading is the headline, no flake rate is shown and no note is added. The rate and the state are unchanged.
+
+---
+
 ## Data Shapes
 
 ### Live data (GraphQL)

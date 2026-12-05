@@ -38,6 +38,7 @@ import { fetchCoverageMetrics, fetchRiskMetrics, fetchTestOpsData } from "@/lib/
 import type { AnalyticsRequestInput, TimeseriesResult } from "@/lib/graphql/schemas/analytics";
 import type { MetricFilter } from "@/lib/filters/types";
 import { formatNumber, formatPercent } from "@/lib/formatters";
+import { incompleteNote } from "@/lib/testops/reportCompleteness";
 import { logger } from "@/lib/logger";
 import type { CockpitSignal, MetricDelta } from "@/lib/types";
 import { teamOwnsNoRepository } from "@/lib/metrics/filterEmptyReason";
@@ -67,6 +68,18 @@ function latestMeasure(timeseries: TimeseriesResult[], measure: string): number 
     if (series.buckets.length === 0) return undefined;
     // A null latest bucket is "no value", never a 0 that would derive a state.
     return series.buckets[series.buckets.length - 1].value ?? undefined;
+}
+
+/** The note of the counts of the bucket `latestMeasure` reads (same series rule); undefined when none is served. */
+function latestIncompleteNote(timeseries: TimeseriesResult[], measure: string): string | undefined {
+    const matching = timeseries.filter((t) => t.measure === measure);
+    const org = matching.filter((t) => t.scope === "ORG");
+    const candidates = org.length > 0 ? org : matching;
+    if (candidates.length !== 1) return undefined;
+    const buckets = candidates[0].buckets;
+    return buckets.length === 0
+        ? undefined
+        : incompleteNote(buckets[buckets.length - 1].reportCompleteness);
 }
 
 /** Map a backend compounding-risk severity onto the cockpit severity ladder. */
@@ -128,6 +141,7 @@ function buildSignal(
         value: string;
         metricLabel?: string;
         driver?: string;
+        note?: string;
         emptyReason?: string;
     },
 ): AreaSignal {
@@ -140,6 +154,7 @@ function buildSignal(
         value: resolved.value,
         state: resolved.state,
         ...(resolved.driver ? { driver: resolved.driver } : {}),
+        ...(resolved.note ? { note: resolved.note } : {}),
         ...(resolved.emptyReason ? { emptyReason: resolved.emptyReason } : {}),
         demoted: descriptor.demoted,
     };
@@ -157,10 +172,10 @@ function stateRank(state: AreaSignalState): number {
 }
 
 function worstResolution(
-    resolutions: Array<{ state: AreaSignalState; value: string } | undefined>,
-): { state: AreaSignalState; value: string } {
+    resolutions: Array<{ state: AreaSignalState; value: string; note?: string } | undefined>,
+): { state: AreaSignalState; value: string; note?: string } {
     const available = resolutions.filter(
-        (resolution): resolution is { state: AreaSignalState; value: string } =>
+        (resolution): resolution is { state: AreaSignalState; value: string; note?: string } =>
             resolution != null && resolution.state !== "unavailable",
     );
     return available.sort((a, b) => stateRank(b.state) - stateRank(a.state))[0] ?? UNAVAILABLE;
@@ -334,6 +349,7 @@ export async function getGovernSignals(
             state: AreaSignalState;
             value: string;
             metricLabel?: string;
+            note?: string;
             emptyReason?: string;
         },
     ) => {
@@ -361,9 +377,12 @@ export async function getGovernSignals(
             : undefined;
 
     const flakePct = latestMeasure(testOps?.tests.timeseries ?? [], "TEST_FLAKE_RATE");
+    // The runs behind the flake rate are named on the card only when the flake rate is the headline (see worstResolution).
+    const flakeNote = latestIncompleteNote(testOps?.tests.timeseries ?? [], "TEST_FLAKE_RATE");
     const testsResolution =
         flakePct != null
             ? {
+                  ...(flakeNote ? { note: flakeNote } : {}),
                   state: deriveState(flakePct, {
                       thresholds: FLAKE_THRESHOLDS,
                       direction: "lowerIsBetter",

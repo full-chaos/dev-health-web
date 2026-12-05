@@ -102,6 +102,11 @@ export function PrimarySignalHero({
                         {signal.driver}
                     </p>
                 ) : null}
+                {signal.note ? (
+                    <p data-testid="area-signal-note" className="mt-1.5 text-xs text-(--ink-muted)">
+                        {signal.note}
+                    </p>
+                ) : null}
             </div>
             <div className="flex flex-col items-start gap-1 sm:items-end">
                 {signal.value ? (
