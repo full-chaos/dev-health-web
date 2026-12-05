@@ -67,6 +67,12 @@ export const SERVER_ONLY_MODULES = [
     { file: "src/lib/auth/shadow/run.ts", markers: ["authzShadowSample"] },
     { file: "src/lib/auth/decide/decide.ts", markers: ["authz_decide_failed"] },
     { file: "src/lib/auth/platform/limits.ts", markers: ["impersonation_limit"] },
+    {
+        file: "src/lib/socialProviders.ts",
+        markers: [
+            "social sign-in provider skipped: its client id and client secret must both be set",
+        ],
+    },
 ];
 
 /**
