@@ -289,7 +289,12 @@ test("this is a production build: a valid test-mode turn draws nothing", async (
     await expect(page.getByText(capture.result.deterministic_answer)).toHaveCount(0);
 });
 
-test("the render's code loads on the panel's first open, not with the page", async ({ page }) => {
+test("the render's code loads on the panel's first open, not with the page", async ({
+    page,
+    baseURL,
+}) => {
+    // CHAOS-14918: the launcher is drawn only with a browser ACR transport.
+    await connect(page, baseURL);
     // Text the render's own chunk holds, and web's code does not.
     const renderMarker = "Ask Dev conversation";
     const scripts: Promise<boolean>[] = [];
