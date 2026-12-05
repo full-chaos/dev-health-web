@@ -304,6 +304,8 @@ test("the render's code loads on the panel's first open, not with the page", asy
     });
     const renderLoaded = async () => (await Promise.all(scripts)).some(Boolean);
 
+    // PLANTED (CHAOS-14934): the first load is aborted while its script bodies are in flight.
+    await page.goto("/dashboard", { waitUntil: "commit" });
     await page.goto("/dashboard");
     await page.waitForLoadState("networkidle");
     expect(scripts.length).toBeGreaterThan(0);
