@@ -3,6 +3,7 @@ import { noOwnedRepositoriesTile, type TestOpsTile } from "@/app/(app)/testops/t
 import { teamOwnsNoRepository } from "@/lib/metrics/filterEmptyReason";
 import type { SparkPoint } from "@/lib/types";
 
+import { withIncompleteNote } from "./reportCompleteness";
 import { isPartialCoverage, testWindowFailed, type TestWindowState } from "./testWindow";
 
 /** The series each rate tile keeps for its sparkline (a trend, not the tile's value). */
@@ -84,6 +85,8 @@ export function testWindowTiles(
         share === null
             ? "No completed runs in this scope"
             : `of the ${percentText(share)} of completed runs that report tests`;
+    // The rates count the cases of the runs that reportCompleteness counts: a partial or unmarked run is named on them.
+    const rateNote = withIncompleteNote(coveredBy, window.reportCompleteness);
 
     return [
         {
@@ -105,7 +108,7 @@ export function testWindowTiles(
             id: "TEST_PASS_RATE",
             label: "Pass Rate",
             description: `Passed over passed plus failed test cases, ${windowLabel}. Skipped and quarantined cases are not in the rate.`,
-            note: coveredBy,
+            note: rateNote,
             unit: "%",
             value: window.passRatePct ?? undefined,
             valueText: window.passRatePct === null ? undefined : percentText(window.passRatePct),
@@ -116,7 +119,7 @@ export function testWindowTiles(
             id: "TEST_FAILURE_RATE",
             label: "Failure Rate",
             description: `Failed over passed plus failed test cases, ${windowLabel}.`,
-            note: coveredBy,
+            note: rateNote,
             unit: "%",
             value: window.failureRatePct ?? undefined,
             valueText:
@@ -128,7 +131,7 @@ export function testWindowTiles(
             id: "TEST_FLAKE_RATE",
             label: "Flake Rate",
             description: `Flaky case names over distinct case names, ${windowLabel}. Not available when a day of the window is stored without the counts.`,
-            note: coveredBy,
+            note: rateNote,
             unit: "%",
             value: window.flakeRatePct ?? undefined,
             valueText: window.flakeRatePct === null ? undefined : percentText(window.flakeRatePct),

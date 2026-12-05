@@ -38,7 +38,7 @@ describe("testopsRisk filterEmptyReason (CHAOS-14766)", () => {
         } catch {
             // GET form: the raw query string
         }
-        expect(q).toMatch(/stabilityDelta\n\s+filterEmptyReason\n\s+__typename\n\s+\}\n\}$/);
+        expect(q).toMatch(/stabilityDelta\n\s+filterEmptyReason\n\s+testReportCompleteness \{/);
     });
 
     it("maps the served reason", () => {

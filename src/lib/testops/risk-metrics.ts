@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ReportCompletenessSchema } from "@/lib/graphql/schemas/analytics";
+
 const RiskSparkPointSchema = z.object({
     ts: z.string(),
     value: z.number(),
@@ -37,6 +39,7 @@ const RiskMetricsSchema = z.object({
     stabilitySpark: z.array(RiskSparkPointSchema),
     stabilityDelta: z.number().nullish(),
     filterEmptyReason: z.string().nullish(),
+    testReportCompleteness: ReportCompletenessSchema.nullish(),
 });
 
 export type RiskMetricsResult = {
@@ -59,6 +62,8 @@ export type RiskMetricsResult = {
     stability_spark: { ts: string; value: number }[];
     stability_delta?: number;
     filter_empty_reason?: string;
+    /** The partial and unmarked runs behind the test pass rate of release_confidence; undefined when not served. */
+    test_report_completeness?: z.infer<typeof ReportCompletenessSchema>;
 };
 
 export function mapRiskMetricsPayload(value: unknown): RiskMetricsResult | null {
@@ -87,5 +92,6 @@ export function mapRiskMetricsPayload(value: unknown): RiskMetricsResult | null 
         stability_spark: risk.stabilitySpark,
         stability_delta: risk.stabilityDelta ?? undefined,
         filter_empty_reason: risk.filterEmptyReason ?? undefined,
+        test_report_completeness: risk.testReportCompleteness ?? undefined,
     };
 }
