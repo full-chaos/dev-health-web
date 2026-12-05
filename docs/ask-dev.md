@@ -73,7 +73,7 @@ The browser stays the OAuth public client. It holds the PKCE verifier and runs t
 3. It POSTs `{code_challenge, state}`. The shape is strict. The route takes the client, the redirect, the resource and the scope from its own config.
 4. The route checks `Origin` and the session, reads Ops for impersonation, and refuses an impersonating session before any ACR call. It answers `no-store`, and logs one line: an enum and a status.
 5. The route calls ACR's existing `GET /authorize` with the same parameters the browser sent before, on `ACR_API_ORIGIN`, like every server call. There is no cookie, and `redirect: "manual"`. A 302 to `{web origin}/acr/authorize?handle=<43 characters>`, with nothing else in it, is a success. Anything else is a named failure, and a 303 refusal is never followed.
-6. `openOAuthConsent` approves the first-party client with no click. A client that reaches review is a loud failure. The route checks that the redirect URL is web's own callback, and answers `{code, state, iss}`. It never returns or logs the URL.
+6. The silent path calls `openConsent` with `askDevIssuance`, which needs `ask_dev` only. (The consent page path, `openOAuthConsent`, with the first-party client needs both `ask_dev` and `agent_context_runtime`.) It approves the first-party client with no click. A client that reaches review is a loud failure. The route checks that the redirect URL is web's own callback, and answers `{code, state, iss}`. It never returns or logs the URL.
 7. The browser checks `state`, the tab, the expiry and `iss` against the configured issuer, exchanges the code at `/token` with a form POST, and stores the tokens by the same rules as before.
 
 The redirect URI stays registered, and the metadata document is unchanged: ACR requires both. ACR puts the code on that URL and web's server reads it there, so no browser lands on it and no page serves it. The proxy keeps the path public and `no-referrer`, so a stale URL with a code in it gets a 404 and never a sign-in redirect that copies the code.
@@ -103,7 +103,7 @@ The redirect URI stays registered, and the metadata document is unchanged: ACR r
 | The web session has ended                                                 | The normal sign-in, then back to this page                                                          |
 | The session cannot be read, and `/api/auth/session` does not say it ended | "The question could not be sent. Try again." with Retry, and no attempt.                            |
 | Impersonating, or a race into it                                          | Ask Dev says it is not available. No code and no token.                                             |
-| No Agent Context Runtime                                                  | "Ask Dev is not available for this organization."                                                   |
+| `ask_dev` is off for the organization                                     | "Ask Dev is not available for this organization."                                                   |
 
 ACR's over-limit 503 (CHAOS-12469) cannot reach the silent step: ACR's `/authorize`, `/authorize/consent` and `/token` run no access read. It comes on the first data call after it, and that call keeps its own no-retry state.
 

@@ -68,7 +68,7 @@ function installOpsAuthorization(scopes = ["full-chaos/dev-health-acr", "full-ch
     const observations = { repositoryCatalogRequests: 0 };
     server.use(
         http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-            HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
+            HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true }),
         ),
         http.post("http://ops.example.test/graphql", () => {
             observations.repositoryCatalogRequests += 1;
@@ -491,7 +491,7 @@ describe("approveDeviceAuthorization", () => {
         server.use(
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
                 HttpResponse.json({
-                    features: { ask_dev: false },
+                    features: { agent_context_runtime: false },
                     is_valid: true,
                 }),
             ),
@@ -531,7 +531,7 @@ describe("approveDeviceAuthorization", () => {
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () => {
                 entitlementRequests += 1;
                 return HttpResponse.json({
-                    features: { ask_dev: true },
+                    features: { agent_context_runtime: true },
                     is_valid: true,
                 });
             }),
@@ -555,7 +555,7 @@ describe("approveDeviceAuthorization", () => {
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () => {
                 entitlementRequests += 1;
                 return HttpResponse.json({
-                    features: { ask_dev: true },
+                    features: { agent_context_runtime: true },
                     is_valid: true,
                 });
             }),

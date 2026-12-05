@@ -16,7 +16,7 @@ const TOKEN = "header.payload.signature-of-the-session-token";
 function installOps(inventory: readonly string[]): void {
     server.use(
         http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-            HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
+            HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true }),
         ),
         http.post("http://ops.example.test/graphql", () =>
             HttpResponse.json({
@@ -162,7 +162,7 @@ describe("resolveOpsAuthorization with ACR_SCOPES_FROM_GRANTS", () => {
     it("Given the catalog read is refused, then both paths refuse with the same error and no decision is asked", async () => {
         server.use(
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-                HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
+                HttpResponse.json({ features: { agent_context_runtime: true }, is_valid: true }),
             ),
             http.post("http://ops.example.test/graphql", () =>
                 HttpResponse.json({ error: "unauthorized" }, { status: 401 }),
