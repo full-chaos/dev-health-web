@@ -5,6 +5,13 @@ const { withSentryConfig } = require("@sentry/nextjs/config");
 const isDemoExportBuild =
     process.env.DEMO_EXPORT === "true" && process.env.NODE_ENV === "production";
 
+// CHAOS-14923. The e2e dev server (test mode, never a production build) keeps its compiled pages. next dev drops a page
+// after 60 s without a visit and keeps 5, so the customer-push suite's warm-up compiles were thrown away and 4 routes
+// compiled again inside a 30 s test (11.8-13.3 s each, on a 4 vCPU runner). The suite touches about 15 routes and runs
+// under 10 minutes; its job limit is 25 minutes.
+const isE2eDevServer =
+    process.env.DEV_HEALTH_TEST_MODE === "true" && process.env.NODE_ENV !== "production";
+
 /** @type {import("next").NextConfig} */
 const nextConfig = {
     // Allow an isolated build/output directory per process. The Playwright e2e
@@ -18,6 +25,9 @@ const nextConfig = {
     transpilePackages: ["@full-chaos/ask-dev"],
     // AGENTS.md is hand-written; the dev server must not rewrite its nextjs-agent-rules block (CHAOS-12911).
     agentRules: false,
+    ...(isE2eDevServer
+        ? { onDemandEntries: { maxInactiveAge: 30 * 60 * 1000, pagesBufferLength: 30 } }
+        : {}),
     ...(isDemoExportBuild
         ? {
               output: "export",

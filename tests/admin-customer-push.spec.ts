@@ -23,7 +23,11 @@ const PARTIAL_BATCH_ID = "batch-partial-1";
 const AUTH_STATE = "test-results/.auth/state.json";
 const SOURCE_BASE = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
 // Every source sub-route the spec opens: a route left out compiles on first visit inside a 30 s test.
+// CHAOS-14923: the provider page and the create form are opened by the tests too; before they were listed each compiled
+// inside a test (9.2 s and 6.5 s). The coverage cell below walks only the [source_id] pages.
 const WARM_ROUTES = [
+    "/org/admin/integrations/github",
+    "/org/admin/integrations/github/customer-push/new",
     SOURCE_BASE,
     `${SOURCE_BASE}/batches`,
     `${SOURCE_BASE}/batches/${COMPLETED_BATCH_ID}`,
