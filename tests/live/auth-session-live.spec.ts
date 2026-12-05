@@ -237,9 +237,16 @@ test.describe("session lifecycle", () => {
         ).not.toBe("partial");
         await expect.poll(async () => Boolean(await sessionUser(page))).toBe(false);
 
-        // Known gap, not asserted here: the session cookie from before a complete sign-out, replayed by a client that never
-        // signed out, still names a user on /api/auth/session (follow-up CHAOS-14892). Assert it once that is fixed.
+        // CHAOS-14892: the session cookie from before a complete sign-out, replayed by a client that never signed out,
+        // names no user on /api/auth/session (the revoke marked the ended session; the read serves no session).
         expect(oldCookies.length > 0, "the signed-in page held session cookies").toBe(true);
+        const replay = await request.get("/api/auth/session", { headers: { cookie: oldCookies } });
+        expect(replay.ok(), "the replayed session read answers").toBe(true);
+        const replayed = (await replay.json()) as { user?: unknown } | null;
+        expect(
+            Boolean(replayed?.user),
+            "the session cookie from before sign-out names no user",
+        ).toBe(false);
 
         await page.goto("/dashboard");
         await expect(page).toHaveURL(
