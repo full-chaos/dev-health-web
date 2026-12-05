@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -19,6 +21,18 @@ const PARTIAL_BATCH_ID = "batch-partial-1";
 // any test, with the stored sign-in; the timings are printed so a slow compile is visible, not silent.
 // The expect timeouts are NOT raised.
 const AUTH_STATE = "test-results/.auth/state.json";
+const SOURCE_BASE = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
+const WARM_ROUTES = [
+    SOURCE_BASE,
+    `${SOURCE_BASE}/batches`,
+    `${SOURCE_BASE}/batches/${COMPLETED_BATCH_ID}`,
+];
+
+// The URL router.push sets after a create: the overview of the new source.
+function sourceOverviewUrl(provider: string): RegExp {
+    return new RegExp(`/org/admin/integrations/${provider}/customer-push/[^/]+$`);
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
     // The hook has its own timeout (the 30 s test default would end it: the first CI run of this warm-up
     // spent 17 s + 15 s on two routes, and the hook failed, skipping every test in the first pass). This
@@ -26,8 +40,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     test.setTimeout(300_000);
     const context = await browser.newContext({ baseURL, storageState: AUTH_STATE });
     const page = await context.newPage();
-    const base = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
-    for (const route of [base, `${base}/batches`, `${base}/batches/${COMPLETED_BATCH_ID}`]) {
+    for (const route of WARM_ROUTES) {
         const startedAt = Date.now();
         const response = await page.goto(route, { waitUntil: "load", timeout: 120_000 });
         console.log(
@@ -36,6 +49,26 @@ test.beforeAll(async ({ browser, baseURL }) => {
         expect(response?.ok(), `warm-up of ${route} must answer 2xx`).toBe(true);
     }
     await context.close();
+});
+
+test.describe("Warm-up coverage", () => {
+    test("every customer-push source route the spec opens is in the warm-up list", () => {
+        const sourceRouteDir = path.resolve(
+            __dirname,
+            "../src/app/(app)/org/admin/integrations/[provider]/customer-push/[source_id]",
+        );
+        const pageRoutes = (readdirSync(sourceRouteDir, { recursive: true }) as string[])
+            .filter((entry) => path.basename(entry) === "page.tsx")
+            .map((entry) => path.dirname(entry).split(path.sep).join("/"))
+            .map((dir) =>
+                dir === "."
+                    ? SOURCE_BASE
+                    : `${SOURCE_BASE}/${dir.replace("[ingestion_id]", COMPLETED_BATCH_ID)}`,
+            )
+            .sort();
+        expect(pageRoutes.length).toBeGreaterThan(0);
+        expect(pageRoutes.filter((route) => !WARM_ROUTES.includes(route))).toEqual([]);
+    });
 });
 
 test.describe("Provider detail — mode cards (D3/D4)", () => {
@@ -80,7 +113,7 @@ test.describe("Create customer-push source", () => {
         // target route cold-compiles under next dev on the CI runner and
         // routinely exceeds the 5s expect timeout (same pattern as the
         // "empty state" test below).
-        await page.waitForURL(/\/org\/admin\/integrations\/linear\/customer-push\/[^/]+$/);
+        await page.waitForURL(sourceOverviewUrl("linear"));
         await expect(page.getByRole("heading", { name: "Linear e2e team" })).toBeVisible();
         await expect(
             page.getByText(`Customer-push source · ${teamKey}`, { exact: true }),
@@ -100,6 +133,36 @@ test.describe("Create customer-push source", () => {
         await expect(page.getByText(/already registered for system='github'/)).toBeVisible();
         // Stays on the form — no redirect on conflict.
         await expect(page).toHaveURL(/\/customer-push\/new$/);
+    });
+
+    test("the redirect wait does not accept the form URL while the create action has no answer", async ({
+        page,
+    }, testInfo) => {
+        const instanceKey = testInfo.retry === 0 ? "E2EH" : `E2EH-R${testInfo.retry}`;
+        let releaseCreate = () => {};
+        const createReleased = new Promise<void>((resolve) => {
+            releaseCreate = resolve;
+        });
+        await page.route("**/org/admin/integrations/jira/customer-push/new", async (route) => {
+            const request = route.request();
+            if (request.method() === "POST" && (request.postData() ?? "").includes(instanceKey)) {
+                await createReleased;
+            }
+            await route.continue();
+        });
+        await page.goto("/org/admin/integrations/jira/customer-push/new");
+        await page.locator("#customer-push-display-name").fill("Jira held create");
+        await page.locator("#customer-push-instance").fill(instanceKey);
+        await page.getByRole("button", { name: "Create customer-push source" }).click();
+
+        // The create action is held, so the page is still the form: a wait that matches it now is no wait.
+        await expect(page.getByRole("button", { name: "Creating..." })).toBeVisible();
+        expect(page.url()).toMatch(/\/customer-push\/new$/);
+        expect(sourceOverviewUrl("jira").test(page.url())).toBe(false);
+
+        releaseCreate();
+        await page.waitForURL(sourceOverviewUrl("jira"));
+        await expect(page.getByRole("heading", { name: "Jira held create" })).toBeVisible();
     });
 
     test("missing instance shows the design-doc validation copy client-side", async ({ page }) => {
@@ -348,7 +411,7 @@ test.describe("Ingest status — batch list + drilldown", () => {
         // reading page.url() after a generic visibility assertion — pins
         // down the provider segment so a misrouted redirect fails loudly
         // here instead of silently reusing a stale/wrong URL below.
-        await page.waitForURL(/\/org\/admin\/integrations\/jira\/customer-push\/[^/]+$/);
+        await page.waitForURL(sourceOverviewUrl("jira"));
         await expect(page.getByRole("heading", { name: "Jira e2e project" })).toBeVisible();
         const sourceUrl = page.url();
 
