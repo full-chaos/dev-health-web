@@ -34,7 +34,7 @@ async function ops(resets: (path: string) => boolean): Promise<void> {
         } else {
             response
                 .writeHead(200, JSON_HEAD)
-                .end(JSON.stringify({ features: { ask_dev: true }, is_valid: true }));
+                .end(JSON.stringify({ features: { agent_context_runtime: true }, is_valid: true }));
         }
     });
     const listening = server;

@@ -240,7 +240,9 @@ What the PDP decides for this action is set in `contracts/auth/v1` of the Ops re
   (`GET /api/v1/licensing/entitlements/{org}`). An answer of 401 or 403, an invalid entitlement or a
   missing `agent_context_runtime` feature gives 403 `not_entitled`, "Agent Context Runtime is not
   available for this organization." This also holds in both switch states, so a lapsed entitlement
-  refuses with the switch off and with it on. The PDP itself has no entitlement input.
+  refuses with the switch off and with it on. The PDP itself has no entitlement input. The `ask_dev`
+  feature does not satisfy this check: device approval, OAuth consent and `/api/agent-context/*` need
+  `agent_context_runtime`, and only the Ask Dev browser authorize needs `ask_dev`.
 
 ## 9. The log line
 

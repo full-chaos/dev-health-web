@@ -176,7 +176,10 @@ function installOps(input: { catalog?: readonly string[]; impersonating?: boolea
             HttpResponse.json({ is_impersonating: input.impersonating === true }),
         ),
         http.get(`${OPS}/api/v1/licensing/entitlements/:orgId`, () =>
-            HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
+            HttpResponse.json({
+                features: { agent_context_runtime: true, ask_dev: true },
+                is_valid: true,
+            }),
         ),
         http.post(`${OPS}/graphql`, () => {
             observed.catalogReads += 1;
@@ -645,17 +648,17 @@ describe("ACR_SCOPES_FROM_GRANTS on: device approval and consent", () => {
     // internal/auth/authapi/authorize_cache.go:121-122), so it allows; the refusal comes from the Ops licensing
     // read after the decision (ops.ts requireAcrEntitlement). The bodies follow the live handler
     // (ops internal/api/orgs/orgs.go:208-305, key set :276-305, is_valid :303): an expired org override closes
-    // ask_dev (ops internal/api/licensing/decide_test.go:92-101), and a license row that is no
+    // agent_context_runtime (ops internal/api/licensing/decide_test.go:92-101), and a license row that is no
     // longer valid reads is_valid false.
     it.each([
         [
-            "an expired org override closes ask_dev",
+            "an expired org override closes agent_context_runtime",
             {
                 org_id: ORG,
                 tier: "community",
                 licensed_users: null,
                 licensed_repos: null,
-                features: { ask_dev: false },
+                features: { agent_context_runtime: false },
                 features_override: null,
                 limits_override: null,
                 expires_at: null,
@@ -670,7 +673,7 @@ describe("ACR_SCOPES_FROM_GRANTS on: device approval and consent", () => {
                 tier: "team",
                 licensed_users: 10,
                 licensed_repos: 10,
-                features: { ask_dev: true },
+                features: { agent_context_runtime: true },
                 features_override: null,
                 limits_override: null,
                 expires_at: "2026-10-01T00:00:00Z",

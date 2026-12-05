@@ -22,6 +22,7 @@ import {
     type OpsAuthorization,
     resolveDecidedIssuanceScopes,
     resolveIssuanceProvenance,
+    type AcrEntitlementFeature,
     resolveOpsAuthorization,
     resolveOpsCredentialIssuanceAuthorization,
 } from "./ops";
@@ -262,8 +263,10 @@ async function issueWith(
     context: IssuanceContext,
     repositoryScopes: readonly string[],
     signal: AbortSignal,
+    feature: AcrEntitlementFeature,
 ): Promise<IssuanceCall> {
     const authorization = await resolveOpsCredentialIssuanceAuthorization({
+        feature,
         accessToken: context.session.accessToken,
         approverSessionId: context.provenance.sessionId,
         orgId: context.session.orgId,
@@ -281,11 +284,15 @@ async function issueWith(
  * The authorization of ONE `credential:issue` call, with no policy decision: any org session that is
  * not impersonating. Each call reads the session and the Ops impersonation status again, so a context
  * is never reused for a later call: an impersonation that starts between a preview and its approval
- * refuses the approval. Ask Dev and the first-party approve call this one only, whatever
- * ACR_SCOPES_FROM_GRANTS says (D6857 Q2).
+ * refuses the approval. Needs `agent_context_runtime`. Ask Dev and the first-party approve call
+ * `askDevIssuance` (`ask_dev`) instead, whatever ACR_SCOPES_FROM_GRANTS says (D6857 Q2).
  */
 const legacyIssuance: Issuance = async (repositoryScopes, signal) =>
-    issueWith(await issuanceContext(signal), repositoryScopes, signal);
+    issueWith(await issuanceContext(signal), repositoryScopes, signal, "agent_context_runtime");
+
+/** The same call for Ask Dev's browser authorize and its first-party approve: the `ask_dev` key, not the MCP one. */
+const askDevIssuance: Issuance = async (repositoryScopes, signal) =>
+    issueWith(await issuanceContext(signal), repositoryScopes, signal, "ask_dev");
 
 /**
  * Device approval and consent. ACR_SCOPES_FROM_GRANTS off: the legacy authorization, byte for byte,
@@ -307,7 +314,7 @@ async function freshIssuance(
         route,
         signal,
     });
-    return issueWith(context, scopes, signal);
+    return issueWith(context, scopes, signal, "agent_context_runtime");
 }
 
 const consentIssuance: Issuance = (repositoryScopes, signal) =>
@@ -492,8 +499,8 @@ export async function openOAuthConsent(input: {
 
 /**
  * The consent page's step with the preview's issuance named by the caller: the consent page decides
- * it like every consent (`consentIssuance`), Ask Dev keeps the legacy one (D6857 Q2). The
- * first-party approve is always legacy.
+ * it like every consent (`consentIssuance`, `agent_context_runtime`); Ask Dev passes `askDevIssuance`
+ * (`ask_dev`). The first-party approve is always `askDevIssuance`.
  */
 async function openConsent(
     input: { readonly handle: string; readonly signal: AbortSignal },
@@ -502,7 +509,7 @@ async function openConsent(
     const handle = canonicalHandle(input.handle);
     const { preview, statement } = await previewConsent(handle, input.signal, previewIssuance);
     if (!isFirstPartyBrowserClient(preview)) return { kind: "review", preview, statement };
-    const { authorization, context } = await legacyIssuance(["*"], input.signal);
+    const { authorization, context } = await askDevIssuance(["*"], input.signal);
     if (context.provenance.sessionId === undefined) {
         logger.warn(
             {
@@ -687,6 +694,7 @@ export async function authorizeAskDevBrowser(input: {
         // budget. GET /authorize is limited per source, and every user's silent authorize leaves
         // this server from one address. The assertion is org-wide, as the consent route's is.
         const authorization = await resolveOpsCredentialIssuanceAuthorization({
+            feature: "ask_dev",
             accessToken: session.accessToken,
             approverSessionId: undefined,
             orgId: session.orgId,
@@ -711,7 +719,7 @@ export async function authorizeAskDevBrowser(input: {
         });
         const handle = handleOf(answer, client);
         if (typeof handle !== "string") return handle;
-        const opening = await openConsent({ handle, signal: input.signal }, legacyIssuance);
+        const opening = await openConsent({ handle, signal: input.signal }, askDevIssuance);
         if (opening.kind !== "approved") return refused("consent_review");
         const code = authorizationCode(opening.redirectUrl, client);
         return code === null ? refused("bad_redirect") : { kind: "authorized", ...code };

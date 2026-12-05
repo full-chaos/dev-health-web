@@ -33,7 +33,10 @@ const server = setupServer(
         }),
     ),
     http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-        HttpResponse.json({ features: { ask_dev: true }, is_valid: true }),
+        HttpResponse.json({
+            features: { agent_context_runtime: true, ask_dev: true },
+            is_valid: true,
+        }),
     ),
 );
 const temporaryPaths: string[] = [];

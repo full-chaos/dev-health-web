@@ -102,7 +102,7 @@ function installOpsAuthorization(
     scopes = ["full-chaos/dev-health-acr"],
     agentContextRuntime = true,
     onEntitlement: () => void = () => undefined,
-    features: Record<string, boolean> = { ask_dev: agentContextRuntime },
+    features: Record<string, boolean> = { agent_context_runtime: agentContextRuntime },
 ): void {
     server.use(
         http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", ({ request }) => {
@@ -367,7 +367,7 @@ describe("ACR server-only runtime service", () => {
     it("fails closed when the organization entitlement is false", async () => {
         server.use(
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
-                HttpResponse.json({ features: { ask_dev: false }, is_valid: true }),
+                HttpResponse.json({ features: { agent_context_runtime: false }, is_valid: true }),
             ),
         );
 
@@ -379,11 +379,11 @@ describe("ACR server-only runtime service", () => {
         ).rejects.toMatchObject({ code: acrRuntimeErrorCodes.notEntitled, status: 403 });
     });
 
-    it("fails closed when ask_dev is false and the legacy key is true", async () => {
+    it("fails closed when agent_context_runtime is false and ask_dev is true", async () => {
         server.use(
             http.get("http://ops.example.test/api/v1/licensing/entitlements/:orgId", () =>
                 HttpResponse.json({
-                    features: { agent_context_runtime: true, ask_dev: false },
+                    features: { agent_context_runtime: false, ask_dev: true },
                     is_valid: true,
                 }),
             ),
@@ -398,9 +398,9 @@ describe("ACR server-only runtime service", () => {
     });
 
     it.each([
-        ["an old-shape map (legacy key present)", { agent_context_runtime: true, ask_dev: true }],
-        ["a new-shape map (legacy key absent)", { ask_dev: true }],
-    ])("accepts %s when ask_dev is on", async (_name, features) => {
+        ["a map with both keys", { agent_context_runtime: true, ask_dev: true }],
+        ["a map with the one key", { agent_context_runtime: true }],
+    ])("accepts %s when agent_context_runtime is on", async (_name, features) => {
         installOpsAuthorization(undefined, true, undefined, features);
         installAcrHappyResponses();
 
@@ -418,9 +418,9 @@ describe("ACR server-only runtime service", () => {
     });
 
     it.each([
-        ["missing", { features: { ask_dev: true } }],
-        ["false", { features: { ask_dev: true }, is_valid: false }],
-        ["malformed", { features: { ask_dev: true }, is_valid: "true" }],
+        ["missing", { features: { agent_context_runtime: true } }],
+        ["false", { features: { agent_context_runtime: true }, is_valid: false }],
+        ["malformed", { features: { agent_context_runtime: true }, is_valid: "true" }],
     ])(
         "fails closed before scope or ACR requests when is_valid is %s",
         async (_name, entitlement) => {

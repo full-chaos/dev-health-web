@@ -338,7 +338,7 @@
             "tenant_requirement": "org_scoped",
             "current_state_cache_behavior": "Cache-Control: no-store on every response.",
             "impersonation_policy": "subject_to_impersonation_override",
-            "entitlement_requirement": "agent_context_runtime (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, src/lib/acr/ops.ts:134-143)",
+            "entitlement_requirement": "agent_context_runtime (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, feature agent_context_runtime, src/lib/acr/ops.ts); ask_dev does not satisfy it (CHAOS-14925)",
             "disclosure_behavior": "safeError() maps AcrRuntimeError to {code, safeAcrRuntimeMessage(code), retryable} -- upstream/internal detail never crosses the browser boundary (src/app/api/acr/device/route.ts:27-38).",
             "gaps": [
                 "ISSUER SURFACE: this endpoint's success path causes web to MINT an acr_web_assertion (EdDSA, signWebAssertion) and send it on to acr as the AcrRuntimeClient's request credential -- the schema has no field to record an endpoint's OUTBOUND/issued credential class (see docs.md schema-evolution finding); documented narratively only."
@@ -409,7 +409,7 @@
             "tenant_requirement": "org_scoped",
             "current_state_cache_behavior": "Cache-Control: no-store on every response.",
             "impersonation_policy": "subject_to_impersonation_override",
-            "entitlement_requirement": "agent_context_runtime (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, src/lib/acr/ops.ts:134-143)",
+            "entitlement_requirement": "agent_context_runtime (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, feature agent_context_runtime, src/lib/acr/ops.ts); ask_dev does not satisfy it (CHAOS-14925)",
             "disclosure_behavior": "safeError() maps AcrRuntimeError to {code, safeAcrRuntimeMessage(code), retryable} -- upstream/internal detail never crosses the browser boundary (src/app/api/acr/authorize/route.ts). The route's own structured log line is deliberately limited to {action, outcome, status} -- the handle, the OAuth code, redirect_url and the signed assertion are never logged (src/app/api/acr/authorize/route.ts, logOutcome).",
             "gaps": [
                 "ISSUER SURFACE: same as acr/device -- the approve/deny success path causes web to MINT an acr_web_assertion (EdDSA, signWebAssertion) and send it on to acr as the AcrRuntimeClient's request credential; the schema has no field to record an endpoint's OUTBOUND/issued credential class (see acr/device row); documented narratively only.",
@@ -10535,7 +10535,7 @@
             "tenant_requirement": "org_scoped",
             "current_state_cache_behavior": "Cache-Control: no-store on every response.",
             "impersonation_policy": "subject_to_impersonation_override",
-            "entitlement_requirement": "agent_context_runtime (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, src/lib/acr/ops.ts)",
+            "entitlement_requirement": "ask_dev (requireAcrEntitlement via resolveOpsCredentialIssuanceAuthorization, feature ask_dev, src/lib/acr/ops.ts); agent_context_runtime does not satisfy it (CHAOS-14925)",
             "disclosure_behavior": "Success: {code, state, iss}. Failure: {error:{code}} with a closed name. An ACR body, ACR's Location and redirect URL never cross the browser boundary, and the route's one log line is {outcome, status}: no code, state, handle, URL or id.",
             "gaps": [
                 "Origin/CSRF: the route refuses a POST whose Origin is not this site, before any session or ops read (src/lib/ask-dev/origin.ts).",
