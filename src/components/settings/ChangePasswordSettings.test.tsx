@@ -24,6 +24,8 @@ describe("ChangePasswordSettings", () => {
     beforeEach(() => {
         vi.unstubAllGlobals();
         update.mockReset();
+        // As the real client: a sent update answers the session it read.
+        update.mockResolvedValue({ user: { id: "user-1" }, expires: "e" });
     });
 
     it("does not call the server when the confirmation differs", async () => {
@@ -80,5 +82,28 @@ describe("ChangePasswordSettings", () => {
             screen.getByText("Password must be at least 12 characters long"),
         ).toBeInTheDocument();
         expect(update).not.toHaveBeenCalled();
+    });
+
+    it("reports a failed handoff (update answers no session) and never claims success", async () => {
+        update.mockResolvedValue(null);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ ok: true, sessionHandoff: "sealed-handoff" }), {
+                    status: 200,
+                }),
+            ),
+        );
+        const user = userEvent.setup();
+        render(<ChangePasswordSettings />);
+        await fill(user, "old-password-1", "new-password-long-1", "new-password-long-1");
+        expect(
+            await screen.findByText(
+                "Your password was changed, but this page could not adopt the new session. Sign in again.",
+            ),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByText("Password changed. Your other sessions were signed out."),
+        ).not.toBeInTheDocument();
     });
 });
