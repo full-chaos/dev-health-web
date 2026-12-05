@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { readSessionCredentialsForSignOut } from "@/lib/auth";
 import { logger } from "@/lib/logger";
 import { revokeSessionAtAuthService } from "@/lib/authServiceWire";
+import { markSessionEnded } from "@/lib/sessionEnded";
+import { sessionIdOf } from "@/lib/sessionSupersede";
 import { getServerEnv } from "@/lib/config";
 import { getBackendUrl } from "@/lib/origin";
 
@@ -85,6 +87,8 @@ export async function POST(request: Request): Promise<NextResponse> {
         );
         return failure(502, "revoke_failed");
     }
+    // A copy of this session's cookie replayed later must name no user (CHAOS-14892).
+    await markSessionEnded(sessionIdOf({ access_token: session.access_token }));
     routeLogger.info({ outcome: "revoked", userId: session.user_id }, "sign-out session revoked");
     return new NextResponse(null, { headers: { "Cache-Control": "no-store" }, status: 204 });
 }

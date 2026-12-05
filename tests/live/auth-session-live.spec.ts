@@ -8,7 +8,8 @@
  * the same field (internal/auth/authapi/compat.go:297-310, 484).
  *
  * Budget: auth-service allows 20 logins per client address per 15 minutes, so this file logs in four times (one API login
- * per API test, one UI login) with one shared user. No token, credential or password is logged or put in an assertion
+ * per API test, one UI login) with one shared user; the forced-refresh replay cell (its own user, one UI login) runs only
+ * in the --forced-refresh pass. No token, credential or password is logged or put in an assertion
  * message: compare with booleans, never with expect(token).toBe(...), whose failure output prints the values.
  */
 import {
@@ -29,6 +30,8 @@ const password = "TestPass123!TestPass123!";
 type Tokens = { readonly access: string; readonly refresh: string };
 
 let userEmail: string | undefined;
+// The UI sign-out cell keeps the cookies it held before sign-out; the update cell after it replays them.
+let oldCookies = "";
 
 async function sessionUserEmail(request: APIRequestContext): Promise<string> {
     if (userEmail) return userEmail;
@@ -210,7 +213,7 @@ test.describe("session lifecycle", () => {
         await expect.poll(async () => (await sessionUser(page))?.email).toBe(email);
 
         // The session cookies as they were before sign-out, to replay after it.
-        const oldCookies = (await page.context().cookies())
+        oldCookies = (await page.context().cookies())
             .map((cookie) => `${cookie.name}=${cookie.value}`)
             .join("; ");
 
@@ -237,9 +240,16 @@ test.describe("session lifecycle", () => {
         ).not.toBe("partial");
         await expect.poll(async () => Boolean(await sessionUser(page))).toBe(false);
 
-        // Known gap, not asserted here: the session cookie from before a complete sign-out, replayed by a client that never
-        // signed out, still names a user on /api/auth/session (follow-up CHAOS-14892). Assert it once that is fixed.
+        // CHAOS-14892: the session cookie from before a complete sign-out, replayed by a client that never signed out,
+        // names no user on /api/auth/session (the revoke marked the ended session; the read serves no session).
         expect(oldCookies.length > 0, "the signed-in page held session cookies").toBe(true);
+        const replay = await request.get("/api/auth/session", { headers: { cookie: oldCookies } });
+        expect(replay.ok(), "the replayed session read answers").toBe(true);
+        const replayed = (await replay.json()) as { user?: unknown } | null;
+        expect(
+            Boolean(replayed?.user),
+            "the session cookie from before sign-out names no user",
+        ).toBe(false);
 
         await page.goto("/dashboard");
         await expect(page).toHaveURL(
@@ -247,6 +257,51 @@ test.describe("session lifecycle", () => {
                 url.pathname === "/auth/signin" &&
                 url.searchParams.get("callbackUrl") === "/dashboard",
         );
+    });
+
+    // CHAOS-14892: POST /api/auth/session (update()) is on the public proxy prefix: an old cookie with its csrf token reaches
+    // it. After a complete sign-out it serves no user and clears the cookie. Reuses the sign-out cell's cookies (no login).
+    test("after a complete sign-out, an update (POST /api/auth/session) with the old cookie and its csrf token names no user", async ({
+        request,
+    }) => {
+        expect(
+            oldCookies.length > 0,
+            "the sign-out cell kept the cookies from before sign-out",
+        ).toBe(true);
+        const csrf = await request.get("/api/auth/csrf", { headers: { cookie: oldCookies } });
+        expect(csrf.ok(), "the csrf read answers").toBe(true);
+        const { csrfToken } = (await csrf.json()) as { csrfToken?: string };
+        expect(typeof csrfToken === "string" && csrfToken.length > 0, "a csrf token").toBe(true);
+        const newCsrf = csrf
+            .headersArray()
+            .filter((h) => h.name.toLowerCase() === "set-cookie")
+            .map((h) => h.value.split(";")[0])
+            .find((pair) => /^(?:__Host-)?authjs\.csrf-token=/.test(pair));
+        const cookie = newCsrf
+            ? [
+                  ...oldCookies
+                      .split("; ")
+                      .filter((pair) => !/^(?:__Host-)?authjs\.csrf-token=/.test(pair)),
+                  newCsrf,
+              ].join("; ")
+            : oldCookies;
+        const update = await request.post("/api/auth/session", {
+            headers: { cookie, "content-type": "application/json" },
+            data: { csrfToken, data: {} },
+        });
+        expect(update.status(), "the update answers").toBe(200);
+        const body = (await update.json()) as { user?: unknown } | null;
+        expect(Boolean(body?.user), "the update with the old cookie names no user").toBe(false);
+        const sessionLines = update
+            .headersArray()
+            .filter((h) => h.name.toLowerCase() === "set-cookie")
+            .map((h) => h.value)
+            .filter((line) => /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/.test(line));
+        expect(sessionLines.length > 0, "the update writes session-token lines").toBe(true);
+        expect(
+            sessionLines.every((line) => /^[^=]+=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(line)),
+            "every session-token line is a clear",
+        ).toBe(true);
     });
 });
 
@@ -280,3 +335,120 @@ async function sessionUser(page: Page) {
     const session = (await response.json()) as { user?: { email?: string } } | null;
     return session?.user;
 }
+
+/*
+ * CHAOS-14892, forced-refresh pass only: a session cookie copied before a complete sign-out and replayed after the 120 s
+ * sign-out mark is gone. Its next read refreshes, auth-service refuses the revoked session, and web writes a dead token
+ * (the user id kept, no user, both Ops tokens gone; not a clear). No later read revives it (no tokens = no refresh or
+ * validation call, so the read writes nothing), and the older cookie is refused again. Venue: auth-service
+ * AUTH_ACCESS_TOKEN_LIFETIME=6m (a pair is refresh-eligible 60 s after it was issued; the replay comes > 121 s after
+ * sign-in). Elsewhere it is NOT RUN by name.
+ */
+const FORCED_REFRESH = process.env.LIVE_FORCED_REFRESH === "1";
+// The live skip gate (ci/live-e2e-skip-gate.mjs) lists a skipped case as NOT RUN only when its own title carries
+// "[behind a flag]" and its skip reason starts with "NOT RUN"; any other skip fails the pass.
+const NO_VENUE =
+    "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=6m: the replayed pair must be refresh-eligible";
+// The sign-out mark lives 120 s (src/lib/sessionEnded.ts ENDED_TTL_SECONDS); 1 s past it.
+const MARK_GONE_MS = 121_000;
+const SESSION_LINE = /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/;
+
+function sessionLines(res: APIResponse): string[] {
+    return res
+        .headersArray()
+        .filter((h) => h.name.toLowerCase() === "set-cookie")
+        .map((h) => h.value)
+        .filter((line) => SESSION_LINE.test(line));
+}
+
+const isClear = (line: string) => /^[^=]+=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(line);
+
+/** The cookie header a browser would send after these Set-Cookie lines: the session-token chunks replaced. */
+function withSessionLines(cookie: string, lines: string[]): string {
+    const kept = cookie.split("; ").filter((pair) => !SESSION_LINE.test(pair));
+    return [...kept, ...lines.map((line) => line.split(";")[0])].join("; ");
+}
+
+async function signInPage(page: Page, email: string): Promise<void> {
+    await page.goto("/auth/signin");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    const callback = page.waitForResponse(
+        (response) =>
+            new URL(response.url()).pathname === "/api/auth/callback/credentials" &&
+            response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    if ((await callback).status() === 429) envFault("Login rate-limited (429)");
+    await expect(page).toHaveURL(/\/dashboard(?:\?|$)/, { timeout: 60_000 });
+}
+
+async function signOut(page: Page): Promise<void> {
+    await page.getByRole("button", { name: "Account options" }).click();
+    const revoke = page.waitForResponse(
+        (response) =>
+            new URL(response.url()).pathname === "/api/auth/revoke-session" &&
+            response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Sign out" }).click();
+    expect((await revoke).ok(), "the Ops session revoke answered ok").toBe(true);
+    await expect(page).toHaveURL((url) => url.pathname !== "/dashboard", { timeout: 60_000 });
+    expect(new URL(page.url()).searchParams.get("signedOut"), "sign-out was complete").not.toBe(
+        "partial",
+    );
+}
+
+test.describe("a cookie replayed after the sign-out mark ends as a dead token (CHAOS-14892) @forced-refresh", () => {
+    test.skip(!FORCED_REFRESH, NO_VENUE);
+
+    test("a replayed cookie after the 120 s mark ends as a dead token that no later read revives; the older cookie is refused again [behind a flag]", async ({
+        page,
+        request,
+    }) => {
+        test.setTimeout(300_000);
+        const email = testEmail("signout-replay");
+        await registerUser(request, email, password);
+        expect(verifyUserViaStack(email), "verifying the test user").toBe(true);
+
+        await signInPage(page, email);
+        const old = (await page.context().cookies())
+            .map((cookie) => `${cookie.name}=${cookie.value}`)
+            .join("; ");
+        expect(old.length > 0, "the signed-in page held session cookies").toBe(true);
+        await signOut(page);
+        const signedOutAt = Date.now();
+
+        await page.waitForTimeout(Math.max(0, signedOutAt + MARK_GONE_MS - Date.now()));
+
+        // Read 1, the old cookie: it refreshes (the pair is > 120 s old), auth-service refuses the revoked session.
+        const first = await request.get("/api/auth/session", { headers: { cookie: old } });
+        expect(first.ok(), "read 1 answers").toBe(true);
+        const firstBody = (await first.json()) as { user?: unknown; error?: string } | null;
+        expect(Boolean(firstBody?.user), "read 1 (old cookie) names no user").toBe(false);
+        expect(firstBody?.error, "read 1 keeps the refusal for the sign-in redirect").toBe(
+            "refresh_failed",
+        );
+        const deadLines = sessionLines(first);
+        expect(deadLines.length > 0, "read 1 writes the session cookie").toBe(true);
+        expect(deadLines.some(isClear), "read 1 writes a dead token, NOT a clear").toBe(false);
+
+        // Read 2, the dead token: no tokens = no refresh or validation call, so nothing changes and nothing is written.
+        const dead = withSessionLines(old, deadLines);
+        const second = await request.get("/api/auth/session", { headers: { cookie: dead } });
+        expect(second.ok(), "read 2 answers").toBe(true);
+        const secondBody = (await second.json()) as { user?: unknown } | null;
+        expect(Boolean(secondBody?.user), "read 2 (dead token) names no user").toBe(false);
+        expect(
+            sessionLines(second),
+            "read 2 writes no session cookie (no backend call revived it)",
+        ).toEqual([]);
+
+        // Read 3, the older cookie again: refused again.
+        const third = await request.get("/api/auth/session", { headers: { cookie: old } });
+        expect(third.ok(), "read 3 answers").toBe(true);
+        const thirdBody = (await third.json()) as { user?: unknown } | null;
+        expect(Boolean(thirdBody?.user), "read 3 (the older cookie again) names no user").toBe(
+            false,
+        );
+    });
+});

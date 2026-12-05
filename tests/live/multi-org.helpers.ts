@@ -41,11 +41,16 @@ export async function createOrg(
     return id;
 }
 
-/** A verified user with no membership: register auto-creates an owned org, which is dropped. Returns the user id. */
+/**
+ * A verified user with no membership: register auto-creates an owned org, which is dropped. Returns the user id. With
+ * `{ anyBackend: true }` a backend that creates no org on register is accepted too (nothing to drop); any other
+ * membership count still fails.
+ */
 export async function createUserWithoutOrg(
     request: APIRequestContext,
     superToken: string,
     email: string,
+    { anyBackend = false }: { anyBackend?: boolean } = {},
 ): Promise<string> {
     expectRegisterAccepted(
         await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
@@ -54,7 +59,7 @@ export async function createUserWithoutOrg(
         }),
     );
     expect(verifyUserViaStack(email), "verifying the multi-org user").toBe(true);
-    await dropAutoOrg(request, email, superToken);
+    await dropAutoOrg(request, email, superToken, { allowNone: anyBackend });
     const userId = await userIdByEmail(request, email, superToken);
     expect(userId, "the multi-org user is not in the admin user list").not.toBe("");
     return userId;

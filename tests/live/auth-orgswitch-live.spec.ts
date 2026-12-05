@@ -7,6 +7,8 @@
  * organization only when web sent the session access token and go-api forwarded the switch to auth-service (the CHAOS-13529
  * defect answered every switch 401).
  */
+import { readFileSync } from "node:fs";
+
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { getSuperuserToken, testEmail } from "./helpers";
 import {
@@ -149,5 +151,27 @@ test.describe("org switch", () => {
         );
         await expect(page.getByText("Could not switch organization")).toBeVisible();
         expect(await sessionOrgId(page), "session org after the refused switch").toBe(orgO);
+    });
+
+    // CHAOS-14884: a measurement that did not happen must fail. If web cannot reach Valkey in this pass, the supersede
+    // hold is off (fail-open) and the switch cells above pass for the wrong reason. The switches above marked the
+    // replaced sessions; the web server log of the pass must hold no "session supersede record unavailable" line.
+    test("web reached Valkey for the switches above (no supersede warning in the web log) [behind a flag] @forced-refresh", async () => {
+        test.skip(
+            !process.env.LIVE_WEB_LOG,
+            "NOT RUN: set LIVE_WEB_LOG (the web server log of this pass); a venue without it checks Valkey another way",
+        );
+        // The marks were written before each switch answered; give the piped log a moment to flush.
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        const log = readFileSync(process.env.LIVE_WEB_LOG!, "utf8");
+        expect(log.length, "the web server log of this pass is not empty").toBeGreaterThan(0);
+        expect(
+            log.includes("POST /api/auth/switch-org"),
+            "the log holds the switches of this file",
+        ).toBe(true);
+        expect(
+            log.split("session supersede record unavailable").length - 1,
+            "web logged no Valkey warning for the supersede marks (REDIS_URL set and reachable)",
+        ).toBe(0);
     });
 });

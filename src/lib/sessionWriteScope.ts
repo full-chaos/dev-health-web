@@ -4,11 +4,24 @@ import { AsyncLocalStorage } from "node:async_hooks";
 // One proxy session read's scope: whether this read's jwt callback changed the session state (a
 // refresh call of any outcome, an impersonation stop or end). It is per async context, so a refresh
 // in one request never marks another request's read. Outside a scope the mark is a no-op.
-const reads = new AsyncLocalStorage<{ changed: boolean }>();
+const reads = new AsyncLocalStorage<{ changed: boolean; held: boolean }>();
 
+/** `changed` is false when the read was held (holdSessionWrite): its change must not reach the cookie. */
 export function runSessionRead<T>(read: () => Promise<T>): Promise<{ value: T; changed: boolean }> {
-    const state = { changed: false };
-    return reads.run(state, async () => ({ value: await read(), changed: state.changed }));
+    const state = { changed: false, held: false };
+    return reads.run(state, async () => {
+        const value = await read();
+        return { value, changed: state.changed && !state.held };
+    });
+}
+
+/**
+ * CHAOS-14884: this read writes no session cookie, whatever it changed: it carries a session that a
+ * switch, a password change or onboarding replaced a moment ago. Outside a read scope it is a no-op.
+ */
+export function holdSessionWrite(): void {
+    const state = reads.getStore();
+    if (state) state.held = true;
 }
 
 export function markSessionChanged(): void {
@@ -23,4 +36,9 @@ export function markSessionChanged(): void {
  */
 export function sessionChangedInThisRead(): boolean {
     return reads.getStore()?.changed ?? false;
+}
+
+/** Whether this code runs inside a session read (the GET route or the proxy read). */
+export function inSessionRead(): boolean {
+    return reads.getStore() !== undefined;
 }

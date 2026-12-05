@@ -343,8 +343,16 @@
         "log": 1,
         "sentry": 0
     },
+    "src/lib/sessionEnded.ts": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/lib/sessionHandoffApply.ts": {
         "log": 2,
+        "sentry": 0
+    },
+    "src/lib/sessionSupersede.ts": {
+        "log": 1,
         "sentry": 0
     },
     "src/lib/signOutEverywhere.ts": {
