@@ -26,10 +26,12 @@ import {
     delegatedExpired,
     delegatedToken,
     endImpersonationByHandoff,
+    endImpersonationForRefusedSession,
     endImpersonationForSignOut,
     isImpersonatingToken,
     resolveImpersonationStep,
     setImpersonationToken,
+    TERMINAL_SESSION_ERRORS,
     type ImpersonationPair,
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
@@ -241,9 +243,6 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         return carried;
     };
 }
-
-/** A session the backend refused names no user (its dead token stays). A transient error (5xx, network, 429) keeps it. */
-const TERMINAL_SESSION_ERRORS: ReadonlySet<unknown> = new Set(["user_invalid", "refresh_failed"]);
 
 /**
  * CHAOS-14892: a session read or an update (POST /api/auth/session) of a session that was signed out a moment
@@ -738,6 +737,7 @@ const nextAuth = NextAuth({
                     token.access_token !== before.access ||
                     token.refresh_token !== before.refresh
                 ) {
+                    if (token.error === "user_invalid") endImpersonationForRefusedSession(token);
                     markSessionChanged();
                 }
             }

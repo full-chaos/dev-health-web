@@ -188,7 +188,8 @@ serves no session and clears the cookie. After the mark the periodic validation 
 refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
 sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
 later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
-handoff replaces it. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
+handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
+session's error, so it cannot revive it; a validation refusal also drops a held delegated token. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
 apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. The 120 s bound: a replayed cookie was last
 validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
 memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
@@ -712,7 +713,7 @@ The web JWT callback refreshes the access token and validates the session agains
 | `refresh_unavailable`     | `refresh`   | any other answer that is not 200                                                                    | Access token removed; refresh token kept; retry later |
 | `refresh_call_failed`     | `refresh`   | none (the call threw)                                                                               | Access token removed; refresh token kept; retry later |
 | `refresh_no_access_token` | `refresh`   | 2xx with no access token in the body                                                                | Access token removed; no error is set                 |
-| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens are removed                               |
+| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens and any delegated token are removed       |
 | `validate_transient`      | `validate`  | any other answer: 404, 400, 422, 429, 5xx, a 2xx body without a boolean `valid` or that is not JSON | Session kept; validation retried after backoff        |
 | `validate_call_failed`    | `validate`  | none (the call threw)                                                                               | Session kept; validation retried after backoff        |
 

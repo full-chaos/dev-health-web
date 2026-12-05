@@ -63,6 +63,12 @@ function consumeStartHandoff(token: JWT, issuedMs: unknown): boolean {
     return true;
 }
 
+/** A session the backend refused names no user (its dead token stays). A transient error (5xx, network, 429) keeps it. */
+export const TERMINAL_SESSION_ERRORS: ReadonlySet<unknown> = new Set([
+    "user_invalid",
+    "refresh_failed",
+]);
+
 /** The session error of an update whose start handoff go-api did not confirm; it answers 503. */
 export const HANDOFF_UNCONFIRMED_ERROR = "impersonation_handoff_unconfirmed";
 
@@ -107,7 +113,8 @@ export async function confirmStartHandoff<
             { event: "impersonation_start_handoff_unconfirmed", user_id: token.id },
             "impersonation start handoff refused: go-api did not confirm its one-use record",
         );
-        token.error = HANDOFF_UNCONFIRMED_ERROR;
+        // The unconfirmed error lives one update: over a terminal error it would revive the session.
+        if (!TERMINAL_SESSION_ERRORS.has(token.error)) token.error = HANDOFF_UNCONFIRMED_ERROR;
     }
     return null;
 }
@@ -241,6 +248,25 @@ export async function endImpersonationForSignOut(token: JWT, now: number): Promi
             "impersonation stop not recorded",
         );
     }
+    dropImpersonation(token);
+}
+
+/**
+ * The backend refused the administrator session: its bearer is gone, so no stop can run. The delegated
+ * state is dropped with it; one error event says the stop was not recorded (no token or session id).
+ */
+export function endImpersonationForRefusedSession(token: JWT): void {
+    if (!isImpersonatingToken(token)) return;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "session_refused",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
     dropImpersonation(token);
 }
 
