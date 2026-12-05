@@ -91,13 +91,16 @@ export async function loginUser(
  * found through the superuser admin API: the user id (GET /api/v1/admin/users?q=, apiservice/admin/users.go:145) and the newest
  * orgs (GET /api/v1/admin/orgs, orgs.go:23, newest first, orgstore.go:66), whose members (GET /api/v1/admin/orgs/{id}/members,
  * orgs.go:28, answer field user_id and role, orgs.go:60-70) name the user. Right after register the user has exactly one
- * membership, the auto org with role owner; anything else fails with a message. A real delete removes the memberships and the
- * org (apiservice/admin/orgdeletion_targets.go:100,103) and deprovisions it in auth (orgs_provision.go:238).
+ * membership, the auto org with role owner; anything else fails with a message. With `{ allowNone: true }` zero memberships
+ * is accepted too (a backend with AUTH_AUTO_CREATE_ORG_ON_REGISTER=false creates none): nothing is dropped; more than one, or
+ * one that is not owner, still fails. A real delete removes the memberships and the org
+ * (apiservice/admin/orgdeletion_targets.go:100,103) and deprovisions it in auth (orgs_provision.go:238).
  */
 export async function dropAutoOrg(
     request: APIRequestContext,
     email: string,
     superToken: string,
+    { allowNone = false }: { allowNone?: boolean } = {},
 ): Promise<void> {
     const userId = await userIdByEmail(request, email, superToken);
     expect(userId, `${email} is not in the admin user list`).not.toBe("");
@@ -121,9 +124,10 @@ export async function dropAutoOrg(
         // The auto org is the newest org the user has, and a user has no other membership right after register.
         if (memberships.length > 0) break;
     }
+    if (allowNone && memberships.length === 0) return;
     expect(
         memberships.length,
-        `${email} has ${memberships.length} memberships among the newest ${orgs.length} organizations, want exactly one (the auto-created org)`,
+        `${email} has ${memberships.length} memberships among the newest ${orgs.length} organizations, want exactly one (the auto-created org)${allowNone ? " or none" : ""}`,
     ).toBe(1);
     expect(
         memberships[0].role,

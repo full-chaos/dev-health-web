@@ -8,6 +8,7 @@ import { readExchangeAnswer, wireConfigFromEnv } from "@/lib/authServiceWire";
 import { logger } from "@/lib/logger";
 import { getBackendUrl } from "@/lib/origin";
 import { deadlineFetch } from "@/lib/serverDeadline";
+import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 /**
  * CHAOS-12088: the onboarding writes run here, on the server, with the session's Ops token. Page
@@ -26,10 +27,11 @@ export type CreateWorkspaceResult =
 export type SkipIntegrationResult = { ok: true } | OnboardingFailure;
 
 /** The session's Ops token and user id, or null when there is no usable session (getToken() refuses). */
-async function sessionToken(): Promise<{ token: string; userId: string } | null> {
+async function sessionToken(): Promise<{ token: string; userId: string; sid?: string } | null> {
     try {
         const token = await getToken();
-        return { token, userId: (await auth())?.user?.id ?? "" };
+        const session = await auth();
+        return { token, userId: session?.user?.id ?? "", sid: sessionIdOf(session ?? {}) };
     } catch (error) {
         if (error instanceof AdminApiError) return null;
         throw error;
@@ -129,6 +131,9 @@ export async function createWorkspace(orgName: string): Promise<CreateWorkspaceR
         );
         return { ok: false, status: 502 };
     }
+    // The session gets a new pair: mark the old one before the page applies it, so a read in flight
+    // with the old cookie cannot write the old pair back (CHAOS-14884).
+    await markSessionSuperseded(caller.sid);
     return { ok: true, orgId, sessionHandoff };
 }
 

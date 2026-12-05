@@ -32,7 +32,11 @@ import {
     type ImpersonationPair,
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
+import { isSessionEnded } from "@/lib/sessionEnded";
+import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
+    holdSessionWrite,
+    inSessionRead,
     markSessionChanged,
     runSessionRead,
     sessionChangedInThisRead,
@@ -200,6 +204,59 @@ function debugMetadataShape(metadata: unknown): Record<string, unknown> | undefi
     return shape;
 }
 
+type JwtStepArgs = { token: JWT };
+
+/**
+ * CHAOS-14884: a session read that would write (a refresh call, an ended session) and carries a session
+ * id marked as replaced a moment ago (switch-org, change-password, onboard) writes no cookie: the read
+ * returns the session as it came and the write is held, so a read in flight with the old cookie cannot
+ * clear or roll back the new one. Only the session id the read carries is checked: the successor and
+ * other sessions are never held.
+ */
+function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
+    step: (args: A) => Promise<R>,
+): (args: A) => Promise<R | JWT> {
+    return async (args) => {
+        const carried = structuredClone(args.token);
+        const next = await step(args);
+        // Only a session read that would write: outside a read scope (sign-in, update, auth()) this is false.
+        if (!sessionChangedInThisRead()) return next;
+        if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
+        holdSessionWrite();
+        return carried;
+    };
+}
+
+/** A session the backend refused names no user (its dead token stays). A transient error (5xx, network, 429) keeps it. */
+const TERMINAL_SESSION_ERRORS: ReadonlySet<unknown> = new Set(["user_invalid", "refresh_failed"]);
+
+/**
+ * CHAOS-14892: a session read or an update (POST /api/auth/session) of a session that was signed out a moment
+ * ago (the revoke route marked it) serves no session and clears the cookie: a copy of the cookie replayed after
+ * a complete sign-out names no user. Other jwt calls are not checked; the 14884 hold (holdReplacedSessionWrite)
+ * runs inside. A session the backend
+ * refused is NOT cleared here: it keeps its dead token (no user, no Ops tokens, see the session callback), so
+ * the org switch's confirm can still apply its handoff over it (CHAOS-14882).
+ */
+function endSignedOutSession<A extends JwtStepArgs & { trigger?: string }, R extends JWT | null>(
+    step: (args: A) => Promise<R>,
+): (args: A) => Promise<R | null> {
+    return async (args) => {
+        const checked = inSessionRead() || args.trigger === "update";
+        if (!checked || !(await isSessionEnded(sessionIdOf(args.token)))) return step(args);
+        // The clearing Set-Cookie must reach the browser and the proxy.
+        markSessionChanged();
+        return null;
+    };
+}
+
+/** The read guards of the jwt callback: a signed-out session ends first, then the 14884 hold. */
+function sessionReadGuards<A extends JwtStepArgs & { trigger?: string }, R extends JWT | null>(
+    step: (args: A) => Promise<R>,
+): (args: A) => Promise<R | JWT | null> {
+    return endSignedOutSession(holdReplacedSessionWrite(step));
+}
+
 const nextAuth = NextAuth({
     trustHost: true,
     logger: {
@@ -341,7 +398,7 @@ const nextAuth = NextAuth({
                 return refusedSocialSignIn(SOCIAL_LOGIN_FAILED);
             }
         },
-        async jwt({ token, user, account, trigger, session }) {
+        jwt: sessionReadGuards(async ({ token, user, account, trigger, session }) => {
             const now = Date.now();
             clearHandoffUnconfirmed(token);
             const refreshAdmin = async () => {
@@ -697,10 +754,14 @@ const nextAuth = NextAuth({
             }
 
             return token;
-        },
+        }),
         async session({ session, token }) {
             // A token with no user is a refused sign-in: the session names no user (CHAOS-13642).
             if (token && !token.id) return { expires: session.expires, error: token.error };
+            // CHAOS-14892: a refused session names no user; its error stays for the sign-in redirect.
+            if (token && TERMINAL_SESSION_ERRORS.has(token.error)) {
+                return { expires: session.expires, error: token.error };
+            }
             if (token) {
                 // Computed here from the delegated token on every read; never stored (D6720).
                 const impersonating = isImpersonatingToken(token);

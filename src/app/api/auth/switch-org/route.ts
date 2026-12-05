@@ -6,6 +6,7 @@ import { serviceBearer } from "@/lib/authServiceOutcome";
 import { logger } from "@/lib/logger";
 import { readExchangeAnswer, wireConfigFromEnv, wireConfigUsable } from "@/lib/authServiceWire";
 import { getBackendUrl } from "@/lib/origin";
+import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 const routeLogger = logger.child({ module: "switch-org" });
 
@@ -124,6 +125,9 @@ export async function POST(request: Request) {
         );
         return NextResponse.json({ error: "Organization switch failed" }, { status: 502 });
     }
+    // The backend replaced the caller's session: mark it before the browser gets the handoff, so a
+    // read in flight with the old cookie writes nothing (CHAOS-14884).
+    await markSessionSuperseded(sessionIdOf(session));
     return NextResponse.json(
         { org_id: orgId, sessionHandoff },
         { headers: { "cache-control": "no-store" } },
