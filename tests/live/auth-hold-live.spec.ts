@@ -1,13 +1,15 @@
 /**
  * CHAOS-14884: the routes that replace the session (switch-org, change-password, onboard) mark the OLD session; a
  * read that carries the old session writes nothing for 120 s. These cells pin the other side against the real
- * issuer: the NEW session (a new sid) is never held, so its refreshes inside the 120 s are written and the user
+ * issuer: the NEW session (a new sid) is never held, so its refresh inside the 120 s is written and the user
  * stays signed in.
  *
- * Venue: auth-service with AUTH_ACCESS_TOKEN_LIFETIME=5m (the shortest the issuer allows), so the new access token
- * is inside web's 5 minute refresh lead at once and every session read refreshes. The cells then assert the
- * mechanism: each read rewrites the session cookie (a plain read writes none since CHAOS-14882). Without that venue
- * they cannot refresh and are skipped by name, never passed.
+ * Venue: auth-service with AUTH_ACCESS_TOKEN_LIFETIME=6m: web's refresh lead is 5 minutes, so a pair becomes
+ * refresh-eligible 60 s after it was issued, and only once per pair (a lifetime equal to the lead would make every
+ * new pair refresh at once and chain rotations into refresh reuse, CHAOS-14908). The cells wait 61 s after the
+ * replacing call, still inside the 120 s mark, and assert the mechanism: that read rewrites the session cookie (a
+ * plain read writes none since CHAOS-14882) and the next read at once does not. Without that venue they cannot
+ * refresh and are skipped by name, never passed.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { getSuperuserToken, testEmail } from "./helpers";
@@ -28,7 +30,9 @@ const FORCED_REFRESH = process.env.LIVE_FORCED_REFRESH === "1";
 // The live skip gate (ci/live-e2e-skip-gate.mjs) lists a skipped case as NOT RUN only when its own title carries
 // "[behind a flag]" and its skip reason starts with "NOT RUN"; any other skip fails the pass.
 const NO_VENUE =
-    "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=5m: every session read then refreshes";
+    "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=6m: a pair then refreshes 60 s after it was issued";
+// A pair is refresh-eligible this long after it was issued (lifetime 6 min - web's 5 min lead), plus 1 s.
+const ELIGIBLE_AFTER_MS = 61_000;
 
 /** The session cookie as the browser holds it (every chunk, in order). */
 async function sessionCookie(page: Page): Promise<string> {
@@ -40,19 +44,31 @@ async function sessionCookie(page: Page): Promise<string> {
         .join("");
 }
 
-/** Two session reads inside 120 s of the replacing call: each refreshes, is written, and the session stays. */
-async function newSessionRefreshesAndStays(page: Page, wantOrg: string): Promise<void> {
-    let before = await sessionCookie(page);
+/**
+ * The new session, inside 120 s of the replacing call at `replacedAt`: once its pair is refresh-eligible, read 1
+ * refreshes and its rotated pair is written; read 2 at once does not refresh (one refresh per pair, no chain); the
+ * session stays.
+ */
+async function newSessionRefreshesOnceAndStays(
+    page: Page,
+    wantOrg: string,
+    replacedAt: number,
+): Promise<void> {
+    const before = await sessionCookie(page);
     expect(before, "a session cookie after the replacing call").not.toBe("");
-    for (const read of [1, 2]) {
-        expect(await sessionOrgId(page), `session org at read ${read}`).toBe(wantOrg);
-        const after = await sessionCookie(page);
-        expect(after, `read ${read} refreshed and its rotated pair was written`).not.toBe(before);
-        before = after;
-    }
+    const wait = replacedAt + ELIGIBLE_AFTER_MS - Date.now();
+    if (wait > 0) await page.waitForTimeout(wait);
+    expect(await sessionOrgId(page), "session org at read 1").toBe(wantOrg);
+    expect(Date.now() - replacedAt, "read 1 is still inside the 120 s mark").toBeLessThan(110_000);
+    const afterRead1 = await sessionCookie(page);
+    expect(afterRead1, "read 1 refreshed and its rotated pair was written").not.toBe(before);
+    expect(await sessionOrgId(page), "session org at read 2").toBe(wantOrg);
+    expect(await sessionCookie(page), "read 2 did not refresh (a fresh pair, no chain)").toBe(
+        afterRead1,
+    );
     const res = await page.request.get("/api/auth/session");
     const body = (await res.json()) as { user?: { org_id?: string }; error?: string } | null;
-    expect(body?.error, "no session error after the refreshes").toBeUndefined();
+    expect(body?.error, "no session error after the refresh").toBeUndefined();
     expect(body?.user?.org_id, "still signed in on the new session").toBe(wantOrg);
 }
 
@@ -69,12 +85,14 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
     let replacedCookie = "";
     let replacedOrg = "";
     let switchedAt = 0;
+    // The replaced pair was issued at sign-in, at or before this time.
+    let replacedIssuedBy = 0;
     test.beforeAll(async ({ request }) => {
         superToken = (await getSuperuserToken(request)) ?? "";
         expect(superToken, "the superuser could not sign in").not.toBe("");
     });
 
-    test("switch-org: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
+    test("switch-org: the new session refreshes once inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
@@ -89,6 +107,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         try {
             const page = await context.newPage();
             await signInWithOrg(page, email, orgO);
+            replacedIssuedBy = Date.now();
             await page.goto("/dashboard");
             await expect(page.locator("#org-switcher")).toBeEnabled({ timeout: 60_000 });
             replacedCookie = (await context.cookies())
@@ -97,16 +116,17 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
             replacedOrg = orgO;
             expect(await pickOrg(page, orgB), "switch-org to B").toBe(200);
             switchedAt = Date.now();
-            await newSessionRefreshesAndStays(page, orgB);
+            await newSessionRefreshesOnceAndStays(page, orgB, switchedAt);
         } finally {
             await context.close();
         }
     });
 
-    // The positive side: it passes only when the switch really wrote the mark and the read really read it. In this
-    // venue every read refreshes; the OLD cookie's refresh is refused (auth-service superseded that session), so
-    // without the mark the read writes the cleared session; with it the read writes NO session cookie and answers the
-    // session as it came. Without Valkey (REDIS_URL unset) or with the mark write off, this cell fails.
+    // The positive side: it passes only when the switch really wrote the mark and the read really read it. The OLD
+    // pair is at least 60 s old here (asserted), so the read refreshes; that refresh is refused (auth-service
+    // superseded that session), so without the mark the read writes the cleared session; with it the read writes NO
+    // session cookie and answers the session as it came. Without Valkey (REDIS_URL unset) or with the mark write off,
+    // this cell fails. A younger old pair would not refresh and the cell would pass without the mark.
     test("the OLD (replaced) cookie IS held within 120 s: no session cookie written [behind a flag]", async ({
         request,
     }) => {
@@ -114,6 +134,10 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
             "",
         );
         expect(Date.now() - switchedAt, "still inside the 120 s mark").toBeLessThan(110_000);
+        expect(
+            Date.now() - replacedIssuedBy,
+            "the replaced pair is refresh-eligible (at least 60 s old)",
+        ).toBeGreaterThanOrEqual(ELIGIBLE_AFTER_MS);
         const res = await request.get("/api/auth/session", { headers: { cookie: replacedCookie } });
         expect(res.ok(), "the replayed read answers").toBe(true);
         const written = res
@@ -129,7 +153,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         expect(body?.error, "no refresh error reaches the answer").toBeUndefined();
     });
 
-    test("change-password: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
+    test("change-password: the new session refreshes once inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
@@ -154,14 +178,15 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
             );
             await page.getByRole("button", { name: "Change password" }).click();
             expect((await update).status(), "the session update after the change").toBe(200);
+            const changedAt = Date.now();
             await expect(page.getByText("Password changed.", { exact: false })).toBeVisible();
-            await newSessionRefreshesAndStays(page, org);
+            await newSessionRefreshesOnceAndStays(page, org, changedAt);
         } finally {
             await context.close();
         }
     });
 
-    test("onboard: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({
+    test("onboard: the new session refreshes once inside 120 s and stays signed in [behind a flag]", async ({
         browser,
         request,
         baseURL,
@@ -188,9 +213,10 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
                 .fill(`Hold Onboard ${Date.now().toString(36)}`);
             await page.getByRole("button", { name: "Create Workspace" }).click();
             await expect(page).toHaveURL(/\/auth\/onboard\/integration/, { timeout: 60_000 });
+            const onboardedAt = Date.now();
             const org = await sessionOrgId(page);
             expect(org, "the session names the new workspace").not.toBe("");
-            await newSessionRefreshesAndStays(page, org);
+            await newSessionRefreshesOnceAndStays(page, org, onboardedAt);
         } finally {
             await context.close();
         }
