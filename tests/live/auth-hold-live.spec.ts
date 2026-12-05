@@ -13,7 +13,13 @@
  * read writes the ended session; with it the read writes nothing. Without the venue the cells are skipped by name,
  * never passed.
  */
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import {
+    expect,
+    test,
+    type APIRequestContext,
+    type BrowserContext,
+    type Page,
+} from "@playwright/test";
 import { getSuperuserToken, testEmail } from "./helpers";
 import {
     MULTI_ORG_PASSWORD,
@@ -97,6 +103,16 @@ async function newSessionFirstRefreshWritten(
     expect(body?.user?.org_id, "still signed in on the new session").toBe(wantOrg);
 }
 
+/**
+ * A superuser access token taken when a cell starts: on the 6 min venue a token taken once for the file expires before
+ * the later cells (the cells wait up to ~3 min each), and the admin calls then fail.
+ */
+async function freshSuperToken(request: APIRequestContext): Promise<string> {
+    const token = (await getSuperuserToken(request)) ?? "";
+    expect(token, "the superuser could not sign in").not.toBe("");
+    return token;
+}
+
 // Tagged @forced-refresh: the --forced-refresh venue runs the auth-journeys tier with LIVE_GUIDED_ONBOARDING=1, whose
 // grep keeps @guided and @forced-refresh tests (playwright.live.config.ts); every other pass keeps them too and they
 // skip there BY NAME (never dropped silently). Every cell registers a user with no membership on either backend
@@ -105,7 +121,6 @@ async function newSessionFirstRefreshWritten(
 test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () => {
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
-    let superToken = "";
     // The switch-org cell keeps the cookie it held BEFORE the switch (the replaced session O) for the positive cell.
     let replacedCookie = "";
     let replacedOrg = "";
@@ -114,10 +129,6 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
     let switchContext: BrowserContext | undefined;
     let switchPage: Page | undefined;
     let switchOrg = "";
-    test.beforeAll(async ({ request }) => {
-        superToken = (await getSuperuserToken(request)) ?? "";
-        expect(superToken, "the superuser could not sign in").not.toBe("");
-    });
     test.afterAll(async () => {
         await switchContext?.close();
     });
@@ -127,6 +138,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         request,
         baseURL,
     }) => {
+        const superToken = await freshSuperToken(request);
         const orgO = await createOrg(request, superToken, "Hold O");
         const orgB = await createOrg(request, superToken, "Hold B");
         const email = testEmail("hold-switch");
@@ -193,6 +205,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
         request,
         baseURL,
     }) => {
+        const superToken = await freshSuperToken(request);
         const org = await createOrg(request, superToken, "Hold P");
         const email = testEmail("hold-password");
         const userId = await createUserWithoutOrg(request, superToken, email, { anyBackend: true });
@@ -232,6 +245,7 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
             "NOT RUN: set LIVE_GUIDED_ONBOARDING=1 (web guided onboarding) for the onboard step; the user is made orgless on either backend",
         );
         const email = testEmail("hold-onboard");
+        const superToken = await freshSuperToken(request);
         await createUserWithoutOrg(request, superToken, email, { anyBackend: true });
         const context = await browser.newContext({ baseURL });
         try {
