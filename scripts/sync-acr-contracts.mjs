@@ -14,7 +14,7 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACT_ROOT = path.join(ROOT, "src/lib/acr/contracts");
-const SOURCE_COMMIT = "ff4ae5908c73c740da7e57fce384ec1871f67493";
+const SOURCE_COMMIT = "0630584fa4f1aa81d646e3e711ba2fac1d0696eb";
 const PRETTIER_OPTIONS = Object.freeze({
     parser: "typescript",
     printWidth: 100,
