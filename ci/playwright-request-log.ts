@@ -74,11 +74,16 @@ export function requestLines(
             let timing: string;
             let notable: boolean;
             if (pending) {
-                const age = Number.isNaN(startedMs) ? Number.NaN : Math.max(0, testEndMs - startedMs);
+                const age = Number.isNaN(startedMs)
+                    ? Number.NaN
+                    : Math.max(0, testEndMs - startedMs);
                 timing = `PENDING ${Number.isNaN(age) ? "age unknown" : `${Math.round(age)} ms`}`;
                 notable = true;
             } else {
-                const ms = typeof duration === "number" && duration >= 0 ? Math.round(duration) : Number.NaN;
+                const ms =
+                    typeof duration === "number" && duration >= 0
+                        ? Math.round(duration)
+                        : Number.NaN;
                 timing = Number.isNaN(ms) ? "+? ms" : `+${ms} ms`;
                 const code = typeof status === "number" ? status : 0;
                 notable = Number.isNaN(ms) || ms >= SLOW_MS || code === 0 || code >= 500 || failed;
@@ -109,7 +114,9 @@ export default class RequestLogReporter implements Reporter {
     onTestEnd(test: TestCase, result: TestResult): void {
         const title = test.titlePath().filter(Boolean).join(" › ");
         const label = `${title}${result.retry > 0 ? ` [retry ${result.retry}]` : ""} (${result.status})`;
-        const trace = result.attachments.find((attachment) => attachment.name === "trace" && attachment.path);
+        const trace = result.attachments.find(
+            (attachment) => attachment.name === "trace" && attachment.path,
+        );
         const header = `# TRY ${result.startTime.toISOString()} +${result.duration} ms ${label}`;
         let lines: RequestLine[];
         if (!trace?.path) {
@@ -119,13 +126,21 @@ export default class RequestLogReporter implements Reporter {
                 const networkFiles = readZipEntries(readFileSync(trace.path), (name) =>
                     name.endsWith(".network"),
                 );
-                lines = requestLines(networkFiles, result.startTime.getTime() + result.duration, label);
+                lines = requestLines(
+                    networkFiles,
+                    result.startTime.getTime() + result.duration,
+                    label,
+                );
                 if (lines.length === 0) {
-                    lines = [{ line: "NOT MEASURED: the trace has no network records.", notable: true }];
+                    lines = [
+                        { line: "NOT MEASURED: the trace has no network records.", notable: true },
+                    ];
                 }
             } catch (error) {
                 const reason = error instanceof Error ? error.message : String(error);
-                lines = [{ line: `NOT MEASURED: could not read the trace: ${reason}`, notable: true }];
+                lines = [
+                    { line: `NOT MEASURED: could not read the trace: ${reason}`, notable: true },
+                ];
             }
         }
         appendFileSync(this.file, `${[header, ...lines.map((entry) => entry.line)].join("\n")}\n`);
