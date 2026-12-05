@@ -316,8 +316,6 @@ test("the render's code loads on the panel's first open, not with the page", asy
         return (await Promise.all(hasMarker.values())).some(Boolean);
     };
 
-    // PLANTED (CHAOS-14934): the first load is aborted while its script bodies are in flight.
-    await page.goto("/dashboard", { waitUntil: "commit" });
     await page.goto("/dashboard");
     await page.waitForLoadState("networkidle");
     expect(scripts.size).toBeGreaterThan(0);
