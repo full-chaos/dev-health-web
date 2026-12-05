@@ -7,13 +7,14 @@ import { useAdminTier } from "@/components/admin/AdminTierContext";
 import { browserAcrClientConfig } from "@/lib/ask-dev/acr-browser-config";
 import { isAskDevEnabled } from "@/lib/ask-dev/surface";
 
+import { askDevTransportKind } from "./conversation/askDevTransport";
 import { isAskDevTestMode } from "./conversation/testModeAnswer";
 
 /**
  * Whether this tab may show Ask Dev (CHAOS-12306, decision 6):
  * - `off`: the `ask_dev` entitlement is off, or there is no transport (CHAOS-14918): no browser ACR
- *   client (`ACR_OAUTH_ISSUER` unset) and no test-mode transport. Without one the panel has no
- *   composer, so no surface is drawn;
+ *   client (`ACR_OAUTH_ISSUER` unset) and no test mode. Without one the panel has no composer, so
+ *   no surface is drawn. The conversation reads the same decision (`askDevTransportKind`);
  * - `impersonating`: the browser ACR client is on and the session is impersonating. The browser
  *   holds no ACR token for that session (`acr-auth.ts`), so Ask Dev is hidden;
  * - `on`: otherwise. That includes a session still loading: a normal user's first session read
@@ -28,7 +29,7 @@ export type AskDevAvailability = "on" | "off" | "impersonating";
 
 const noSubscription = () => () => undefined;
 const clientOn = () => browserAcrClientConfig() !== undefined;
-const transportOn = () => clientOn() || isAskDevTestMode();
+const transportOn = () => askDevTransportKind() !== "none";
 // The server cannot read the browser's runtime config: it renders "client off", and so does the
 // hydration render, so the two match. The client value applies right after hydration.
 const clientOffOnServer = () => false;

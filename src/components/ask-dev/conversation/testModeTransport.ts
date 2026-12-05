@@ -378,10 +378,13 @@ function scriptedTransport(plays: readonly Play[]): AskDevTransport {
     };
 }
 
-/** The scripted transport when a test-mode script is present; `null` otherwise (and in prod). */
+/**
+ * The scripted transport in test mode: the stored script, or no plays (an investigation then holds
+ * until aborted) when there is none, so availability's answer always has a transport behind it.
+ * `null` outside test mode (and in prod), and on the server.
+ */
 export function testModeTransport(): AskDevTransport | null {
     if (!TEST_MODE || typeof window === "undefined") return null;
     const plays = read(TEST_MODE_STREAM_KEY);
-    if (!Array.isArray(plays)) return null;
-    return scriptedTransport(plays as Play[]);
+    return scriptedTransport(Array.isArray(plays) ? (plays as Play[]) : []);
 }

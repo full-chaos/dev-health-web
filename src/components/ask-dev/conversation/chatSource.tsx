@@ -957,5 +957,6 @@ export function useAskDevChatSource(): ChatSource | null {
     }, [source, notSaved, partition, pageRefs, remove, openEvidence]);
     const readOnly = useMemo(() => readOnlyChatSource(turns), [turns]);
     if (!hydrated) return null;
-    return source ?? readOnly;
+    // Test mode always has a transport; a spec that seeds turns wants them read-only.
+    return turns.length > 0 ? readOnly : (source ?? readOnly);
 }
