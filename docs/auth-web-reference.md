@@ -9,15 +9,15 @@ turns each part back. Detail lives in the pages linked in each section.
 `src/lib/auth.ts` builds one `NextAuth(...)` instance (Auth.js v5 beta) and exports `handlers`,
 `signIn`, `signOut`, `auth` and the guards.
 
-| Item           | Value                                                                                                                             |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Providers      | `credentials` (backend login), `sso` (a sealed ticket from the SSO routes), GitHub, Google and GitLab (social)                    |
-| Social checks  | `checks: ["pkce", "state"]`                                                                                                       |
-| Social enabled | A provider is offered when its `AUTH_<NAME>_ID` is set (`getAvailableSocialProviders`)                                            |
-| SSO enabled    | `AUTH_SSO_ENABLED` is `true` or `1` (`ssoEnabled`); unset means no SSO call is made                                               |
-| Pages          | sign-in `/auth/signin`, error `/auth/error`                                                                                       |
-| Secret         | `AUTH_SECRET`; public origin `AUTH_URL` (`trustHost: true`)                                                                       |
-| Access token   | EdDSA only, verified against the keys of the pinned issuer `AUTH_ACCESS_TOKEN_ISSUER`; without it sign-in and refresh are refused |
+| Item           | Value                                                                                                                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Providers      | `credentials` (backend login), `sso` (a sealed ticket from the SSO routes), GitHub, Google and GitLab (social)                                                                                                                                         |
+| Social checks  | `checks: ["pkce", "state"]`                                                                                                                                                                                                                            |
+| Social enabled | A provider is registered and offered only when both its `AUTH_<NAME>_ID` and `AUTH_<NAME>_SECRET` are set (`configuredSocialProviders`, used by `getAvailableSocialProviders` and the provider list); one of the two alone skips it with one warn line |
+| SSO enabled    | `AUTH_SSO_ENABLED` is `true` or `1` (`ssoEnabled`); unset means no SSO call is made                                                                                                                                                                    |
+| Pages          | sign-in `/auth/signin`, error `/auth/error`                                                                                                                                                                                                            |
+| Secret         | `AUTH_SECRET`; public origin `AUTH_URL` (`trustHost: true`)                                                                                                                                                                                            |
+| Access token   | EdDSA only, verified against the keys of the pinned issuer `AUTH_ACCESS_TOKEN_ISSUER`; without it sign-in and refresh are refused                                                                                                                      |
 
 Callbacks:
 
