@@ -102,7 +102,11 @@ async function cookieFor({
             name: "Fixture User",
             org_id: "fixture-org",
             is_superuser: superuser,
-            access_token: mint({ exp: Math.floor((now + expiresInMs) / 1000) }),
+            // A 60 min pair (the prod lifetime) at this distance from its exp: the refresh skew is half the lifetime.
+            access_token: mint({
+                iat: Math.floor((now + expiresInMs) / 1000) - 3600,
+                exp: Math.floor((now + expiresInMs) / 1000),
+            }),
             refresh_token: originalRefresh,
             expires_at: now + expiresInMs,
             last_validated: now - 120_000,
