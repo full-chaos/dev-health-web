@@ -501,6 +501,7 @@ describe("the registry of server-only modules", () => {
             "src/lib/auth/shadow/run.ts",
             "src/lib/auth/decide/decide.ts",
             "src/lib/auth/platform/limits.ts",
+            "src/lib/socialProviders.ts",
         ]);
     });
 
@@ -510,6 +511,28 @@ describe("the registry of server-only modules", () => {
         expect(source).toMatch(/^import "server-only";$/m);
         expect(entry.markers.length).toBeGreaterThan(0);
         for (const marker of entry.markers) expect(source).toContain(marker);
+    });
+});
+
+describe("the social provider helper (CHAOS-14942)", () => {
+    const FILE = "src/lib/socialProviders.ts";
+    const WARN =
+        "social sign-in provider skipped: its client id and client secret must both be set";
+
+    it("fails the gate when a client chunk holds the helper's warn text", () => {
+        const entries = SERVER_ONLY_MODULES.filter((entry) => entry.file === FILE);
+        const paths = tree({
+            client: `console.warn("${WARN}")`,
+            server: `fetch("/api/private/marker");x={HIDDEN_NAME:1,PUBLIC_ISH:2};w="${WARN}"`,
+        });
+        write(join(paths.root, FILE), readFileSync(join(repositoryRoot, FILE), "utf8"));
+
+        const result = check(paths, { modules: [...MODULES, ...entries] });
+
+        expect(result.ok).toBe(false);
+        expect(result.failures).toContain(
+            `static/chunks/a.js: client file holds text of ${FILE} ("${WARN}")`,
+        );
     });
 });
 
