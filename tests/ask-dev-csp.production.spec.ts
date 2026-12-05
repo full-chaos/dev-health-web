@@ -297,16 +297,28 @@ test("the render's code loads on the panel's first open, not with the page", asy
     await connect(page, baseURL);
     // Text the render's own chunk holds, and web's code does not.
     const renderMarker = "Ask Dev conversation";
-    const scripts: Promise<boolean>[] = [];
+    // Only the URLs come from the page's responses. A body read from the page's own response is
+    // dropped when the page navigates first, so each body is fetched by URL (the chunks are
+    // content-hashed, so the bytes are the ones the page loaded).
+    const scripts = new Set<string>();
+    const hasMarker = new Map<string, Promise<boolean>>();
+    const readBody = async (url: string) => {
+        const body = await page.context().request.get(url);
+        expect(body.ok()).toBe(true);
+        return (await body.text()).includes(renderMarker);
+    };
     page.on("response", (response) => {
         if (!response.url().includes("/_next/static/") || !response.url().endsWith(".js")) return;
-        scripts.push(response.text().then((text) => text.includes(renderMarker)));
+        scripts.add(response.url());
     });
-    const renderLoaded = async () => (await Promise.all(scripts)).some(Boolean);
+    const renderLoaded = async () => {
+        for (const url of scripts) if (!hasMarker.has(url)) hasMarker.set(url, readBody(url));
+        return (await Promise.all(hasMarker.values())).some(Boolean);
+    };
 
     await page.goto("/dashboard");
     await page.waitForLoadState("networkidle");
-    expect(scripts.length).toBeGreaterThan(0);
+    expect(scripts.size).toBeGreaterThan(0);
     expect(await renderLoaded()).toBe(false);
 
     await page.getByRole("button", { name: "Open Ask Dev" }).click();
