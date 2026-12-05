@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 
-import { getLatestValue, getSparkline, getDelta, seriesForScope } from "../aggregateSeries";
+import {
+    getLatestValue,
+    getSparkline,
+    getDelta,
+    latestReportCompleteness,
+    seriesForScope,
+} from "../aggregateSeries";
 import { TESTOPS_MEASURES } from "../constants";
 import type { TimeseriesResult } from "@/lib/graphql/schemas/analytics";
 
@@ -317,5 +323,91 @@ describe("one served series per scope, never a merge of team series", () => {
         it("nothing served: no value", () => {
             expect(getLatestValue([], measure)).toBeUndefined();
         });
+    });
+});
+
+describe("latestReportCompleteness (CHAOS-14957)", () => {
+    const served = { reportRuns: 4, partialRuns: 1, unmarkedRuns: 1, unmeasuredDays: 1 };
+    const withCounts = (scope: "DIMENSION" | "ORG", buckets: TimeseriesResult["buckets"]) => ({
+        dimension: "TEAM",
+        dimensionValue: scope === "ORG" ? "org" : "team-a",
+        scope,
+        measure: "TEST_FLAKE_RATE",
+        buckets,
+    });
+
+    it("returns the counts of the last bucket of the ORG series", () => {
+        const org = withCounts("ORG", [
+            { date: "2026-09-01", value: 1, reportCompleteness: { ...served, partialRuns: 3 } },
+            { date: "2026-09-02", value: 2, reportCompleteness: served },
+        ]);
+        expect(latestReportCompleteness([org], "TEST_FLAKE_RATE")).toEqual(served);
+    });
+
+    it("returns nothing when they are not served, never zero counts", () => {
+        const absent = withCounts("ORG", [{ date: "2026-09-02", value: 2 }]);
+        const nulled = withCounts("ORG", [
+            { date: "2026-09-02", value: 2, reportCompleteness: null },
+        ]);
+        expect(latestReportCompleteness([absent], "TEST_FLAKE_RATE")).toBeUndefined();
+        expect(latestReportCompleteness([nulled], "TEST_FLAKE_RATE")).toBeUndefined();
+        expect(latestReportCompleteness([], "TEST_FLAKE_RATE")).toBeUndefined();
+    });
+
+    it("returns nothing for a team series without an ORG series, or an ORG series with no bucket", () => {
+        const team = withCounts("DIMENSION", [
+            { date: "2026-09-02", value: 2, reportCompleteness: served },
+        ]);
+        expect(latestReportCompleteness([team], "TEST_FLAKE_RATE")).toBeUndefined();
+        expect(
+            latestReportCompleteness([withCounts("ORG", [])], "TEST_FLAKE_RATE"),
+        ).toBeUndefined();
+    });
+});
+
+describe("getSparkline: the report completeness note of each bucket (CHAOS-14957 O1)", () => {
+    const partial = { reportRuns: 4, partialRuns: 1, unmarkedRuns: 0, unmeasuredDays: 0 };
+    const complete = { reportRuns: 5, partialRuns: 0, unmarkedRuns: 0, unmeasuredDays: 0 };
+    const flake = (buckets: TimeseriesResult["buckets"]): TimeseriesResult => ({
+        dimension: "TEAM",
+        dimensionValue: "org",
+        scope: "ORG",
+        measure: "TEST_FLAKE_RATE",
+        buckets,
+    });
+
+    it("keeps the note of the bucket it belongs to", () => {
+        const points = getSparkline(
+            [
+                flake([
+                    { date: "2026-09-01", value: 2 },
+                    { date: "2026-09-02", value: 4, reportCompleteness: partial },
+                ]),
+            ],
+            "TEST_FLAKE_RATE",
+        );
+        expect(points?.[1]).toEqual({
+            ts: "2026-09-02",
+            value: 4,
+            note: "Incomplete: 1 of 4 runs partial",
+        });
+    });
+
+    it("control: a complete, null or unserved bucket has no note key", () => {
+        const points = getSparkline(
+            [
+                flake([
+                    { date: "2026-09-01", value: 2, reportCompleteness: complete },
+                    { date: "2026-09-02", value: 3, reportCompleteness: null },
+                    { date: "2026-09-03", value: 4 },
+                ]),
+            ],
+            "TEST_FLAKE_RATE",
+        );
+        expect(points).toEqual([
+            { ts: "2026-09-01", value: 2 },
+            { ts: "2026-09-02", value: 3 },
+            { ts: "2026-09-03", value: 4 },
+        ]);
     });
 });

@@ -47,6 +47,11 @@ export type AreaSignal = {
      */
     driver?: string;
     /**
+     * Optional line under the headline value naming the partial or unmarked runs behind it (the note of the served
+     * report completeness counts). Shown only where set.
+     */
+    note?: string;
+    /**
      * True when the card's backing read FAILED (a timeout or an error), as opposed to a read that
      * answered with nothing. A failed read is not an empty window: the card says it could not be
      * read. Only set together with `state: "unavailable"`.

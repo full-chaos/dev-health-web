@@ -1,4 +1,7 @@
 import type { TimeseriesResult, TimeseriesBucket } from "@/lib/graphql/schemas/analytics";
+import type { SparkPoint } from "@/lib/types";
+
+import { incompleteNote } from "./reportCompleteness";
 
 /**
  * The one served series a TestOps tile or trend reads for `measureId`: the ORG series, for every
@@ -31,14 +34,30 @@ export function getLatestValue(
     return series.buckets[series.buckets.length - 1].value ?? undefined;
 }
 
+/**
+ * The served report completeness counts of the bucket `getLatestValue` reads: the runs behind the shown value.
+ * `undefined` when there is no such bucket or the counts are not served; never zero counts.
+ */
+export function latestReportCompleteness(
+    timeseries: TimeseriesResult[],
+    measureId: string,
+): TimeseriesBucket["reportCompleteness"] {
+    const series = seriesForScope(timeseries, measureId);
+    if (!series || series.buckets.length === 0) return undefined;
+    return series.buckets[series.buckets.length - 1].reportCompleteness ?? undefined;
+}
+
 /** Returns sparkline data of the series `seriesForScope` reads for `measureId`. */
 export function getSparkline(
     timeseries: TimeseriesResult[],
     measureId: string,
-): { ts: string; value: number | null }[] | undefined {
+): SparkPoint[] | undefined {
     const series = seriesForScope(timeseries, measureId);
     if (!series) return undefined;
-    return series.buckets.map((b: TimeseriesBucket) => ({ ts: b.date, value: b.value }));
+    return series.buckets.map((b: TimeseriesBucket) => {
+        const note = incompleteNote(b.reportCompleteness);
+        return { ts: b.date, value: b.value, ...(note ? { note } : {}) };
+    });
 }
 
 /**

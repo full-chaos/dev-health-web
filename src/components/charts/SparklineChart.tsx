@@ -17,6 +17,8 @@ type SparklineChartProps = {
     /** null entries are gaps (no data), never plotted as 0. */
     data: Array<number | null>;
     categories?: Array<string | number>;
+    /** One note per point (same index as `data`), printed under its value in the tooltip; undefined = none. */
+    notes?: Array<string | undefined>;
     height?: number | string;
     width?: number | string;
     className?: string;
@@ -63,6 +65,7 @@ type SparklineTooltipParam = {
     axisValue?: string | number;
     value?: number | string | null;
     marker?: string;
+    dataIndex?: number;
 };
 
 const SHORT_DATE_FORMAT: Intl.DateTimeFormatOptions = {
@@ -109,6 +112,7 @@ export function formatSparklineTooltipValue(value: number | string | null | unde
 export function SparklineChart({
     data,
     categories,
+    notes,
     height = 120,
     width = "100%",
     className,
@@ -145,7 +149,9 @@ export function SparklineChart({
                         const label = formatSparklineTooltipDate(axisValue);
                         // ECharts hands a raw-null data point to the formatter as `undefined`.
                         const value = formatSparklineTooltipValue(first?.value ?? null);
-                        return `${first?.marker ?? ""}${escapeHtml(label)}: ${escapeHtml(value)}`;
+                        const note = notes?.[first?.dataIndex ?? -1];
+                        const line = `${first?.marker ?? ""}${escapeHtml(label)}: ${escapeHtml(value)}`;
+                        return note ? `${line}<br/>${escapeHtml(note)}` : line;
                     },
                 }),
                 grid: isTile ? TILE_SPARK.grid : { left: 8, right: 8, top: 10, bottom: 10 },

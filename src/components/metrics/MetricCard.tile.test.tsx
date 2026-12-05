@@ -367,3 +367,19 @@ describe("MetricCard opt-in props that stay", () => {
         expect(cls).toContain("min-[71.9375rem]:py-4.5");
     });
 });
+
+describe("MetricCard hands the note of each spark point to the sparkline (CHAOS-14957 O1)", () => {
+    it("passes one note per point, undefined where a point has none", () => {
+        render(
+            <MetricCard
+                label="Flake Rate"
+                value={4}
+                spark={[
+                    { ts: "2026-09-01", value: 2 },
+                    { ts: "2026-09-02", value: 4, note: "Incomplete: 1 of 4 runs partial" },
+                ]}
+            />,
+        );
+        expect(sparkProps.last?.notes).toEqual([undefined, "Incomplete: 1 of 4 runs partial"]);
+    });
+});

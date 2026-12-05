@@ -263,3 +263,46 @@ describe("tileSparkRange", () => {
         expect(tileSparkRange([-2, 5])).toEqual({ min: -2, max: 5 });
     });
 });
+
+describe("SparklineChart tooltip with a note on a point (CHAOS-14957 O1)", () => {
+    beforeEach(() => chartSpy.mockClear());
+
+    const formatter = (notes?: Array<string | undefined>) => {
+        render(
+            <SparklineChart
+                variant="tile"
+                data={[2, 4]}
+                categories={["2026-09-01", "2026-09-02"]}
+                notes={notes}
+            />,
+        );
+        const option = (chartSpy.mock.calls.at(-1)?.[0] as { option: Record<string, unknown> })
+            .option as { tooltip: { formatter: (p: unknown) => string } };
+        return (index: number) =>
+            option.tooltip.formatter([
+                {
+                    axisValue: index === 0 ? "2026-09-01" : "2026-09-02",
+                    value: 4,
+                    dataIndex: index,
+                },
+            ]);
+    };
+
+    it("prints the note of the hovered point under its value", () => {
+        const at = formatter([undefined, "Incomplete: 1 of 4 runs partial"]);
+        expect(at(1)).toContain("Incomplete: 1 of 4 runs partial");
+        expect(at(1)).toMatch(/: 4<br\/>Incomplete: 1 of 4 runs partial$/);
+    });
+
+    it("control: a point with no note, and a chart with no notes, print date and value only", () => {
+        const at = formatter([undefined, "Incomplete: 1 of 4 runs partial"]);
+        expect(at(0)).not.toContain("Incomplete");
+        expect(formatter(undefined)(1)).not.toContain("Incomplete");
+    });
+
+    it("escapes the note", () => {
+        const at = formatter([undefined, "<b>x</b>"]);
+        expect(at(1)).toContain("&lt;b&gt;x&lt;/b&gt;");
+        expect(at(1)).not.toContain("<b>");
+    });
+});

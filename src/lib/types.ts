@@ -19,6 +19,8 @@ export type SparkPoint = {
     ts: string;
     /** null = no data for the bucket (rendered as a gap, never as 0). */
     value: number | null;
+    /** Why the runs behind the bucket are not known to be complete (the note of the served report completeness). */
+    note?: string;
 };
 
 export type ChangeFailureEvidence = {
