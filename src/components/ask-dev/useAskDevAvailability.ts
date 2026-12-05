@@ -7,7 +7,7 @@ import { useAdminTier } from "@/components/admin/AdminTierContext";
 import { browserAcrClientConfig } from "@/lib/ask-dev/acr-browser-config";
 import { isAskDevEnabled } from "@/lib/ask-dev/surface";
 
-import { testModeTransport } from "./conversation/testModeTransport";
+import { isAskDevTestMode } from "./conversation/testModeAnswer";
 
 /**
  * Whether this tab may show Ask Dev (CHAOS-12306, decision 6):
@@ -28,7 +28,7 @@ export type AskDevAvailability = "on" | "off" | "impersonating";
 
 const noSubscription = () => () => undefined;
 const clientOn = () => browserAcrClientConfig() !== undefined;
-const transportOn = () => clientOn() || testModeTransport() !== null;
+const transportOn = () => clientOn() || isAskDevTestMode();
 // The server cannot read the browser's runtime config: it renders "client off", and so does the
 // hydration render, so the two match. The client value applies right after hydration.
 const clientOffOnServer = () => false;

@@ -25,6 +25,9 @@ const TEST_MODE =
     process.env.NODE_ENV !== "production" &&
     process.env.NEXT_PUBLIC_DEV_HEALTH_TEST_MODE === "true";
 
+/** Whether this is a non-production build with test mode on: it stands in for a transport. */
+export const isAskDevTestMode = (): boolean => TEST_MODE;
+
 const STATUSES = new Set(["complete", "partial", "degraded", "clarification_required", "no_match"]);
 const ARRAY_FIELDS = [
     "strongest_pressures",
