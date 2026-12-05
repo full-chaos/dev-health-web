@@ -7,7 +7,7 @@ const guided =
 // The auth journeys tier: UI sign-in and recovery against auth-service, in their own job (the per-address login limit).
 const authJourneys =
     process.env.LIVE_AUTH_JOURNEYS === "true" || process.env.LIVE_AUTH_JOURNEYS === "1";
-const AUTH_JOURNEY_SPECS = /auth-(signin|recovery|orgswitch|multiorg|session)-live\.spec\.ts/;
+const AUTH_JOURNEY_SPECS = /auth-(signin|recovery|orgswitch|multiorg|session|hold)-live\.spec\.ts/;
 
 // The auth SSO tier: OIDC and SAML sign-in through the ops IdP stand-in, in its own job (enable-sso edits the stack).
 const authSso = process.env.LIVE_AUTH_SSO === "true" || process.env.LIVE_AUTH_SSO === "1";
@@ -81,7 +81,8 @@ export default defineConfig({
         : webDecisions
           ? { grep: new RegExp(`@${webDecisions}`) }
           : guided
-            ? { grep: /@guided/ }
+            ? // CHAOS-14884: the @forced-refresh cells run in the guided --forced-refresh pass and skip by name elsewhere.
+              { grep: /@guided|@forced-refresh/ }
             : { grepInvert: /@guided/ }),
     /* Run onboarding-ui first — it exercises the browser signup form and is
      sensitive to the backend's 3-per-hour register rate limit. */
@@ -220,6 +221,9 @@ export default defineConfig({
                       // The auth journeys tier browses 127.0.0.1:3002: the server's own origin, as prod sets AUTH_URL, so
                       // the sign-out revoke's origin check (src/app/api/auth/revoke-session/route.ts) compares like with like.
                       ...(authJourneys ? { AUTH_URL: "http://127.0.0.1:3002" } : {}),
+                      // CHAOS-14884: web reaches Valkey as in prod (the chart sets REDIS_URL), so the supersede hold is
+                      // live in this tier; the runner's Valkey service listens on 6379 (auth-service uses db 1 too).
+                      ...(authJourneys ? { REDIS_URL: "redis://127.0.0.1:6379/1" } : {}),
                       ...(guided ? { NEXT_PUBLIC_GUIDED_ONBOARDING: "true" } : {}),
                       ...(webDecisions ? { AUTHZ_PLATFORM_UI: "shadow" } : {}),
                       ...(decisionsEnforced ? { AUTHZ_DECISIONS_ENFORCE: "on" } : {}),
