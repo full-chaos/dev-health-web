@@ -69,8 +69,8 @@ describe("the panel's own gate (CHAOS-12306)", () => {
         expect(screen.getByTestId("ask-dev-panel")).toBeInTheDocument();
     });
 
-    it("draws the panel while impersonating with the client off, as before", () => {
+    it("draws no panel with the client off (no transport, CHAOS-14918)", () => {
         renderPanel();
-        expect(screen.getByTestId("ask-dev-panel")).toBeInTheDocument();
+        expect(screen.queryByTestId("ask-dev-panel")).toBeNull();
     });
 });

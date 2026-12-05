@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 /** Every product telemetry event enters by `trackTelemetryEvent`: recorded, then passed on. */
@@ -723,4 +724,12 @@ describe("the first question as the row title (CHAOS-12238)", () => {
         expect(JSON.stringify(calls)).not.toContain("evil.example");
         expect(JSON.stringify(telemetry.track.mock.calls)).not.toContain("evil.example");
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

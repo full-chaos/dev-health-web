@@ -111,8 +111,8 @@ describe("useAskDevAvailability", () => {
     for (const name of Object.keys(SESSIONS) as (keyof typeof SESSIONS)[]) {
         // Entitlements off: "off" whatever the client and the session (the rule before c5).
         MATRIX.push(["off", true, name, "off"], ["off", false, name, "off"]);
-        // Client off (prod): "on" whatever the session, as before.
-        MATRIX.push(["on", false, name, "on"]);
+        // Client off (no transport, CHAOS-14918): "off" whatever the session.
+        MATRIX.push(["on", false, name, "off"]);
     }
     MATRIX.push(
         ["on", true, "signed in", "on"],
@@ -179,7 +179,7 @@ const open = () => screen.getByTestId("ask-dev-open").textContent;
 describe.each([
     ["the client on and impersonating: hidden", true, IMPERSONATING, false],
     ["the client on and the session still loading: shown (codex r2 on #1680)", true, LOADING, true],
-    ["the client off and impersonating: shown, as before", false, IMPERSONATING, true],
+    ["the client off (no transport) and impersonating: hidden", false, IMPERSONATING, false],
     ["the client on and not impersonating: shown", true, PLAIN, true],
 ])("the panel surfaces with %s", (_, client, session, shown) => {
     beforeEach(() => {
@@ -243,14 +243,12 @@ describe("the full page /dev (CHAOS-12306)", () => {
         expect(screen.queryByTestId("ask-dev-page-not-available")).toBeNull();
     });
 
-    it("with the client off and impersonating: the conversation, as before", () => {
+    it("with the client off (no transport): the not-available text and no conversation", () => {
         auth.session = IMPERSONATING;
         renderSurfaces();
-        expect(within(page()).getByTestId("ask-dev-page-conversation")).toBeInTheDocument();
-        expect(
-            within(page()).getByRole("region", { name: "Ask Dev conversation" }),
-        ).toBeInTheDocument();
-        expect(screen.getByRole("textbox", { name: "Ask a question" })).toBeInTheDocument();
+        expect(within(page()).getByTestId("ask-dev-page-not-available")).toBeInTheDocument();
+        expect(screen.queryByTestId("ask-dev-page-conversation")).toBeNull();
+        expect(screen.queryByRole("textbox", { name: "Ask a question" })).toBeNull();
         expect(screen.queryByTestId("ask-dev-page-impersonating")).toBeNull();
     });
 

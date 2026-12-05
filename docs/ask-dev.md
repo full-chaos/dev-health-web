@@ -8,7 +8,7 @@ Web keeps what only a host has, behind ask-dev's `ChatSource` seam (`src/compone
 
 ## Where Ask Dev is entered
 
-From the launcher in the top bar (and the ⌘J / Ctrl+J shortcut and the command palette), which opens the panel; or from the left-nav row "Ask Dev", right after AI, which opens the full page `/dev` (CHAOS-12210, chris 2026-10-31). Both are listed only when the organization has `ask_dev` and `agent_context_runtime` on.
+From the launcher in the top bar (and the ⌘J / Ctrl+J shortcut and the command palette), which opens the panel; or from the left-nav row "Ask Dev", right after AI, which opens the full page `/dev` (CHAOS-12210, chris 2026-10-31). Both are listed only when the organization has `ask_dev` on and the browser has an ACR transport (`ACR_OAUTH_ISSUER` set in the runtime config). With no transport nothing is drawn: no nav row, launcher, panel, shortcut or palette entry, and `/dev` shows the not-available text (CHAOS-14918).
 
 ## Page context
 

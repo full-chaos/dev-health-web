@@ -70,6 +70,13 @@ beforeEach(() => {
 // CHAOS-12210, chris's ruling (2026-10-31): "For now put Ask Dev after AI".
 describe("ShellSidebar — the Ask Dev row", () => {
     const ON = { ask_dev: true, agent_context_runtime: true };
+    // CHAOS-14918: the row needs a transport; the browser ACR client is that transport here.
+    beforeEach(() => {
+        acrBrowserClientOn();
+    });
+    afterEach(() => {
+        acrBrowserClientOff();
+    });
     const rows = () =>
         within(screen.getByRole("navigation", { name: "Primary areas" }))
             .getAllByRole("link")
@@ -132,7 +139,6 @@ describe("ShellSidebar — the Ask Dev row", () => {
         });
 
         it.each([
-            ["impersonating with the client off", false, IMPERSONATING],
             [
                 "not impersonating with the client on",
                 true,
@@ -143,8 +149,7 @@ describe("ShellSidebar — the Ask Dev row", () => {
                 true,
                 { data: null, status: "loading" },
             ],
-        ])("lists the Ask Dev row %s", (_, client, next) => {
-            if (client) acrBrowserClientOn();
+        ])("lists the Ask Dev row %s", (_, _client, next) => {
             sessionMock.current = next;
             renderSidebar(ON);
             const labels = rows();

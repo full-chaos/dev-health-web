@@ -88,7 +88,7 @@ The store also handles `submission_unsaved`, `submission_required`, `budget_exha
 | `agent_context_runtime`          | Also checked for browser calls; ops sends it as `ask_dev OR legacy grant`, so `ask_dev` alone satisfies it and a legacy grant alone does not | same lines                                                                                                                                                        |
 | `ask_dev_contextual_entrypoints` | page-context chips                                                                                                                           | `CONTEXTUAL_ENTRYPOINTS_FEATURE`, `src/components/ask-dev/pageContext/AskDevPageContext.tsx:42`                                                                   |
 
-Web draws the launcher only when `ask_dev` is on in its own feature map (`src/lib/ask-dev/surface.ts`). It no longer reads the raw `agent_context_runtime` grant (CHAOS-14805); ops computes that wire field as `ask_dev OR legacy grant`, so the two now agree.
+Web draws the launcher only when `ask_dev` is on in its own feature map (`src/lib/ask-dev/surface.ts`) and a browser transport exists (`useAskDevAvailability`: the browser ACR client is configured, or test mode; CHAOS-14918). Every surface reads that one answer. It no longer reads the raw `agent_context_runtime` grant (CHAOS-14805); ops computes that wire field as `ask_dev OR legacy grant`, so the two now agree.
 
 ACR checks access on every call; the web gate only decides whether to draw the button.
 
