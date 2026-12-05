@@ -64,6 +64,10 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
     let superToken = "";
+    // The switch-org cell keeps the cookie it held BEFORE the switch (the replaced session O) for the positive cell.
+    let replacedCookie = "";
+    let replacedOrg = "";
+    let switchedAt = 0;
     test.beforeAll(async ({ request }) => {
         superToken = (await getSuperuserToken(request)) ?? "";
         expect(superToken, "the superuser could not sign in").not.toBe("");
@@ -86,11 +90,42 @@ test.describe("the new session is never held (CHAOS-14884) @forced-refresh", () 
             await signInWithOrg(page, email, orgO);
             await page.goto("/dashboard");
             await expect(page.locator("#org-switcher")).toBeEnabled({ timeout: 60_000 });
+            replacedCookie = (await context.cookies())
+                .map((cookie) => `${cookie.name}=${cookie.value}`)
+                .join("; ");
+            replacedOrg = orgO;
             expect(await pickOrg(page, orgB), "switch-org to B").toBe(200);
+            switchedAt = Date.now();
             await newSessionRefreshesAndStays(page, orgB);
         } finally {
             await context.close();
         }
+    });
+
+    // The positive side: it passes only when the switch really wrote the mark and the read really read it. In this
+    // venue every read refreshes; the OLD cookie's refresh is refused (auth-service superseded that session), so
+    // without the mark the read writes the cleared session; with it the read writes NO session cookie and answers the
+    // session as it came. Without Valkey (REDIS_URL unset) or with the mark write off, this cell fails.
+    test("the OLD (replaced) cookie IS held within 120 s: no session cookie written [behind a flag]", async ({
+        request,
+    }) => {
+        expect(replacedCookie, "the switch-org cell kept the replaced session's cookie").not.toBe(
+            "",
+        );
+        expect(Date.now() - switchedAt, "still inside the 120 s mark").toBeLessThan(110_000);
+        const res = await request.get("/api/auth/session", { headers: { cookie: replacedCookie } });
+        expect(res.ok(), "the replayed read answers").toBe(true);
+        const written = res
+            .headersArray()
+            .filter((h) => h.name.toLowerCase() === "set-cookie")
+            .map((h) => h.value)
+            .filter((line) => /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/.test(line));
+        expect(written, "the held read writes no session cookie").toEqual([]);
+        const body = (await res.json()) as { user?: { org_id?: string }; error?: string } | null;
+        expect(body?.user?.org_id, "the held read answers the session as it came").toBe(
+            replacedOrg,
+        );
+        expect(body?.error, "no refresh error reaches the answer").toBeUndefined();
     });
 
     test("change-password: the new session refreshes twice inside 120 s and stays signed in [behind a flag]", async ({

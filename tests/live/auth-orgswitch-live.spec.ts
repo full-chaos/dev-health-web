@@ -156,7 +156,7 @@ test.describe("org switch", () => {
     // CHAOS-14884: a measurement that did not happen must fail. If web cannot reach Valkey in this pass, the supersede
     // hold is off (fail-open) and the switch cells above pass for the wrong reason. The switches above marked the
     // replaced sessions; the web server log of the pass must hold no "session supersede record unavailable" line.
-    test("web reached Valkey for the switches above (no supersede warning in the web log) [behind a flag]", async () => {
+    test("web reached Valkey for the switches above (no supersede warning in the web log) [behind a flag] @forced-refresh", async () => {
         test.skip(
             !process.env.LIVE_WEB_LOG,
             "NOT RUN: set LIVE_WEB_LOG (the web server log of this pass); a venue without it checks Valkey another way",
