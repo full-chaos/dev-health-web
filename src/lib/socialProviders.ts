@@ -22,9 +22,13 @@ type SocialEnv = {
 const PROVIDER_ORDER: readonly SocialProviderKey[] = ["github", "google", "gitlab"];
 const warned = new Set<SocialProviderKey>();
 
+// JS trim() keeps some Unicode White_Space (U+0085 NEXT LINE): a value made only of White_Space is unset.
+const ONLY_WHITE_SPACE = /^\p{White_Space}*$/u;
+
 function valueOf(env: SocialEnv, key: SocialProviderKey, half: "ID" | "SECRET"): string {
     const name = `AUTH_${key.toUpperCase()}_${half}` as keyof SocialEnv;
-    return (env[name] ?? "").trim();
+    const value = (env[name] ?? "").trim();
+    return ONLY_WHITE_SPACE.test(value) ? "" : value;
 }
 
 /**

@@ -82,3 +82,92 @@ describe("a social sign-in provider needs its client id and its client secret (C
         });
     }
 });
+
+// CHAOS-14941: JS trim() keeps U+0085 (NEXT LINE), which Unicode counts as White_Space. A value made only of White_Space is unset.
+const NEXT_LINE = String.fromCodePoint(0x85);
+const LINE_SEPARATOR = String.fromCodePoint(0x2028);
+
+async function registeredAndListed(): Promise<{ registered: string[]; listed: string[] }> {
+    const { getAvailableSocialProviders } = await import("@/lib/auth");
+    const { GET } = (await import("@/app/api/auth/[...nextauth]/route")) as unknown as {
+        GET: (request: NextRequest) => Promise<Response>;
+    };
+    const registered = Object.keys(
+        (await (
+            await GET(new NextRequest("http://localhost:3000/api/auth/providers"))
+        ).json()) as Record<string, unknown>,
+    ).filter((id) => (PROVIDERS as readonly string[]).includes(id));
+    return { registered, listed: getAvailableSocialProviders() };
+}
+
+function clearSocialEnv(): void {
+    for (const provider of PROVIDERS) {
+        delete process.env[`AUTH_${provider.toUpperCase()}_ID`];
+        delete process.env[`AUTH_${provider.toUpperCase()}_SECRET`];
+    }
+}
+
+describe("a social credential made only of whitespace is unset (CHAOS-14941)", () => {
+    it("an id of U+0085 alone with a secret: not registered, not listed, one warn for the missing id", async () => {
+        clearSocialEnv();
+        vi.stubEnv("AUTH_GITLAB_ID", NEXT_LINE);
+        vi.stubEnv("AUTH_GITLAB_SECRET", "fixture-gitlab-secret");
+
+        const { registered, listed } = await registeredAndListed();
+
+        expect(registered).not.toContain("gitlab");
+        expect(listed).not.toContain("gitlab");
+        const gitlabWarnings = warnings.filter(
+            (warning) => (warning.fields as { provider?: string }).provider === "gitlab",
+        );
+        expect(gitlabWarnings).toHaveLength(1);
+        expect(gitlabWarnings[0]?.fields).toMatchObject({ provider: "gitlab", missing: "id" });
+    });
+
+    it("both halves made only of whitespace: not registered, not listed, no warn", async () => {
+        clearSocialEnv();
+        vi.stubEnv("AUTH_GITHUB_ID", ` ${NEXT_LINE}${LINE_SEPARATOR}`);
+        vi.stubEnv("AUTH_GITHUB_SECRET", `${NEXT_LINE}${NEXT_LINE}`);
+
+        const { registered, listed } = await registeredAndListed();
+
+        expect(registered).not.toContain("github");
+        expect(listed).not.toContain("github");
+        expect(
+            warnings.filter(
+                (warning) => (warning.fields as { provider?: string }).provider === "github",
+            ),
+        ).toHaveLength(0);
+    });
+
+    it("a real id and secret still register (guard)", async () => {
+        clearSocialEnv();
+        vi.stubEnv("AUTH_GOOGLE_ID", "fixture-google-client");
+        vi.stubEnv("AUTH_GOOGLE_SECRET", "fixture-google-secret");
+
+        const { registered, listed } = await registeredAndListed();
+
+        expect(registered).toContain("google");
+        expect(listed).toEqual(["google"]);
+    });
+});
+
+describe("the skip warn names the provider and the missing half only (CHAOS-14941 Q3)", () => {
+    it("a half-set provider's warn holds no credential value", async () => {
+        clearSocialEnv();
+        vi.stubEnv("AUTH_GITHUB_ID", "fixture-github-client-q3");
+
+        await registeredAndListed();
+
+        const github = warnings.filter(
+            (warning) => (warning.fields as { provider?: string }).provider === "github",
+        );
+        expect(github).toHaveLength(1);
+        expect(github[0]?.fields).toEqual({
+            module: "social-providers",
+            provider: "github",
+            missing: "secret",
+        });
+        expect(JSON.stringify(github[0])).not.toContain("fixture-github-client-q3");
+    });
+});
