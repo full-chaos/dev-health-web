@@ -182,11 +182,30 @@ export function delegatedExpired(token: JWT, now: number): boolean {
     return !Number.isFinite(expiresAt) || now >= expiresAt;
 }
 
-/** The administrator's own access token is present and not expired. */
+/** The administrator's own access token is present and not expired: the earlier of its signed exp and the stored expiry. */
 export function adminBearerLive(token: JWT, now: number): boolean {
     if (typeof token.access_token !== "string" || !token.access_token) return false;
-    const expiresAt = token.expires_at as number | undefined;
+    const stored = token.expires_at as number | undefined;
+    const signed = signedExpMs(token.access_token);
+    const expiresAt =
+        signed === undefined ? stored : stored === undefined ? signed : Math.min(stored, signed);
     return expiresAt === undefined || now < expiresAt;
+}
+
+// Read without a check (the token comes from the server-sealed cookie): it can only shorten the liveness.
+function signedExpMs(accessToken: string): number | undefined {
+    const payload = accessToken.split(".")[1];
+    if (!payload) return undefined;
+    try {
+        const exp = (
+            JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+                exp?: unknown;
+            } | null
+        )?.exp;
+        return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 async function stopWith(adminBearer: string): Promise<boolean> {
