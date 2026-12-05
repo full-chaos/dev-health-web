@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
+import { supersedeKey } from "@/lib/sessionSupersede";
 import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-14946-handoff-terminal-test-secret";
@@ -115,6 +116,12 @@ function writtenPair(res: Response): string | undefined {
         .getSetCookie()
         .map((line) => line.split(";")[0])
         .find((pair) => pair.startsWith(`${COOKIE}=`) && pair.length > COOKIE.length + 1);
+}
+
+/** Which bearer a server-side session read serves: named, never printed. */
+function bearerOf(session: { access_token?: string } | null, delegated: string): string {
+    if (!session?.access_token) return "no bearer";
+    return session.access_token === delegated ? "the delegated bearer" : "another bearer";
 }
 
 const proxyRead = (cookie: string) =>
@@ -302,5 +309,66 @@ describe("an ended superuser session that holds a delegated token", () => {
             await proxyRead(writtenPair(res) ?? refused!),
             "no session after the POST",
         ).toBeNull();
+    });
+});
+
+describe("Astra round web-2156 r1: a delegated bearer is never served for a refused administrator session", () => {
+    it("O1: a pre-roll residue cookie (no administrator tokens, a live delegated token, the unconfirmed error) serves no delegated bearer", async () => {
+        const delegated = delegatedToken();
+        const residue = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            error: "impersonation_handoff_unconfirmed",
+            imp_access_token: delegated,
+            imp_expires_at: Date.now() + 10 * 60 * 1000,
+            imp_handoff_floor: 0,
+            impersonated_user_id: "target-1",
+        });
+        const session = await proxyRead(residue);
+        expect(bearerOf(session, delegated), "the proxy read serves no delegated bearer").toBe(
+            "no bearer",
+        );
+        expect(
+            backend,
+            "no Ops call: the cookie holds no administrator credential",
+        ).not.toHaveBeenCalled();
+    });
+
+    it("O3: a supersede-held read that refuses an impersonating session serves no delegated bearer", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "unavailable" }, 503);
+            return json({ detail: "refused" }, 401);
+        });
+        const now = Date.now();
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now - 61_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        // The administrator session was replaced a moment ago (an org switch finished after the start).
+        valkey.store.set(supersedeKey(ADMIN_SID), now + 120_000);
+        const session = await proxyRead(cookie);
+        expect(
+            backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname),
+            "control: the read reached the validation refusal",
+        ).toEqual(["/api/v1/admin/impersonate/status", "/api/v1/auth/validate"]);
+        expect(bearerOf(session, delegated), "the held read serves no delegated bearer").toBe(
+            "no bearer",
+        );
     });
 });
