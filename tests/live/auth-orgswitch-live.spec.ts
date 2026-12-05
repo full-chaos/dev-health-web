@@ -109,6 +109,29 @@ test.describe("org switch", () => {
         );
     });
 
+    // CHAOS-14898: a switch made right after the page loaded, while next-auth's session provider may still be
+    // loading (its update() is then a no-op), still switches once and the session follows.
+    test("a switch right after page load switches once and the session follows", async () => {
+        await page.reload();
+        await expect(page.locator("#org-switcher")).toBeEnabled({ timeout: 60_000 });
+        expect(await pickOrg(page, orgB), "switch-org to B right after the page load").toBe(200);
+        await expect
+            .poll(() => sessionOrgId(page), {
+                message: "session org after the switch right after load",
+            })
+            .toBe(orgB);
+        await expect(page.getByText("Could not switch organization")).toHaveCount(0);
+        // Back to O for the cells below.
+        await page.reload();
+        await expect(page.locator("#org-switcher")).toBeEnabled({ timeout: 60_000 });
+        expect(await pickOrg(page, orgO), "switch-org back to O right after the page load").toBe(
+            200,
+        );
+        await expect
+            .poll(() => sessionOrgId(page), { message: "session org after switching back" })
+            .toBe(orgO);
+    });
+
     test("an org the user never joined is refused and the session stays", async () => {
         const res = await page.request.post(SWITCH_ROUTE, { data: { org_id: orgC } });
         expect(res.status(), "switch-org to an organization with no membership row").toBe(403);
