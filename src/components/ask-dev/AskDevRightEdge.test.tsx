@@ -1,6 +1,7 @@
 import { StrictMode, useLayoutEffect, useRef } from "react";
 import { act, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 import { AdminTierProvider } from "@/components/admin/AdminTierContext";
 import {
@@ -154,4 +155,12 @@ describe("the claim ends with the panel", () => {
         expect(state()).toBe("closed");
         expect(rightDrawerOwnerForTest()).toBe("filters");
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

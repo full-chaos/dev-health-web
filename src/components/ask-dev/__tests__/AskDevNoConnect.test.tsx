@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("next/navigation", () => ({
@@ -205,4 +206,12 @@ describe("the code", () => {
         );
         expect(offenders).toEqual([]);
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

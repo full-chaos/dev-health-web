@@ -232,6 +232,13 @@ describe("CommandPalette", () => {
     });
 
     describe("Ask Dev entry", () => {
+        // CHAOS-14918: the entries need a transport; the browser ACR client is that transport here.
+        beforeEach(() => {
+            acrBrowserClientOn();
+        });
+        afterEach(() => {
+            acrBrowserClientOff();
+        });
         function AskDevState() {
             const { open } = useAskDevShell();
             return <output data-testid="ask-dev-state">{open ? "open" : "closed"}</output>;
@@ -325,11 +332,10 @@ describe("Ask Dev entries while impersonating (CHAOS-12306)", () => {
     });
 
     it.each([
-        ["impersonating with the client off", false, IMPERSONATING],
         ["not impersonating with the client on", true, PLAIN],
         ["the session still loading with the client on", true, LOADING],
-    ])("offers the Ask Dev full page %s", (_, client, next) => {
-        if (client) acrBrowserClientOn();
+    ])("offers the Ask Dev full page %s", (_, _client, next) => {
+        acrBrowserClientOn();
         session.current = next;
         setup(ON);
         press({ key: "k", metaKey: true });

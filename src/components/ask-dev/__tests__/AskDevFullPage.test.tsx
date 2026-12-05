@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -248,7 +249,8 @@ describe("/dev is ask-dev's own render (CHAOS-12383)", () => {
                 </AskDevShellProvider>
             </AdminTierProvider>,
         );
-        expect(html).toContain("ask-dev-page-conversation");
+        // The server cannot read the browser transport (CHAOS-14918): it renders the off state.
+        expect(html).not.toContain("ask-dev-page-conversation");
         expect(html).not.toContain("ask-frame");
     });
 });
@@ -501,4 +503,12 @@ describe("the full page without Ask Dev", () => {
         await act(async () => {});
         expect(fetchSpy).not.toHaveBeenCalled();
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

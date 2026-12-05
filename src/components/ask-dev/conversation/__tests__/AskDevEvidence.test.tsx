@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 const navigation = vi.hoisted(() => ({ pathname: "/dashboard", search: "" }));
@@ -600,4 +601,12 @@ describe("the panel and the right edge", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(panel()).toBeNull();
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

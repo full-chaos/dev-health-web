@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 import { act, render, screen } from "@testing-library/react";
 
 import { AdminTierProvider } from "@/components/admin/AdminTierContext";
@@ -105,4 +106,12 @@ describe("Ask Dev shortcut (Cmd/Ctrl+J)", () => {
         expect(press({ key: "j", ctrlKey: true }).defaultPrevented).toBe(false);
         expect(state()).toBe("closed");
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

@@ -5,7 +5,7 @@ This page describes what is built on web main (`fd309c90`), ask-dev as web fd309
 ## Status
 
 - **Built** on web main. The askdev-1 stack is set up for it (deploy values files, below); this page did not re-test askdev-1.
-- **Off in prod.** The browser client is configured only when `ACR_OAUTH_ISSUER` is set and the web origin (`AUTH_URL` or `NEXTAUTH_URL`) is set (`src/lib/acr/config.ts:164-169`; with the issuer alone the public config is empty); the code comments state that prod sets it only in the T13 roll (`src/lib/ask-dev/acr-browser-config.ts:21-22` at fd309c90 (this branch adds a comment line, which moves it to 23-24), `src/lib/ask-dev/acr-transport/index.ts:32`), With it unset, the panel draws no composer. In the deploy repo, a test fails if the prod ACR values turn the event stream flag on (`tests/test-acr-prod-direct-browser.sh:31-32`, CHAOS-11967). No date is promised here.
+- **Off in prod.** The browser client is configured only when `ACR_OAUTH_ISSUER` is set and the web origin (`AUTH_URL` or `NEXTAUTH_URL`) is set (`src/lib/acr/config.ts:164-169`; with the issuer alone the public config is empty); the code comments state that prod sets it only in the T13 roll (`src/lib/ask-dev/acr-browser-config.ts:21-22` at fd309c90 (this branch adds a comment line, which moves it to 23-24), `src/lib/ask-dev/acr-transport/index.ts:32`), With it unset, Ask Dev is hidden: no nav row, launcher, panel, shortcut or palette entry (CHAOS-14918). In the deploy repo, a test fails if the prod ACR values turn the event stream flag on (`tests/test-acr-prod-direct-browser.sh:31-32`, CHAOS-11967). No date is promised here.
 - The askdev-1 values files in the deploy repo (`kiac/askdev-1/values/values.askdev-web-acr.yaml`) cite older pins than web main, so askdev-1 can lag what this page describes.
 
 ## Data path
@@ -51,7 +51,7 @@ Not found: a web-side keepalive timer, and a web outer deadline read from an env
 
 ## Partition
 
-One conversation exists per (organization, user, impersonated user). The key is built in `partitionKey()` (`src/components/ask-dev/conversation/AskDevConversationContext.tsx:122`). A partition change clears the store (`conversationStore.ts:45`, `setPartition` at `:889`). Sign-out cancels and clears (`src/lib/ask-dev/acr-sign-out.ts`, `signOutCancel.ts`). Ask Dev is hidden while a user impersonates, but only when the browser ACR client is on: with the client off the hook returns `on` before it checks impersonation (`src/components/ask-dev/useAskDevAvailability.ts:36-38`).
+One conversation exists per (organization, user, impersonated user). The key is built in `partitionKey()` (`src/components/ask-dev/conversation/AskDevConversationContext.tsx:122`). A partition change clears the store (`conversationStore.ts:45`, `setPartition` at `:889`). Sign-out cancels and clears (`src/lib/ask-dev/acr-sign-out.ts`, `signOutCancel.ts`). Ask Dev is hidden while a user impersonates, but only when the browser ACR client is on: with the client off there is no transport, so the hook returns `off` before it checks impersonation (`src/components/ask-dev/useAskDevAvailability.ts`, CHAOS-14918).
 
 Not built: revoking the previous session's ACR token when the user switches organization (T3b).
 
@@ -88,7 +88,7 @@ The store also handles `submission_unsaved`, `submission_required`, `budget_exha
 | `agent_context_runtime`          | Also checked for browser calls; ops sends it as `ask_dev OR legacy grant`, so `ask_dev` alone satisfies it and a legacy grant alone does not | same lines                                                                                                                                                        |
 | `ask_dev_contextual_entrypoints` | page-context chips                                                                                                                           | `CONTEXTUAL_ENTRYPOINTS_FEATURE`, `src/components/ask-dev/pageContext/AskDevPageContext.tsx:42`                                                                   |
 
-Web draws the launcher only when `ask_dev` is on in its own feature map (`src/lib/ask-dev/surface.ts`). It no longer reads the raw `agent_context_runtime` grant (CHAOS-14805); ops computes that wire field as `ask_dev OR legacy grant`, so the two now agree.
+Web draws the launcher only when `ask_dev` is on in its own feature map (`src/lib/ask-dev/surface.ts`) and a browser transport exists (`useAskDevAvailability`: the browser ACR client is configured, or test mode; CHAOS-14918). Every surface reads that one answer. It no longer reads the raw `agent_context_runtime` grant (CHAOS-14805); ops computes that wire field as `ask_dev OR legacy grant`, so the two now agree.
 
 ACR checks access on every call; the web gate only decides whether to draw the button.
 

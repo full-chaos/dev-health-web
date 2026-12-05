@@ -58,11 +58,10 @@ function Palette({ onClose }: { onClose: () => void }) {
     // The panel's own gate: hidden while impersonating with the browser ACR client on (CHAOS-12306).
     const askDev = availability === "on" && isAskDevPanelPath(pathname);
     const entries = useMemo(() => {
-        // The sidebar hides the Ask Dev row while impersonating (CHAOS-12306): so does the palette.
+        // The sidebar hides the Ask Dev row unless availability is "on" (CHAOS-12306, 14918): so
+        // does the palette.
         const areas =
-            availability === "impersonating"
-                ? navAreas.filter((area) => area.id !== "ask-dev")
-                : navAreas;
+            availability === "on" ? navAreas : navAreas.filter((area) => area.id !== "ask-dev");
         const list = paletteEntries(areas, features, undefined, { isPlatformAdmin });
         return askDev ? [ASK_DEV_PALETTE_ENTRY, ...list] : list;
     }, [features, isPlatformAdmin, askDev, availability]);

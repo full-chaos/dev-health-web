@@ -5,6 +5,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { useLayoutEffect } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 
 const log = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: log }));
@@ -189,7 +190,9 @@ afterEach(() => {
 describe("feedback on an answer (CHAOS-11958)", () => {
     beforeAll(async () => {
         stubMatchMedia();
+        acrBrowserClientOn();
         await answered(new FakeTransport());
+        acrBrowserClientOff();
         cleanup();
         window.sessionStorage.clear();
         vi.unstubAllGlobals();
@@ -434,4 +437,12 @@ describe("no free text in telemetry (CHAOS-11958 AC)", () => {
             );
         }
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });

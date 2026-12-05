@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acrBrowserClientOff, acrBrowserClientOn } from "@/test/acrBrowserClient";
 import { renderToString } from "react-dom/server";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -189,14 +190,22 @@ describe("AskDevLauncher before and after hydration", () => {
         </AskDevShellProvider>,
     );
 
-    it("is disabled in the server's HTML: it cannot take a click that nothing would handle", () => {
+    it("is not in the server's HTML: the server cannot read the transport, so it cannot take a click that nothing would handle", () => {
         const host = document.createElement("div");
         host.innerHTML = renderToString(tree);
-        expect(host.querySelector("button")).toBeDisabled();
+        expect(host.querySelector("button")).toBeNull();
     });
 
     it("is enabled once the client has it", () => {
         render(tree);
         expect(screen.getByRole("button", { name: "Open Ask Dev" })).toBeEnabled();
     });
+});
+
+// CHAOS-14918: Ask Dev is drawn only with a transport; these cells turn the browser client on.
+beforeEach(() => {
+    acrBrowserClientOn();
+});
+afterEach(() => {
+    acrBrowserClientOff();
 });
