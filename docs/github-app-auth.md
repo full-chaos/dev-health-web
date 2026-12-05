@@ -6,7 +6,7 @@
 
 ## Overview
 
-GitHub social login is an optional provider in NextAuth.js v5. It is enabled only when `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` are both set in the environment; one of the two alone skips the provider (no button, not registered, one warn line). See [`src/lib/socialProviders.ts`](../src/lib/socialProviders.ts) and [`src/lib/auth.ts`](../src/lib/auth.ts).
+GitHub social login is an optional provider in NextAuth.js v5. It is enabled only when `AUTH_GITHUB_ID` and `AUTH_GITHUB_SECRET` are both set in the environment; one of the two alone skips the provider (no button, not registered, one warn line per process). See [`src/lib/socialProviders.ts`](../src/lib/socialProviders.ts) and [`src/lib/auth.ts`](../src/lib/auth.ts).
 
 ```ts
 // every provider with its client id AND client secret set, in the order github, google, gitlab
