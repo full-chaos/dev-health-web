@@ -10,6 +10,18 @@ The TestOps section of dev-health-web exposes four analytical surfaces — Risk,
 
 All four routes live under the `(app)` authenticated route group and share the same filter/query-param conventions as the rest of the app.
 
+### `/testops` (overview)
+
+**Source:** `src/app/(app)/testops/page.tsx`
+
+**Flake Rate tile:** the tile value is the latest day of the served `TEST_FLAKE_RATE` series. When the runs of that day
+hold a partial run, an unmarked run (not known to be complete) or a repository day not measured, the tile caption is the
+note of the served `reportCompleteness` of that day ("Incomplete: 1 of 4 runs partial, 1 of 4 runs not known to be
+complete, 1 repository day not measured"). All three at 0, or no counts served, adds no note. The rate is unchanged, and
+an older incomplete day adds nothing. The other tiles are not test-run rates and have no note.
+
+---
+
 ### `/testops/risk`
 
 **Source:** `src/app/(app)/testops/risk/page.tsx`
@@ -28,6 +40,8 @@ Deployment confidence and risk assessment. Surfaces three timeseries measures �
 **Charts used:** `TimeseriesChart`, `QuadrantChart`, `HorizontalBarChart`, `MetricCard`
 
 **Fetcher:** `fetchRiskMetrics` (`src/lib/testops/fetchers.ts`)
+
+The page draws no flake rate: `TEST_FLAKE_RATE` in its request batch is not read by `fetchRiskMetrics`, so there is no flake rate to name here.
 
 **Incomplete test runs:** the Release Confidence tile caption adds the note of the served `testReportCompleteness`
 ("Overall confidence score for deployments · Incomplete: 1 of 4 runs partial, ...") when the runs behind its test pass

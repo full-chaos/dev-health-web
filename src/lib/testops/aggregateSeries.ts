@@ -31,6 +31,19 @@ export function getLatestValue(
     return series.buckets[series.buckets.length - 1].value ?? undefined;
 }
 
+/**
+ * The served report completeness counts of the bucket `getLatestValue` reads: the runs behind the shown value.
+ * `undefined` when there is no such bucket or the counts are not served; never zero counts.
+ */
+export function latestReportCompleteness(
+    timeseries: TimeseriesResult[],
+    measureId: string,
+): TimeseriesBucket["reportCompleteness"] {
+    const series = seriesForScope(timeseries, measureId);
+    if (!series || series.buckets.length === 0) return undefined;
+    return series.buckets[series.buckets.length - 1].reportCompleteness ?? undefined;
+}
+
 /** Returns sparkline data of the series `seriesForScope` reads for `measureId`. */
 export function getSparkline(
     timeseries: TimeseriesResult[],

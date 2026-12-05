@@ -7,8 +7,14 @@ import {
     teamOwnsNoRepository,
 } from "@/lib/metrics/filterEmptyReason";
 import type { TimeseriesResult } from "@/lib/graphql/schemas/analytics";
-import { getDelta, getLatestValue, getSparkline } from "@/lib/testops/aggregateSeries";
+import {
+    getDelta,
+    getLatestValue,
+    getSparkline,
+    latestReportCompleteness,
+} from "@/lib/testops/aggregateSeries";
 import { TESTOPS_MEASURES } from "@/lib/testops/constants";
+import { incompleteNote } from "@/lib/testops/reportCompleteness";
 
 /** One metric tile of a TestOps tab: the served series of one measure, as the tile shows it. */
 export type TestOpsTile = {
@@ -73,7 +79,11 @@ export function resolveTestOpsTiles(
         return [
             {
                 ...tile,
-                note: def.note,
+                // The flake rate is a test-run rate: the runs behind its latest day are named when not known to be complete.
+                note:
+                    id === "TEST_FLAKE_RATE"
+                        ? incompleteNote(latestReportCompleteness(ts, id))
+                        : def.note,
                 value: getLatestValue(ts, id),
                 delta: getDelta(ts, id),
                 spark: getSparkline(ts, id),
