@@ -241,7 +241,35 @@ test.describe("Credential creation — one-time token display (D9)", () => {
 });
 
 test.describe("Credential management — rotate/revoke", () => {
-    const revokeConfirmTokenName = (): string => "revoke-confirm-e2e-token";
+    // The mock keeps rows for the whole run and has no delete route, so each call gives a new name (a retry
+    // never meets the row of an earlier attempt) and afterEach revokes the rows a cell left active.
+    let createdTokenNames: string[] = [];
+    const revokeConfirmTokenName = (retry: number): string => {
+        const name = `revoke-confirm-e2e-token ${retry}-${randomUUID().slice(0, 8)}`;
+        createdTokenNames.push(name);
+        return name;
+    };
+
+    test.afterEach(async ({ page }) => {
+        const names = createdTokenNames;
+        createdTokenNames = [];
+        if (names.length === 0) return;
+        const listResp = await page.request.get(
+            `/api/v1/admin/customer-push/sources/${SEEDED_SOURCE_ID}/tokens`,
+        );
+        expect(listResp.ok()).toBe(true);
+        const rows = (await listResp.json()) as Array<{
+            id: string;
+            name: string;
+            revoked_at: string | null;
+        }>;
+        for (const row of rows.filter((r) => names.includes(r.name) && !r.revoked_at)) {
+            const revokeResp = await page.request.post(
+                `/api/v1/admin/customer-push/tokens/${row.id}/revoke`,
+            );
+            expect(revokeResp.ok()).toBe(true);
+        }
+    });
 
     async function createTokenViaForm(page: Page, name: string): Promise<void> {
         await page.goto(
@@ -291,22 +319,22 @@ test.describe("Credential management — rotate/revoke", () => {
         await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
     });
 
-    test("revoke via confirm dialog disables the row", async ({ page }) => {
+    test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
         // Create a fresh token for this test — the seeded token may already
         // be revoked by the "rotate" test above (shared MSW mock state
         // across tests in this file), which would make its Revoke button
         // permanently disabled and hang this test's click.
-        const name = revokeConfirmTokenName();
+        const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
     });
 
     test("the revoke flow finds only its own row when an earlier attempt left one", async ({
         page,
-    }) => {
+    }, testInfo) => {
         // The mock keeps rows across retries: an earlier attempt that failed after its create left a row.
-        await createTokenViaForm(page, revokeConfirmTokenName());
-        const name = revokeConfirmTokenName();
+        await createTokenViaForm(page, revokeConfirmTokenName(testInfo.retry));
+        const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
     });
