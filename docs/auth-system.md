@@ -148,13 +148,27 @@ after an update that answered nothing, bounded at 15 s; when the bound wins it l
 (`reason: "session_provider_loading_bound"`) and shows the same "Could not switch organization"
 error. It calls the `update()` of the latest render, since an earlier one keeps the loading state.
 
-**Raw session reads.** Browser code reads `/api/auth/session` through the next-auth client only
-(`useSession`, `getSession`, `update()`), whose calls are queued per tab. Two raw readers remain and
-are listed with their reason in `src/lib/__tests__/session-fetch-census.test.ts`, which fails on any
-new code line that names the route: the `UserMenu` probe (it must tell "signed out" from "the read
-failed", which `getSession` cannot) and the route handed to the ask-dev client in
-`src/lib/ask-dev/acr-auth.ts` (its `sessionHasEnded()` reads raw for the same reason). Both are
-plain reads, so they write no cookie unless they refresh or end the session.
+**A read of a just-replaced session writes no cookie (CHAOS-14884).** The routes that replace the
+caller's auth-service session mark it before they answer the browser: switch-org (the old session is
+superseded), change-password (the password stamp revokes it) and workspace creation (the old session
+stays live, so its refresh would succeed and write the old pair back). The mark is a Valkey key of the
+sha256 of the session id (`src/lib/sessionSupersede.ts`; never the id or a token), `EX 120`. A session
+read (`GET /api/auth/session` or the proxy read) that would write the cookie (a refresh call, an ended
+session) checks the mark of the session it carries: the `sid` claim of its access token (never the
+sid kept beside it, which a handoff without a sid field leaves stale; no access token or no claim =
+no hold, one warning with `reason: "no_sid"`); when it is marked, the read writes no cookie
+and returns the session as it came (`holdSessionWrite`, `src/lib/sessionWriteScope.ts`). So a read
+in flight on any channel, the next-auth client or a raw `fetch` (the `UserMenu` probe, the ask-dev
+`sessionHasEnded()`), cannot clear or roll back the new session; raw readers need no list any more.
+The successor and other sessions of the user are never held: the check keys on the carried session id.
+Known cost: a session that truly ended while marked (the browser never got the new cookie, for example
+its update failed) keeps its dead cookie for at most 120 s: its reads write nothing and its API calls
+answer 401; then the mark expires and the next read clears it. Fail-open: no Valkey client
+(`REDIS_URL` unset), an error, or a call slower than 250 ms means no mark and no hold, one warning
+(`module: "session-supersede"`, `operation`, `reason`); the refresh and validation arms of a read in
+flight are then exposed again, as before this change. Web reaches Valkey already (rate limits): no
+new boot dependency. Guards: `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts`
+and the `supersede-mark.test.ts` cells of switch-org, change-password and onboarding.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,
 never the session token; that handler serves named fields or a fixed error, never the Ops body as

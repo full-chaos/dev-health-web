@@ -56,6 +56,7 @@ describe("live-e2e workflow keeps bearers and CA trust out of the wrong places",
             "auth-recovery-live.spec.ts",
             "auth-orgswitch-live.spec.ts",
             "auth-multiorg-live.spec.ts",
+            "auth-hold-live.spec.ts",
         ]) {
             expect(matcher.test(file)).toBe(true);
         }

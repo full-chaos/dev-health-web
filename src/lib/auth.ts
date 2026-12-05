@@ -32,7 +32,9 @@ import {
     type ImpersonationPair,
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
+import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
+    holdSessionWrite,
     markSessionChanged,
     runSessionRead,
     sessionChangedInThisRead,
@@ -200,6 +202,29 @@ function debugMetadataShape(metadata: unknown): Record<string, unknown> | undefi
     return shape;
 }
 
+type JwtStepArgs = { token: JWT };
+
+/**
+ * CHAOS-14884: a session read that would write (a refresh call, an ended session) and carries a session
+ * id marked as replaced a moment ago (switch-org, change-password, onboard) writes no cookie: the read
+ * returns the session as it came and the write is held, so a read in flight with the old cookie cannot
+ * clear or roll back the new one. Only the session id the read carries is checked: the successor and
+ * other sessions are never held.
+ */
+function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
+    step: (args: A) => Promise<R>,
+): (args: A) => Promise<R | JWT> {
+    return async (args) => {
+        const carried = structuredClone(args.token);
+        const next = await step(args);
+        // Only a session read that would write: outside a read scope (sign-in, update, auth()) this is false.
+        if (!sessionChangedInThisRead()) return next;
+        if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
+        holdSessionWrite();
+        return carried;
+    };
+}
+
 const nextAuth = NextAuth({
     trustHost: true,
     logger: {
@@ -341,7 +366,7 @@ const nextAuth = NextAuth({
                 return refusedSocialSignIn(SOCIAL_LOGIN_FAILED);
             }
         },
-        async jwt({ token, user, account, trigger, session }) {
+        jwt: holdReplacedSessionWrite(async ({ token, user, account, trigger, session }) => {
             const now = Date.now();
             clearHandoffUnconfirmed(token);
             const refreshAdmin = async () => {
@@ -697,7 +722,7 @@ const nextAuth = NextAuth({
             }
 
             return token;
-        },
+        }),
         async session({ session, token }) {
             // A token with no user is a refused sign-in: the session names no user (CHAOS-13642).
             if (token && !token.id) return { expires: session.expires, error: token.error };

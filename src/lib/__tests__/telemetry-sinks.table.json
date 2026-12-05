@@ -347,6 +347,10 @@
         "log": 2,
         "sentry": 0
     },
+    "src/lib/sessionSupersede.ts": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/lib/signOutEverywhere.ts": {
         "log": 3,
         "sentry": 0
