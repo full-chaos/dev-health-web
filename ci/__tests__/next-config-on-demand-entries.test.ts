@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 // change. The real next.config.js is loaded in a child process with the given env.
 const ROOT = path.resolve(__dirname, "../..");
 
-function onDemandEntries(env: Record<string, string>): unknown {
+function onDemandEntries(env: {
+    NODE_ENV: "development" | "production" | "test";
+    DEV_HEALTH_TEST_MODE?: string;
+}): unknown {
     const result = spawnSync(
         process.execPath,
         [
@@ -42,7 +45,7 @@ describe("next.config.js onDemandEntries", () => {
     });
 
     it("keeps 30 pages for 30 minutes in the e2e dev server", () => {
-        for (const nodeEnv of ["test", "development"]) {
+        for (const nodeEnv of ["test", "development"] as const) {
             expect(onDemandEntries({ NODE_ENV: nodeEnv, DEV_HEALTH_TEST_MODE: "true" })).toEqual({
                 maxInactiveAge: 30 * 60 * 1000,
                 pagesBufferLength: 30,
