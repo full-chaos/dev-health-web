@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { captureDevServer, e2eAuthEnv } from "./ci/next-dev-env";
+import { e2eAuthEnv } from "./ci/next-dev-env";
 
 const isCI = process.env.CI === "true" || process.env.CI === "1";
 const resultsDirectory = process.env.PLAYWRIGHT_RESULTS_DIR ?? "test-results/playwright/navigation";
@@ -10,10 +10,6 @@ const webServerPort = Number(process.env.PLAYWRIGHT_NAVIGATION_WEB_PORT ?? "3005
 const baseURL = `http://127.0.0.1:${webServerPort}`;
 const mockServerURL = `http://127.0.0.1:${mockServerPort}`;
 const authFile = "test-results/.auth/state.json";
-const devServer = captureDevServer(
-    `npm run dev -- --hostname 127.0.0.1 --port ${webServerPort}`,
-    "navigation",
-);
 
 export default defineConfig({
     testDir: "./tests",
@@ -51,11 +47,10 @@ export default defineConfig({
             env: { MOCK_SERVER_PORT: String(mockServerPort) },
         },
         {
-            command: devServer.command,
+            command: `npm run dev -- --hostname 127.0.0.1 --port ${webServerPort}`,
             url: baseURL,
             reuseExistingServer: false,
             timeout: 120_000,
-            stdout: devServer.stdout,
             env: {
                 ...e2eAuthEnv(mockServerURL),
                 NEXT_DIST_DIR: ".next/navigation",

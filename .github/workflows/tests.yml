@@ -5,7 +5,6 @@ on:
         branches: [main]
     pull_request:
     merge_group:
-    workflow_dispatch:
 
 permissions:
     contents: read
@@ -766,9 +765,6 @@ jobs:
         if: needs.changes.outputs.e2e == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 25
-        env:
-            # CHAOS-14923: the dev-server output, the request log and the runner load of this job go here, to one artifact.
-            E2E_CAPTURE_DIR: test-results/e2e-capture
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
             - name: Resolve pnpm version
@@ -837,11 +833,6 @@ jobs:
               with:
                   path: ${{ steps.pnpm-store.outputs.path }}
                   key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
-            - name: Start the runner load sampler
-              run: |
-                  mkdir -p "$E2E_CAPTURE_DIR"
-                  nohup bash ci/capture-runner-load.sh "$E2E_CAPTURE_DIR/runner-load" > "$E2E_CAPTURE_DIR/sampler.out" 2>&1 &
-                  disown
             # CHAOS-14495: every suite runs after an earlier one failed, and each keeps its own results and report root
             # (run_tests.sh empties the root at the start of a suite, so a shared root keeps only the last suite's JUnit).
             - run: bash ci/run_tests.sh e2e-customer-push
@@ -884,14 +875,6 @@ jobs:
                       test-results/playwright-context-fabric/
                   if-no-files-found: warn
                   retention-days: 90
-            - name: Upload the dev-server output, request log and runner load
-              if: always()
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-              with:
-                  name: e2e-capture-onboarding-${{ github.run_id }}-${{ github.run_attempt }}
-                  path: test-results/e2e-capture/
-                  if-no-files-found: warn
-                  retention-days: 14
             # CHAOS-14495: the raw results artifact is over the product sync's 100 MiB artifact limit (traces and videos), so the
             # sync skips it whole; the four junit.xml files also go up alone, a few KB.
             - name: Upload the onboarding JUnit files alone
