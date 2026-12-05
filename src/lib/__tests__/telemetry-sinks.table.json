@@ -175,6 +175,10 @@
         "log": 1,
         "sentry": 0
     },
+    "src/components/settings/ChangePasswordSettings.tsx": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/components/shared/ErrorView.tsx": {
         "log": 1,
         "sentry": 0
@@ -357,6 +361,10 @@
     },
     "src/lib/signOutEverywhere.ts": {
         "log": 3,
+        "sentry": 0
+    },
+    "src/lib/socialProviders.ts": {
+        "log": 1,
         "sentry": 0
     },
     "src/lib/telemetry.ts": {
