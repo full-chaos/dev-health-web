@@ -25,6 +25,7 @@ import {
     clearImpersonationToken,
     delegatedExpired,
     delegatedToken,
+    endDelegationWithoutAdmin,
     endImpersonationByHandoff,
     endImpersonationForRefusedSession,
     endImpersonationForSignOut,
@@ -240,6 +241,8 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         if (!sessionChangedInThisRead()) return next;
         if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
         holdSessionWrite();
+        // A held read that ended a delegation answers with its own token, never the clone's delegated bearer.
+        if (next && isImpersonatingToken(carried) && !isImpersonatingToken(next)) return next;
         return carried;
     };
 }
@@ -388,6 +391,7 @@ const nextAuth = NextAuth({
         },
         jwt: sessionReadGuards(async ({ token, user, account, trigger, session }) => {
             const now = Date.now();
+            if (endDelegationWithoutAdmin(token)) markSessionChanged();
             clearHandoffUnconfirmed(token);
             const refreshAdmin = async () => {
                 // Any refresh outcome changes the session state the cookie must carry.

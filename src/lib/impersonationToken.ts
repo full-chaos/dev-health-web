@@ -270,6 +270,27 @@ export function endImpersonationForRefusedSession(token: JWT): void {
     dropImpersonation(token);
 }
 
+/**
+ * A delegation held with neither administrator credential belongs to a refused session (only the terminal arms drop
+ * both; a refresh back-off keeps the refresh token). It ends at once and keeps a terminal error. True when it ended.
+ */
+export function endDelegationWithoutAdmin(token: JWT): boolean {
+    if (!isImpersonatingToken(token) || token.access_token || token.refresh_token) return false;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "no_administrator_credential",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
+    dropImpersonation(token);
+    if (!TERMINAL_SESSION_ERRORS.has(token.error)) token.error = "user_invalid";
+    return true;
+}
+
 type Rotated = Extract<RefreshResult, { kind: "rotated" }>;
 
 export type ImpersonationStep =

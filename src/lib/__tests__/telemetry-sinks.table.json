@@ -304,7 +304,7 @@
         "sentry": 0
     },
     "src/lib/impersonationToken.ts": {
-        "log": 5,
+        "log": 6,
         "sentry": 0
     },
     "src/lib/investmentMix.ts": {

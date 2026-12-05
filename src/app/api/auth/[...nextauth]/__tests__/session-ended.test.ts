@@ -425,13 +425,13 @@ describe("which refusals end the session answer", () => {
 });
 
 describe("the 14884 hold path", () => {
-    it("is byte-same: the holdReplacedSessionWrite text of #2140", () => {
+    it("is byte-same: the holdReplacedSessionWrite text of #2140 with the CHAOS-14946 refused-read answer", () => {
         const source = readFileSync(path.resolve(__dirname, "../../../../../lib/auth.ts"), "utf8");
         const start = source.indexOf("function holdReplacedSessionWrite<");
         const end = source.indexOf("\n}\n", start) + 3;
         expect(start).toBeGreaterThan(0);
         expect(createHash("sha256").update(source.slice(start, end)).digest("hex")).toBe(
-            "2dbcf4b3b66148f6002a191f5312a5ece02f1812cfb18094cbc74e447debdc91",
+            "7bcca7cd92db4e78c355ff37f2f9f79d4b48896395184402ac7f38f9acd088a7",
         );
     });
 });
