@@ -22,15 +22,21 @@ const PARTIAL_BATCH_ID = "batch-partial-1";
 // The expect timeouts are NOT raised.
 const AUTH_STATE = "test-results/.auth/state.json";
 const SOURCE_BASE = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
+// Every source sub-route the spec opens: a route left out compiles on first visit inside a 30 s test.
 const WARM_ROUTES = [
     SOURCE_BASE,
     `${SOURCE_BASE}/batches`,
     `${SOURCE_BASE}/batches/${COMPLETED_BATCH_ID}`,
+    `${SOURCE_BASE}/credentials`,
+    `${SOURCE_BASE}/credentials/new`,
+    `${SOURCE_BASE}/examples`,
+    `${SOURCE_BASE}/validate`,
 ];
 
-// The URL router.push sets after a create: the overview of the new source.
+// The URL router.push sets after a create: the overview of the new source. The form URL
+// .../customer-push/new must not match, or the wait ends before the create action answers.
 function sourceOverviewUrl(provider: string): RegExp {
-    return new RegExp(`/org/admin/integrations/${provider}/customer-push/[^/]+$`);
+    return new RegExp(`/org/admin/integrations/${provider}/customer-push/(?!new$)[^/]+$`);
 }
 
 test.beforeAll(async ({ browser, baseURL }) => {
