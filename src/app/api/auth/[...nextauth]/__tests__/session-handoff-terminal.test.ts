@@ -36,6 +36,32 @@ vi.mock("@/lib/redis", () => {
     return { getRedis: async () => client };
 });
 
+// The real logger with its warn / error events recorded (child loggers too). A recorder only: it decides nothing.
+const { events } = vi.hoisted(() => ({ events: [] as { level: string; event?: string }[] }));
+vi.mock("@/lib/logger", async (importOriginal) => {
+    const real = await importOriginal<typeof import("@/lib/logger")>();
+    const record = (target: object): object =>
+        new Proxy(target, {
+            get(t, prop, receiver) {
+                const value = Reflect.get(t, prop, receiver) as unknown;
+                if (typeof value !== "function") return value;
+                const fn = value as (...a: unknown[]) => unknown;
+                if (prop === "child")
+                    return (...args: unknown[]) => record(fn.apply(t, args) as object);
+                if (prop !== "warn" && prop !== "error") return value;
+                return (...args: unknown[]) => {
+                    const event = (args[0] as { event?: unknown } | undefined)?.event;
+                    events.push({
+                        level: prop,
+                        event: typeof event === "string" ? event : undefined,
+                    });
+                    return fn.apply(t, args);
+                };
+            },
+        });
+    return { ...real, logger: record(real.logger) };
+});
+
 // The Ops edge.
 const backend = vi.fn();
 type Route = (req: NextRequest) => Promise<Response>;
@@ -186,5 +212,95 @@ describe("an ended superuser session that holds a delegated token", () => {
             backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname),
             "no stop call with the refused bearer",
         ).toEqual(["/api/v1/admin/impersonate/status", "/api/v1/auth/validate"]);
+    });
+
+    it("a start handoff sealed before a validation refusal is refused by the moved floor", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "unavailable" }, 503);
+            return json({ detail: "refused" }, 401);
+        });
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const live = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: t0 + 60 * 60 * 1000,
+            last_validated: t0 - 61_000,
+            imp_access_token: delegatedToken(),
+            imp_expires_at: t0 + 10 * 60 * 1000,
+            imp_handoff_floor: t0 - 60_000,
+            impersonated_user_id: "target-1",
+        });
+        // A second start, sealed while the session is live.
+        const sessionHandoff = await sealSessionHandoff(
+            "impersonation",
+            {
+                access_token: mint({ sid: HANDOFF_SID, exp: inSeconds(600) }),
+                expires_in: 600,
+                handoff_id: "handoff-2",
+            },
+            "admin-1",
+        );
+
+        const refusedAt = t0 + 1_000;
+        vi.setSystemTime(refusedAt);
+        const refusal = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie: live } }),
+        );
+        const refused = writtenPair(refusal);
+        expect(refused, "the refused session is written").toBeDefined();
+        const dead = await decode({
+            secret: SECRET,
+            salt: COOKIE,
+            token: refused!.slice(COOKIE.length + 1),
+        });
+        const floor = dead?.imp_handoff_floor;
+        expect
+            .soft(
+                {
+                    error: dead?.error,
+                    floorAtRefusal: typeof floor === "number" && floor >= refusedAt,
+                },
+                "the refusal moves the start handoff floor past every earlier seal",
+            )
+            .toEqual({ error: "user_invalid", floorAtRefusal: true });
+
+        backend.mockClear();
+        events.length = 0;
+        vi.setSystemTime(t0 + 2_000);
+        const csrfRes = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie: refused! } }),
+        );
+        const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+        const csrfCookie = csrfRes.headers
+            .getSetCookie()
+            .map((c) => c.split(";")[0])
+            .find((c) => c.startsWith("authjs.csrf-token="));
+        const res = await POST(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                method: "POST",
+                headers: {
+                    cookie: `${refused!}; ${csrfCookie}`,
+                    "content-type": "application/json",
+                },
+                body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+            }),
+        );
+        expect(
+            events.map((e) => e.event).filter((e) => e?.startsWith("impersonation_start_handoff")),
+            "the floor refuses the handoff (not the unconfirmed arm)",
+        ).toEqual(["impersonation_start_handoff_refused"]);
+        expect(backend, "no consume call").not.toHaveBeenCalled();
+        expect(
+            await proxyRead(writtenPair(res) ?? refused!),
+            "no session after the POST",
+        ).toBeNull();
     });
 });
