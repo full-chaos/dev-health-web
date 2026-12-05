@@ -30,8 +30,7 @@ import {
 } from "./conversationStore";
 import { FeedbackStore } from "./feedbackStore";
 import { partitionTag } from "./keys";
-import { testModeTransport } from "./testModeTransport";
-import { acrBrowserTransport } from "@/lib/ask-dev/acr-transport";
+import { askDevTransport } from "./askDevTransport";
 
 import type { AskDevTransport } from "./transport";
 
@@ -143,8 +142,7 @@ export function AskDevConversationProvider({
     // client rendering and drop a click made in that window (the launcher, CI on #1632). Only the
     // consuming hook below differs between server and client.
     const [{ store, feedback }] = useState(() => {
-        const chosen =
-            transport === undefined ? (acrBrowserTransport() ?? testModeTransport()) : transport;
+        const chosen = transport === undefined ? askDevTransport() : transport;
         // CHAOS-12306: an org switch, an impersonation start or end, or a sign-out clears every
         // tab's ACR tokens. c4's binding (user id, org id) does not see an impersonation of a
         // user of the same org. Only with the browser ACR client on: off, nothing changes.

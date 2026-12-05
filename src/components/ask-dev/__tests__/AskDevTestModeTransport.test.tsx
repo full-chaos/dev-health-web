@@ -58,7 +58,8 @@ async function load(testMode: boolean) {
     const chat = await import("../conversation/chatSource");
     const fake = await import("../conversation/__tests__/fakeTransport");
     const availability = await import("../useAskDevAvailability");
-    return { rtl, tier, context, chat, fake, availability };
+    const decision = await import("../conversation/askDevTransport");
+    return { rtl, tier, context, chat, fake, availability, decision };
 }
 
 type Loaded = Awaited<ReturnType<typeof load>>;
@@ -154,6 +155,21 @@ describe("test mode: availability and the conversation read one transport", () =
         const probe = renderProbe(loaded);
         expect(probe.availability).toBe("on");
         expect(probe.hasStore).toBe(true);
+    });
+
+    it("G1b: test mode on with a stored test turn: the read-only turn wins over the live source", async () => {
+        window.sessionStorage.setItem(ANSWER_KEY, JSON.stringify(REFUSAL_TURN));
+        loaded = await load(true);
+        const transport = new loaded.fake.FakeTransport();
+        const probe = renderProbe(loaded, undefined, transport);
+        expect(probe.composerHidden).toBe(true);
+        expect(probe.turns).toBeGreaterThan(0);
+    });
+
+    it("C4: test mode on with the browser ACR client on: the ACR transport, not the test one", async () => {
+        acrBrowserClientOn();
+        loaded = await load(true);
+        expect(loaded.decision.askDevTransportKind()).toBe("acr");
     });
 
     it("G1: test mode off ignores a stored test turn: the live source, no read-only turns", async () => {
