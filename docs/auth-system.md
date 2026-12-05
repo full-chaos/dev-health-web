@@ -147,6 +147,11 @@ the switcher waits on the provider's real state (status leaving "loading"), befo
 after an update that answered nothing, bounded at 15 s; when the bound wins it logs one error
 (`reason: "session_provider_loading_bound"`) and shows the same "Could not switch organization"
 error. It calls the `update()` of the latest render, since an earlier one keeps the loading state.
+The wait lives in `src/lib/useReadySessionUpdate.ts`. The password change (`ChangePasswordSettings`)
+uses it too (CHAOS-14903): it passes its sealed handoff on only after the provider left "loading", and
+when the bound wins or the update answers no session it logs one error
+(`reason: "session_handoff_not_applied"`) and says the password was changed but this page could not
+adopt the new session, never "Password changed".
 
 **Raw session reads.** Browser code reads `/api/auth/session` through the next-auth client only
 (`useSession`, `getSession`, `update()`), whose calls are queued per tab. Two raw readers remain and
