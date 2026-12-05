@@ -556,10 +556,10 @@ describe("acp gate ruling: a transient refresh error withholds the bearer and ke
             org_id: "org-1",
             role: "admin",
             is_superuser: true,
-            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            // The administrator access token expired a second ago; the refresh token is still there.
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(-1) }),
             refresh_token: "refresh-admin-1",
-            // Inside the refresh lead: this read refreshes.
-            expires_at: t0 + 60 * 1000,
+            expires_at: t0 - 1_000,
             last_validated: t0,
             imp_access_token: delegated,
             imp_expires_at: t0 + 10 * 60 * 1000,
@@ -588,11 +588,18 @@ describe("acp gate ruling: a transient refresh error withholds the bearer and ke
         expect(
             {
                 delegation: backedOff?.imp_access_token === delegated ? "kept" : "dropped",
+                delegationExpiry:
+                    backedOff?.imp_expires_at === t0 + 10 * 60 * 1000 ? "kept" : "changed",
                 error: backedOff?.error,
                 refresh: backedOff?.refresh_token,
             },
             "a transient error keeps the delegation for the retry",
-        ).toEqual({ delegation: "kept", error: "refresh_unavailable", refresh: "refresh-admin-1" });
+        ).toEqual({
+            delegation: "kept",
+            delegationExpiry: "kept",
+            error: "refresh_unavailable",
+            refresh: "refresh-admin-1",
+        });
 
         // After the back-off the refresh answers with a new pair: the delegated bearer is served again.
         vi.setSystemTime(t0 + 2 * 60 * 1000);
