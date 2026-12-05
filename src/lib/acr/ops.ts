@@ -20,6 +20,8 @@ import {
 } from "./grantScopes";
 import { ACR_REPOSITORY_SCOPES_QUERY } from "./queries";
 
+export type AcrEntitlementFeature = "agent_context_runtime" | "ask_dev";
+
 const entitlementSchema = z
     .object({
         features: z
@@ -31,6 +33,19 @@ const entitlementSchema = z
         is_valid: z.boolean(),
     })
     .loose();
+
+/** The one answer a gate reads: is the entitlement valid, and is the surface's own key on. */
+function entitledFor(feature: AcrEntitlementFeature) {
+    return entitlementSchema.transform((value) => ({
+        entitled: value.features[feature] === true,
+        is_valid: value.is_valid,
+    }));
+}
+
+const entitlementSchemas = {
+    agent_context_runtime: entitledFor("agent_context_runtime"),
+    ask_dev: entitledFor("ask_dev"),
+} as const;
 
 const scopesSchema = z
     .object({
@@ -91,6 +106,8 @@ type ResolveOpsAuthorizationInput = {
 };
 
 type ResolveOpsCredentialIssuanceAuthorizationInput = {
+    /** The key the surface needs: MCP issuance `agent_context_runtime`, the Ask Dev browser authorize `ask_dev`. */
+    readonly feature: AcrEntitlementFeature;
     readonly accessToken: string;
     readonly approverSessionId: string | undefined;
     readonly orgId: string;
@@ -174,6 +191,7 @@ function opsStatusError(status: number): AcrRuntimeError | null {
 const OPS_ANSWER = { classifyStatus: opsStatusError, unreadableBody: opsUnavailable } as const;
 
 async function requireAcrEntitlement(input: {
+    readonly feature: AcrEntitlementFeature;
     readonly accessToken: string;
     readonly orgId: string;
     readonly signal: AbortSignal;
@@ -186,11 +204,11 @@ async function requireAcrEntitlement(input: {
         timeoutMs: 5_000,
         url: backendUrl(`/api/v1/licensing/entitlements/${encodeURIComponent(input.orgId)}`),
     });
-    const parsedEntitlement = entitlementSchema.safeParse(entitlement.value);
+    const parsedEntitlement = entitlementSchemas[input.feature].safeParse(entitlement.value);
     if (
         !parsedEntitlement.success ||
         !parsedEntitlement.data.is_valid ||
-        parsedEntitlement.data.features.ask_dev !== true
+        !parsedEntitlement.data.entitled
     ) {
         throw new AcrRuntimeError(
             acrRuntimeErrorCodes.notEntitled,
@@ -304,7 +322,7 @@ export async function resolveOpsAuthorization(
     input: ResolveOpsAuthorizationInput,
 ): Promise<OpsAuthorization> {
     if (input.platformValidation !== true) {
-        await requireAcrEntitlement(input);
+        await requireAcrEntitlement({ ...input, feature: "agent_context_runtime" });
     }
     return readRepositoryScopes(input);
 }

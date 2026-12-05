@@ -171,12 +171,12 @@ role_at_login() {
       "$(uuid)" "${USER_ID[${who}]}" "${login_org}" "${role}"
   done
   for org in "${ORG_X}" "${ORG_S}"; do
-    printf "INSERT INTO public.org_feature_overrides (id, org_id, feature_id, is_enabled, reason, created_at, updated_at) SELECT gen_random_uuid(), '%s', id, true, 'acr legacy cells', now(), now() FROM public.feature_flags WHERE key = 'ask_dev';\n" "${org}"
+    printf "INSERT INTO public.org_feature_overrides (id, org_id, feature_id, is_enabled, reason, created_at, updated_at) SELECT gen_random_uuid(), '%s', id, true, 'acr legacy cells', now(), now() FROM public.feature_flags WHERE key = 'agent_context_runtime';\n" "${org}"
   done
 } >|"${WORK}/seed.sql"
 compose exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d postgres -q <"${WORK}/seed.sql"
 [ "$(psql_one "SELECT count(*) FROM public.org_feature_overrides WHERE org_id IN ('${ORG_X}','${ORG_S}')")" = 2 ] \
-  || die "no ask_dev override row (feature_flags has no ask_dev key?)"
+  || die "no agent_context_runtime override row (feature_flags has no agent_context_runtime key?)"
 for who in "${CALLERS[@]}"; do
   printf 'user %-22s id=%s superuser=%s membership at login=%s\n' "${who}" "${USER_ID[${who}]}" "$(superuser "${who}")" "$(role_at_login "${who}")"
 done
