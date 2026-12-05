@@ -8,6 +8,8 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { processMemo } from "@/lib/processMemo";
+
 const warnings = vi.hoisted(() => [] as { fields: unknown; message: string | undefined }[]);
 vi.mock("@/lib/logger", () => {
     const make = (): Record<string, unknown> => ({
@@ -47,6 +49,7 @@ function applyEnvironment(environment: number): void {
 
 beforeEach(() => {
     warnings.length = 0;
+    processMemo<true>("socialProviderWarned").clear();
     vi.resetModules();
     vi.stubEnv("AUTH_SECRET", "social-providers-test-secret-social-providers");
     vi.stubEnv("AUTH_URL", "http://localhost:3000/api/auth");
@@ -169,5 +172,25 @@ describe("the skip warn names the provider and the missing half only (CHAOS-1494
             missing: "secret",
         });
         expect(JSON.stringify(github[0])).not.toContain("fixture-github-client-q3");
+    });
+});
+
+describe("the half-set warn is once per process, not per bundle (CHAOS-14939)", () => {
+    it("two copies of the helper (two bundles) warn once for one half-set provider", async () => {
+        const env = { AUTH_GITHUB_ID: "fixture-github-client-bundles" };
+
+        vi.resetModules();
+        const routeCopy = await import("@/lib/socialProviders");
+        vi.resetModules();
+        const pageCopy = await import("@/lib/socialProviders");
+        expect(pageCopy).not.toBe(routeCopy);
+        routeCopy.configuredSocialProviders(env);
+        pageCopy.configuredSocialProviders(env);
+
+        expect(
+            warnings.filter(
+                (warning) => (warning.fields as { provider?: string }).provider === "github",
+            ),
+        ).toHaveLength(1);
     });
 });
