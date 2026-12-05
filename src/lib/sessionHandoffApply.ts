@@ -3,6 +3,8 @@ import { getSession } from "next-auth/react";
 import { logger } from "@/lib/logger";
 
 export const SESSION_HANDOFF_TRIES = 3;
+/** CHAOS-14898: the longest a switch waits for the session provider to leave "loading". */
+export const SESSION_READY_BOUND_MS = 15_000;
 
 type Update = (data: { sessionHandoff?: string }) => Promise<unknown>;
 
@@ -29,14 +31,34 @@ const cut = (id: string | undefined) => (id ? id.slice(0, 8) : "none");
  * organization. A session read that was in flight when the update answered can land later and
  * write the old session back; the same handoff is then applied again while it lives (at most
  * SESSION_HANDOFF_TRIES updates). False when the session never showed the target organization.
+ *
+ * CHAOS-14898: next-auth's update() returns nothing, without a request, while its provider is
+ * loading. `sessionReady` resolves when the provider has left "loading" (false at the bound); the
+ * switch waits on it before each update and after an update that answered nothing, and stops with
+ * one loud line when the bound wins.
  */
 export async function applyOrgSessionHandoff(
     update: Update,
     sessionHandoff: string | undefined,
     targetOrgId: string,
+    sessionReady: () => Promise<boolean>,
 ): Promise<boolean> {
+    const boundWon = (attempt: number) => {
+        logger.error(
+            {
+                module: "session-handoff-apply",
+                reason: "session_provider_loading_bound",
+                attempt,
+                bound_ms: SESSION_READY_BOUND_MS,
+            },
+            "the session provider did not leave loading in time; the switch update was not sent",
+        );
+        return false;
+    };
     for (let attempt = 1; attempt <= SESSION_HANDOFF_TRIES; attempt += 1) {
-        await update({ sessionHandoff });
+        if (!(await sessionReady())) return boundWon(attempt);
+        const updated = await update({ sessionHandoff });
+        if (!updated && !(await sessionReady())) return boundWon(attempt);
         const orgId = await sessionOrgId();
         if (orgId === targetOrgId) return true;
         logger.warn(

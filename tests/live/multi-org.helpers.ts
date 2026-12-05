@@ -125,6 +125,7 @@ export async function signInWithOrg(page: Page, email: string, orgId: string): P
 }
 
 const SWITCH_ROUTE = "/api/auth/switch-org";
+const UPDATE_WAIT_MS = 15_000;
 
 /**
  * Picks an organization in the shell's select and returns the status of the switch request it sends. The switch 200 is
@@ -137,17 +138,33 @@ export async function pickOrg(page: Page, orgId: string): Promise<number> {
             new URL(response.url()).pathname === SWITCH_ROUTE &&
             response.request().method() === "POST",
     );
+    // CHAOS-14898: bounded. A page whose update() is a no-op (next-auth while its provider loads) sends no
+    // update at all; that must fail loud in 15 s, never hang the test to its timeout.
     const update = page.waitForResponse(
         (response) =>
             new URL(response.url()).pathname === "/api/auth/session" &&
             response.request().method() === "POST",
+        { timeout: UPDATE_WAIT_MS },
     );
-    // A refused switch sends no update: this wait then never settles, and must not fail the test.
+    // A refused switch sends no update: this wait then rejects at the bound, unread, and must not fail the test.
     update.catch(() => undefined);
     await page.locator("#org-switcher").selectOption(orgId);
     const status = (await answer).status();
     if (status === 200) {
-        expect((await update).status(), "the session update after the switch").toBe(200);
+        let sent: Awaited<typeof update> | null = null;
+        try {
+            sent = await update;
+        } catch (error) {
+            // Loud: the timeout won, the page never sent its update.
+            console.error(
+                `pickOrg: the page sent no session update (POST /api/auth/session) within ${UPDATE_WAIT_MS} ms after a 200 switch: ${String(error)}`,
+            );
+        }
+        expect(
+            sent,
+            `the page sent the session update within ${UPDATE_WAIT_MS} ms after the switch`,
+        ).not.toBeNull();
+        expect(sent!.status(), "the session update after the switch").toBe(200);
         // The select is disabled until the switch has confirmed the session (and applied the handoff again if a
         // read wrote the old organization back).
         await expect(page.locator("#org-switcher")).toBeEnabled();
