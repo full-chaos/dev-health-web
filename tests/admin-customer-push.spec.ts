@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
@@ -19,6 +21,24 @@ const PARTIAL_BATCH_ID = "batch-partial-1";
 // any test, with the stored sign-in; the timings are printed so a slow compile is visible, not silent.
 // The expect timeouts are NOT raised.
 const AUTH_STATE = "test-results/.auth/state.json";
+const SOURCE_BASE = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
+// Every source sub-route the spec opens: a route left out compiles on first visit inside a 30 s test.
+const WARM_ROUTES = [
+    SOURCE_BASE,
+    `${SOURCE_BASE}/batches`,
+    `${SOURCE_BASE}/batches/${COMPLETED_BATCH_ID}`,
+    `${SOURCE_BASE}/credentials`,
+    `${SOURCE_BASE}/credentials/new`,
+    `${SOURCE_BASE}/examples`,
+    `${SOURCE_BASE}/validate`,
+];
+
+// The URL router.push sets after a create: the overview of the new source. The form URL
+// .../customer-push/new must not match, or the wait ends before the create action answers.
+function sourceOverviewUrl(provider: string): RegExp {
+    return new RegExp(`/org/admin/integrations/${provider}/customer-push/(?!new$)[^/]+$`);
+}
+
 test.beforeAll(async ({ browser, baseURL }) => {
     // The hook has its own timeout (the 30 s test default would end it: the first CI run of this warm-up
     // spent 17 s + 15 s on two routes, and the hook failed, skipping every test in the first pass). This
@@ -26,8 +46,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     test.setTimeout(300_000);
     const context = await browser.newContext({ baseURL, storageState: AUTH_STATE });
     const page = await context.newPage();
-    const base = `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}`;
-    for (const route of [base, `${base}/batches`, `${base}/batches/${COMPLETED_BATCH_ID}`]) {
+    for (const route of WARM_ROUTES) {
         const startedAt = Date.now();
         const response = await page.goto(route, { waitUntil: "load", timeout: 120_000 });
         console.log(
@@ -36,6 +55,26 @@ test.beforeAll(async ({ browser, baseURL }) => {
         expect(response?.ok(), `warm-up of ${route} must answer 2xx`).toBe(true);
     }
     await context.close();
+});
+
+test.describe("Warm-up coverage", () => {
+    test("every customer-push source route the spec opens is in the warm-up list", () => {
+        const sourceRouteDir = path.resolve(
+            __dirname,
+            "../src/app/(app)/org/admin/integrations/[provider]/customer-push/[source_id]",
+        );
+        const pageRoutes = (readdirSync(sourceRouteDir, { recursive: true }) as string[])
+            .filter((entry) => path.basename(entry) === "page.tsx")
+            .map((entry) => path.dirname(entry).split(path.sep).join("/"))
+            .map((dir) =>
+                dir === "."
+                    ? SOURCE_BASE
+                    : `${SOURCE_BASE}/${dir.replace("[ingestion_id]", COMPLETED_BATCH_ID)}`,
+            )
+            .sort();
+        expect(pageRoutes.length).toBeGreaterThan(0);
+        expect(pageRoutes.filter((route) => !WARM_ROUTES.includes(route))).toEqual([]);
+    });
 });
 
 test.describe("Provider detail — mode cards (D3/D4)", () => {
@@ -80,7 +119,7 @@ test.describe("Create customer-push source", () => {
         // target route cold-compiles under next dev on the CI runner and
         // routinely exceeds the 5s expect timeout (same pattern as the
         // "empty state" test below).
-        await page.waitForURL(/\/org\/admin\/integrations\/linear\/customer-push\/[^/]+$/);
+        await page.waitForURL(sourceOverviewUrl("linear"));
         await expect(page.getByRole("heading", { name: "Linear e2e team" })).toBeVisible();
         await expect(
             page.getByText(`Customer-push source · ${teamKey}`, { exact: true }),
@@ -100,6 +139,36 @@ test.describe("Create customer-push source", () => {
         await expect(page.getByText(/already registered for system='github'/)).toBeVisible();
         // Stays on the form — no redirect on conflict.
         await expect(page).toHaveURL(/\/customer-push\/new$/);
+    });
+
+    test("the redirect wait does not accept the form URL while the create action has no answer", async ({
+        page,
+    }, testInfo) => {
+        const instanceKey = testInfo.retry === 0 ? "E2EH" : `E2EH-R${testInfo.retry}`;
+        let releaseCreate = () => {};
+        const createReleased = new Promise<void>((resolve) => {
+            releaseCreate = resolve;
+        });
+        await page.route("**/org/admin/integrations/jira/customer-push/new", async (route) => {
+            const request = route.request();
+            if (request.method() === "POST" && (request.postData() ?? "").includes(instanceKey)) {
+                await createReleased;
+            }
+            await route.continue();
+        });
+        await page.goto("/org/admin/integrations/jira/customer-push/new");
+        await page.locator("#customer-push-display-name").fill("Jira held create");
+        await page.locator("#customer-push-instance").fill(instanceKey);
+        await page.getByRole("button", { name: "Create customer-push source" }).click();
+
+        // The create action is held, so the page is still the form: a wait that matches it now is no wait.
+        await expect(page.getByRole("button", { name: "Creating..." })).toBeVisible();
+        expect(page.url()).toMatch(/\/customer-push\/new$/);
+        expect(sourceOverviewUrl("jira").test(page.url())).toBe(false);
+
+        releaseCreate();
+        await page.waitForURL(sourceOverviewUrl("jira"));
+        await expect(page.getByRole("heading", { name: "Jira held create" })).toBeVisible();
     });
 
     test("missing instance shows the design-doc validation copy client-side", async ({ page }) => {
@@ -172,6 +241,61 @@ test.describe("Credential creation — one-time token display (D9)", () => {
 });
 
 test.describe("Credential management — rotate/revoke", () => {
+    // The mock keeps rows for the whole run and has no delete route, so each call gives a new name (a retry
+    // never meets the row of an earlier attempt) and afterEach revokes the rows a cell left active.
+    let createdTokenNames: string[] = [];
+    const revokeConfirmTokenName = (retry: number): string => {
+        const name = `revoke-confirm-e2e-token ${retry}-${randomUUID().slice(0, 8)}`;
+        createdTokenNames.push(name);
+        return name;
+    };
+
+    test.afterEach(async ({ page }) => {
+        const names = createdTokenNames;
+        createdTokenNames = [];
+        if (names.length === 0) return;
+        const listResp = await page.request.get(
+            `/api/v1/admin/customer-push/sources/${SEEDED_SOURCE_ID}/tokens`,
+        );
+        expect(listResp.ok()).toBe(true);
+        const rows = (await listResp.json()) as Array<{
+            id: string;
+            name: string;
+            revoked_at: string | null;
+        }>;
+        for (const row of rows.filter((r) => names.includes(r.name) && !r.revoked_at)) {
+            const revokeResp = await page.request.post(
+                `/api/v1/admin/customer-push/tokens/${row.id}/revoke`,
+            );
+            expect(revokeResp.ok()).toBe(true);
+        }
+    });
+
+    async function createTokenViaForm(page: Page, name: string): Promise<void> {
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
+        );
+        await page.locator("#customer-push-token-name").fill(name);
+        await page.getByRole("button", { name: "Create credential" }).click();
+        await expect(page.getByText(`${name} — token created`)).toBeVisible();
+        await page.getByRole("button", { name: "Done" }).click();
+    }
+
+    async function revokeViaConfirmDialog(page: Page, name: string): Promise<void> {
+        // "Done" returns to the create form, not the list — navigate there
+        // explicitly to find the row for the token just created.
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
+        );
+        const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        await row.getByRole("button", { name: "Revoke" }).click();
+        await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
+        await row.getByRole("button", { name: "Revoke" }).last().click();
+
+        await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
+        await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
+        await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
+    }
     test("rotate shows a new one-time token; revoke disables the row", async ({ page }) => {
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
@@ -195,34 +319,24 @@ test.describe("Credential management — rotate/revoke", () => {
         await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
     });
 
-    test("revoke via confirm dialog disables the row", async ({ page }) => {
+    test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
         // Create a fresh token for this test — the seeded token may already
         // be revoked by the "rotate" test above (shared MSW mock state
         // across tests in this file), which would make its Revoke button
         // permanently disabled and hang this test's click.
-        await page.goto(
-            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
-        );
-        await page.locator("#customer-push-token-name").fill("revoke-confirm-e2e-token");
-        await page.getByRole("button", { name: "Create credential" }).click();
-        await expect(page.getByText("revoke-confirm-e2e-token — token created")).toBeVisible();
-        await page.getByRole("button", { name: "Done" }).click();
+        const name = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await revokeViaConfirmDialog(page, name);
+    });
 
-        // "Done" returns to the create form, not the list — navigate there
-        // explicitly to find the row for the token just created.
-        await page.goto(
-            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
-        );
-        const row = page.locator('[data-testid^="token-row-"]', {
-            hasText: "revoke-confirm-e2e-token",
-        });
-        await row.getByRole("button", { name: "Revoke" }).click();
-        await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
-        await row.getByRole("button", { name: "Revoke" }).last().click();
-
-        await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
-        await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
-        await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
+    test("the revoke flow finds only its own row when an earlier attempt left one", async ({
+        page,
+    }, testInfo) => {
+        // The mock keeps rows across retries: an earlier attempt that failed after its create left a row.
+        await createTokenViaForm(page, revokeConfirmTokenName(testInfo.retry));
+        const name = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await revokeViaConfirmDialog(page, name);
     });
 });
 
@@ -348,7 +462,7 @@ test.describe("Ingest status — batch list + drilldown", () => {
         // reading page.url() after a generic visibility assertion — pins
         // down the provider segment so a misrouted redirect fails loudly
         // here instead of silently reusing a stale/wrong URL below.
-        await page.waitForURL(/\/org\/admin\/integrations\/jira\/customer-push\/[^/]+$/);
+        await page.waitForURL(sourceOverviewUrl("jira"));
         await expect(page.getByRole("heading", { name: "Jira e2e project" })).toBeVisible();
         const sourceUrl = page.url();
 
