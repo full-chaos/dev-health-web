@@ -29,6 +29,11 @@ Deployment confidence and risk assessment. Surfaces three timeseries measures �
 
 **Fetcher:** `fetchRiskMetrics` (`src/lib/testops/fetchers.ts`)
 
+**Incomplete test runs:** the Release Confidence tile caption adds the note of the served `testReportCompleteness`
+("Overall confidence score for deployments · Incomplete: 1 of 4 runs partial, ...") when the runs behind its test pass
+rate hold a partial run, an unmarked run (not known to be complete) or a repository day not measured. All three at 0,
+or no counts served, adds no note. The score is unchanged.
+
 ---
 
 ### `/testops/coverage`
@@ -95,6 +100,12 @@ Test suite health. Tracks pass rate, failure rate, flake rate, and P95 suite dur
 
 **Fetcher:** `fetchTestOpsData` (`src/lib/testops/fetchers.ts`) — returns `testOpsData.tests`
 
+**Window tiles:** `fetchTestWindow` (`testopsTestWindow`) serves the window coverage, pass, failure and flake rates
+and `reportCompleteness`, the runs behind those rates. When it has partial runs, unmarked runs or repository days not
+measured, the Pass Rate, Failure Rate and Flake Rate tiles add the same note after their caption (" · Incomplete: 1 of 4
+runs partial, 1 of 4 runs not known to be complete, 1 repository day not measured"). The rates are unchanged; missing
+is never read as complete.
+
 **Incomplete days:** the Pass rate and Suite duration trend charts draw a muted band behind each day whose runs are
 not known to be complete, and the tooltip of that day says why ("Incomplete: 1 of 4 runs partial, ..."). The band comes
 from the served `reportCompleteness` of the bucket (`partialRuns`, `unmarkedRuns`, `unmeasuredDays`); a day with all
@@ -129,7 +140,7 @@ type BreakdownResult = {
 };
 ```
 
-GraphQL queries are defined in `src/lib/testops/queries.ts` (`TESTOPS_PIPELINE_QUERY`, `TESTOPS_COVERAGE_QUERY`, `TESTOPS_RISK_QUERY`).
+GraphQL queries are defined in `src/lib/testops/queries.ts` (`TESTOPS_PIPELINE_QUERY`, `TESTOPS_COVERAGE_QUERY`, `TESTOPS_RISK_QUERY`, `TESTOPS_TEST_WINDOW_QUERY`). The note text of every report completeness count is `incompleteNote` in `src/lib/testops/reportCompleteness.ts`.
 
 Measure metadata (labels, units, good-direction) is centralised in `src/lib/testops/constants.ts` as `TESTOPS_MEASURES`.
 

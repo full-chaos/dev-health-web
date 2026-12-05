@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { ReportCompletenessSchema } from "@/lib/graphql/schemas/analytics";
+
 /**
  * The window numbers of the TestOps Tests tab: the answer of `testopsTestWindow`.
  *
@@ -27,6 +29,8 @@ export const TestWindowResultSchema = z.object({
     failureRatePct: z.number().nullable(),
     flakeRatePct: z.number().nullable(),
     filterEmptyReason: z.string().nullish(),
+    // The partial and unmarked runs behind the rates; absent when the operation does not select it (no note, never "complete").
+    reportCompleteness: ReportCompletenessSchema.nullish(),
 });
 
 export type TestWindowResult = z.infer<typeof TestWindowResultSchema>;

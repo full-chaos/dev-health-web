@@ -21,6 +21,7 @@ import { isFiniteNumber, normalizePercent } from "@/lib/guards/numbers";
 import { NoOwnedRepositoriesState } from "@/components/testops/NoOwnedRepositoriesState";
 import { NO_OWNED_REPOSITORIES } from "../testOpsEvidence";
 import { teamOwnsNoRepository } from "@/lib/metrics/filterEmptyReason";
+import { withIncompleteNote } from "@/lib/testops/reportCompleteness";
 
 type RiskPageProps = {
     searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -190,7 +191,10 @@ export default async function RiskPage({ searchParams }: RiskPageProps) {
                     delta={riskData.confidence_delta}
                     polarity="higherIsBetter"
                     spark={riskData.confidence_spark}
-                    caption="Overall confidence score for deployments"
+                    caption={withIncompleteNote(
+                        "Overall confidence score for deployments",
+                        riskData.test_report_completeness,
+                    )}
                     {...stateTile}
                 />
                 <MetricCard

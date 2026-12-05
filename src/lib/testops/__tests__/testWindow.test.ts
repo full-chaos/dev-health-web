@@ -133,3 +133,53 @@ describe("testWindowTiles", () => {
         expect(failed.map((t) => t.note)).toEqual(Array(5).fill("Test window could not be loaded"));
     });
 });
+
+describe("testWindowTiles: report completeness of the runs behind the rates (CHAOS-14944)", () => {
+    const counts = (
+        reportRuns: number,
+        partialRuns: number,
+        unmarkedRuns: number,
+        unmeasuredDays: number,
+    ) => ({ reportRuns, partialRuns, unmarkedRuns, unmeasuredDays });
+    const coveredBy = "of the 1.2% of completed runs that report tests";
+    const notes = (over: Record<string, unknown>) =>
+        testWindowTiles(TestWindowResultSchema.parse(served(over)), {}).map((t) => [t.id, t.note]);
+
+    it("keeps the served counts", () => {
+        const parsed = TestWindowResultSchema.parse(
+            served({ reportCompleteness: counts(4, 1, 1, 1) }),
+        );
+        expect(parsed.reportCompleteness).toEqual(counts(4, 1, 1, 1));
+    });
+
+    it("names a partial run, an unmarked run and a day not measured on the three rate tiles", () => {
+        const incomplete =
+            "Incomplete: 1 of 4 runs partial, 1 of 4 runs not known to be complete, 1 repository day not measured";
+        expect(notes({ reportCompleteness: counts(4, 1, 1, 1) })).toEqual([
+            ["TEST_COVERAGE", "878 of 71,657 completed runs report tests · partial"],
+            ["TEST_PASS_RATE", `${coveredBy} · ${incomplete}`],
+            ["TEST_FAILURE_RATE", `${coveredBy} · ${incomplete}`],
+            ["TEST_FLAKE_RATE", `${coveredBy} · ${incomplete}`],
+            ["TEST_SKIPPED", "not in the pass rate"],
+        ]);
+    });
+
+    it("names an unmarked run alone, and only the days not measured when no run is counted", () => {
+        expect(notes({ reportCompleteness: counts(3, 0, 1, 0) })[1][1]).toBe(
+            `${coveredBy} · Incomplete: 1 of 3 runs not known to be complete`,
+        );
+        expect(notes({ reportCompleteness: counts(0, 0, 0, 2) })[1][1]).toBe(
+            `${coveredBy} · Incomplete: 2 repository days not measured`,
+        );
+    });
+
+    it("control: every run complete on measured days, or no counts served, adds no note", () => {
+        for (const over of [{ reportCompleteness: counts(5, 0, 0, 0) }, {}]) {
+            expect(
+                notes(over)
+                    .slice(1, 4)
+                    .map(([, note]) => note),
+            ).toEqual(Array(3).fill(coveredBy));
+        }
+    });
+});

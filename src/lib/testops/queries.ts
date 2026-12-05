@@ -61,6 +61,8 @@ export const TESTOPS_RISK_QUERY = `
 query TestOpsRisk($orgId: String!, $input: TestOpsRiskInput!) {
   testopsRisk(orgId: $orgId, input: $input) {
     releaseConfidence
+    releaseConfidencePartial
+    releaseConfidenceUnknownFactors
     qualityDragHours
     pipelineStability
     timeseries {
@@ -94,6 +96,12 @@ query TestOpsRisk($orgId: String!, $input: TestOpsRiskInput!) {
     }
     stabilityDelta
     filterEmptyReason
+    testReportCompleteness {
+      reportRuns
+      partialRuns
+      unmarkedRuns
+      unmeasuredDays
+    }
   }
 }
 `;
@@ -147,8 +155,8 @@ query TestOpsJobFailures($orgId: String!, $input: TestOpsJobFailuresInput!) {
 `;
 
 // Test data coverage and the window pass, failure and flake rates of the Tests tab.
-// The text is registered on the API side; nothing renders it yet. The rates and `sharePct` are
-// percents (0 to 100); null means nothing to divide by, never 0.
+// The text is registered on the API side. The rates and `sharePct` are percents (0 to 100); null
+// means nothing to divide by, never 0. reportCompleteness: the partial and unmarked runs behind the rates.
 export const TESTOPS_TEST_WINDOW_QUERY = `
 query TestOpsTestWindow($orgId: String!, $input: TestOpsTestWindowInput!) {
   testopsTestWindow(orgId: $orgId, input: $input) {
@@ -170,6 +178,12 @@ query TestOpsTestWindow($orgId: String!, $input: TestOpsTestWindowInput!) {
     failureRatePct
     flakeRatePct
     filterEmptyReason
+    reportCompleteness {
+      reportRuns
+      partialRuns
+      unmarkedRuns
+      unmeasuredDays
+    }
   }
 }
 `;
