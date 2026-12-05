@@ -8,7 +8,7 @@ import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
 import { supersedeKey } from "@/lib/sessionSupersede";
-import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
+import { ISSUER, eddsaFetch, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-14946-handoff-terminal-test-secret";
 const COOKIE = "authjs.session-token";
@@ -38,7 +38,9 @@ vi.mock("@/lib/redis", () => {
 });
 
 // The real logger with its warn / error events recorded (child loggers too). A recorder only: it decides nothing.
-const { events } = vi.hoisted(() => ({ events: [] as { level: string; event?: string }[] }));
+const { events } = vi.hoisted(() => ({
+    events: [] as { level: string; event?: string; reason?: string; keys: string[] }[],
+}));
 vi.mock("@/lib/logger", async (importOriginal) => {
     const real = await importOriginal<typeof import("@/lib/logger")>();
     const record = (target: object): object =>
@@ -51,10 +53,12 @@ vi.mock("@/lib/logger", async (importOriginal) => {
                     return (...args: unknown[]) => record(fn.apply(t, args) as object);
                 if (prop !== "warn" && prop !== "error") return value;
                 return (...args: unknown[]) => {
-                    const event = (args[0] as { event?: unknown } | undefined)?.event;
+                    const fields = (args[0] ?? {}) as { event?: unknown; reason?: unknown };
                     events.push({
                         level: prop,
-                        event: typeof event === "string" ? event : undefined,
+                        event: typeof fields.event === "string" ? fields.event : undefined,
+                        reason: typeof fields.reason === "string" ? fields.reason : undefined,
+                        keys: Object.keys(fields).sort(),
                     });
                     return fn.apply(t, args);
                 };
@@ -430,10 +434,42 @@ describe("Astra round web-2156 r2: a delegated bearer needs a live administrator
             imp_expires_at: now + 10 * 60 * 1000,
             impersonated_user_id: "target-1",
         });
-        const session = await proxyRead(cookie);
+        events.length = 0;
+        const lines: string[] = [];
+        const session = await auth({
+            request: new Request(`${ORIGIN}/dashboard`, { headers: { cookie } }),
+            onSessionCookies: (setCookies) => lines.push(...setCookies),
+        });
         expect(bearerOf(session, delegated), "the read serves no delegated bearer").toBe(
             "no bearer",
         );
+        const pair = lines
+            .map((line) => line.split(";")[0])
+            .find((p) => p.startsWith(`${COOKIE}=`) && p.length > COOKIE.length + 1);
+        const written = pair
+            ? await decode({ secret: SECRET, salt: COOKIE, token: pair.slice(COOKIE.length + 1) })
+            : null;
+        const stopEvents = events.filter((e) => e.event === "impersonation_stop_not_recorded");
+        expect(
+            {
+                delegation: written
+                    ? written.imp_access_token === undefined
+                        ? "dropped"
+                        : "kept"
+                    : "no cookie written",
+                error: written?.error,
+                reasons: stopEvents.map((e) => e.reason),
+                idKeys: stopEvents.flatMap((e) =>
+                    e.keys.filter((k) => k === "sid" || k === "delegation_id"),
+                ),
+            },
+            "the delegation is dropped as no usable administrator credential",
+        ).toEqual({
+            delegation: "dropped",
+            error: "user_invalid",
+            reasons: ["no_administrator_credential"],
+            idKeys: [],
+        });
     });
 });
 
@@ -506,5 +542,86 @@ describe("acp split ruling: a status 403 ends the delegation and keeps the admin
             adminKept: true,
             error: undefined,
         });
+    });
+});
+
+describe("acp gate ruling: a transient refresh error withholds the bearer and keeps the delegation", () => {
+    it("R2-T: a transient refresh 503 with a valid delegated token serves no bearer and keeps the delegation; the next good refresh serves it again", async () => {
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            // Inside the refresh lead: this read refreshes.
+            expires_at: t0 + 60 * 1000,
+            last_validated: t0,
+            imp_access_token: delegated,
+            imp_expires_at: t0 + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/auth/refresh") return json({ detail: "unavailable" }, 503);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const lines: string[] = [];
+        const first = await auth({
+            request: new Request(`${ORIGIN}/dashboard`, { headers: { cookie } }),
+            onSessionCookies: (setCookies) => lines.push(...setCookies),
+        });
+        expect(bearerOf(first, delegated), "the back-off read serves no bearer").toBe("no bearer");
+        const pair = lines
+            .map((line) => line.split(";")[0])
+            .find((p) => p.startsWith(`${COOKIE}=`) && p.length > COOKIE.length + 1);
+        expect(pair, "the back-off read is written").toBeDefined();
+        const backedOff = await decode({
+            secret: SECRET,
+            salt: COOKIE,
+            token: pair!.slice(COOKIE.length + 1),
+        });
+        expect(
+            {
+                delegation: backedOff?.imp_access_token === delegated ? "kept" : "dropped",
+                error: backedOff?.error,
+                refresh: backedOff?.refresh_token,
+            },
+            "a transient error keeps the delegation for the retry",
+        ).toEqual({ delegation: "kept", error: "refresh_unavailable", refresh: "refresh-admin-1" });
+
+        // After the back-off the refresh answers with a new pair: the delegated bearer is served again.
+        vi.setSystemTime(t0 + 2 * 60 * 1000);
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/refresh": () =>
+                    json(
+                        {
+                            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+                            refresh_token: "refresh-admin-2",
+                            expires_in: 1800,
+                        },
+                        200,
+                    ),
+                "/api/v1/admin/impersonate/status": () =>
+                    json(
+                        {
+                            is_impersonating: true,
+                            target_user_id: "target-1",
+                            target_org_id: "org-2",
+                        },
+                        200,
+                    ),
+            }),
+        );
+        const second = await proxyRead(pair!);
+        expect(
+            bearerOf(second, delegated),
+            "the read after a good refresh serves the delegated bearer",
+        ).toBe("the delegated bearer");
     });
 });
