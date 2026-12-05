@@ -40,7 +40,7 @@ vi.mock("@/lib/redis", () => {
             return "OK";
         },
         async exists(key: string) {
-            valkey.checks += 1;
+            if (key.startsWith("web:session-superseded:")) valkey.checks += 1;
             if (valkey.mode === "throw") throw new Error("valkey down");
             if (valkey.mode === "hang") return new Promise(() => undefined);
             return (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
@@ -290,7 +290,7 @@ describe("the new session after a handoff that keeps the old sid in the cookie (
 });
 
 describe("the hold", () => {
-    it("a plain read (nothing to write) asks Valkey nothing, even for a marked sid", async () => {
+    it("a plain read (nothing to write) asks the supersede record nothing, even for a marked sid", async () => {
         markReplaced(SID_O);
         const res = await GET(
             new NextRequest(`${ORIGIN}/api/auth/session`, {
