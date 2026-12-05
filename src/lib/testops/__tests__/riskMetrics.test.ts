@@ -30,3 +30,17 @@ describe("mapRiskMetricsPayload: qualityDragPartial", () => {
         expect(mapped?.quality_drag_partial).toBeUndefined();
     });
 });
+
+describe("mapRiskMetricsPayload: testReportCompleteness (CHAOS-14944)", () => {
+    it("carries the report completeness of the runs behind the test pass rate", () => {
+        const served = { reportRuns: 4, partialRuns: 1, unmarkedRuns: 1, unmeasuredDays: 1 };
+        const mapped = mapRiskMetricsPayload(payload({ testReportCompleteness: served }));
+        expect(mapped?.test_report_completeness).toEqual(served);
+    });
+
+    it("control: a payload without the counts maps to no counts, never to complete", () => {
+        const mapped = mapRiskMetricsPayload(payload());
+        expect(mapped).not.toBeNull();
+        expect(mapped?.test_report_completeness).toBeUndefined();
+    });
+});
