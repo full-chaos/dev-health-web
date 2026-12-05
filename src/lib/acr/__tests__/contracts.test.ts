@@ -97,7 +97,7 @@ describe("ACR REST contract boundary", () => {
             "schemas/token_exchange_response.v1.schema.json",
         ]);
         expect(JSON.stringify(manifest)).not.toMatch(/generated_at|timestamp|created_at/u);
-        expect(manifest.source_commit).toBe("ff4ae5908c73c740da7e57fce384ec1871f67493");
+        expect(manifest.source_commit).toBe("0630584fa4f1aa81d646e3e711ba2fac1d0696eb");
     });
 
     it("accepts every committed golden with its paired Draft 2020-12 schema", () => {
