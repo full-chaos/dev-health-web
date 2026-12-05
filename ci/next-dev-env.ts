@@ -31,3 +31,20 @@ export function e2eAuthEnv(mockOrigin: string): Record<string, string> {
         NODE_OPTIONS: base.includes(authIssuerOption) ? base : `${base} ${authIssuerOption}`,
     };
 }
+
+/**
+ * CHAOS-14923: capture of a `next dev` server's output. With E2E_CAPTURE_DIR set (the e2e-onboarding job
+ * sets it), the server's output goes to the job log AND to `$E2E_CAPTURE_DIR/dev-server-<name>.log`, which the job
+ * uploads. Without it the command and the default (ignored) stdout are unchanged. The output is next's own
+ * request and compile lines; nothing here prints the environment.
+ */
+export function captureDevServer(
+    command: string,
+    name: string,
+): { command: string; stdout: "pipe" | "ignore" } {
+    if (!process.env.E2E_CAPTURE_DIR) return { command, stdout: "ignore" };
+    return {
+        command: `mkdir -p "$E2E_CAPTURE_DIR" && ( ${command} ) 2>&1 | tee -a "$E2E_CAPTURE_DIR/dev-server-${name}.log"`,
+        stdout: "pipe",
+    };
+}

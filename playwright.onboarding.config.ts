@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { e2eAuthEnv } from "./ci/next-dev-env";
+import { captureDevServer, e2eAuthEnv } from "./ci/next-dev-env";
 
 /**
  * Guided first-run onboarding E2E config (CHAOS-2670 / CHAOS-2679).
@@ -16,6 +16,7 @@ import { e2eAuthEnv } from "./ci/next-dev-env";
  */
 
 const isCI = process.env.CI === "true" || process.env.CI === "1";
+const devServer = captureDevServer("npm run dev -- --hostname 127.0.0.1 --port 3003", "onboarding");
 const resultsDirectory = process.env.PLAYWRIGHT_RESULTS_DIR ?? "test-results/playwright/onboarding";
 const htmlReportDirectory =
     process.env.PLAYWRIGHT_HTML_REPORT ?? "test-results/playwright-html/onboarding";
@@ -79,10 +80,11 @@ export default defineConfig({
         {
             // Single guided dev server (flag on). An isolated .next dir keeps its
             // build artifacts away from the default suite's server.
-            command: "npm run dev -- --hostname 127.0.0.1 --port 3003",
+            command: devServer.command,
             url: "http://127.0.0.1:3003",
             reuseExistingServer: !process.env.CI,
             timeout: 120_000,
+            stdout: devServer.stdout,
             env: {
                 ...e2eAuthEnv("http://127.0.0.1:8002"),
                 PLAYWRIGHT_TEST: "true",
