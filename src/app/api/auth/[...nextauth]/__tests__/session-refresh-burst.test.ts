@@ -34,12 +34,15 @@ const store = {
 };
 
 function pairAnswer(refresh: string): Response {
+    // exp - iat = the lifetime exactly (web refuses a token longer than the 60 min ceiling).
+    const iat = inSeconds(0);
+    const exp = iat + store.lifetimeS;
     return new Response(
         JSON.stringify({
-            access_token: mint({ exp: inSeconds(store.lifetimeS) }),
+            access_token: mint({ iat, exp }),
             refresh_token: refresh,
             expires_in: store.lifetimeS,
-            session_access_token: mint({ aud: "auth-service", exp: inSeconds(store.lifetimeS) }),
+            session_access_token: mint({ aud: "auth-service", iat, exp }),
             user: {
                 id: "user-1",
                 email: "u@example.test",
@@ -157,6 +160,10 @@ describe("a burst of session reads inside the refresh lead (CHAOS-14908)", () =>
                 { a: a.user, b: b.user, late: late.user, after: after.user },
                 "every read names the user",
             ).toEqual({ a: "user-1", b: "user-1", late: "user-1", after: "user-1" });
+            expect(
+                { a: a.error, b: b.error, late: late.error, after: after.error },
+                "no read carries a session error",
+            ).toEqual({ a: undefined, b: undefined, late: undefined, after: undefined });
             expect(store.reuse, "no refresh credential reuse (family revoked)").toBe(0);
             expect(bCalls, "read B (a just-rotated pair) makes no refresh call").toBe(0);
         },
