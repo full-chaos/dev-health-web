@@ -151,3 +151,23 @@ describe("a social credential made only of whitespace is unset (CHAOS-14941)", (
         expect(listed).toEqual(["google"]);
     });
 });
+
+describe("the skip warn names the provider and the missing half only (CHAOS-14941 Q3)", () => {
+    it("a half-set provider's warn holds no credential value", async () => {
+        clearSocialEnv();
+        vi.stubEnv("AUTH_GITHUB_ID", "fixture-github-client-q3");
+
+        await registeredAndListed();
+
+        const github = warnings.filter(
+            (warning) => (warning.fields as { provider?: string }).provider === "github",
+        );
+        expect(github).toHaveLength(1);
+        expect(github[0]?.fields).toEqual({
+            module: "social-providers",
+            provider: "github",
+            missing: "secret",
+        });
+        expect(JSON.stringify(github[0])).not.toContain("fixture-github-client-q3");
+    });
+});
