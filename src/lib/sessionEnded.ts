@@ -74,5 +74,3 @@ export async function isSessionEnded(sid: string | undefined): Promise<boolean> 
     if (!redis) return Boolean(unavailable("check", "no_client"));
     return (await bounded("check", () => redis.exists(endedKey(sid)))) === 1;
 }
-
-/** For tests: forget the warning throttle. */

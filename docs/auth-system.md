@@ -175,8 +175,9 @@ Ops session and clears this browser's cookie, but a copy of the JWT cookie stays
 expiry. So the revoke route (`/api/auth/revoke-session`), after the Ops logout answered 200, marks the
 ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX 120`
 (`src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
-read (`GET /api/auth/session`, the proxy read) checks it; a marked session serves no session and
-clears the cookie. After the mark the periodic validation ends a replay: a read in which the backend
+read (`GET /api/auth/session`, the proxy read) and every update (`POST /api/auth/session`, the
+public `update()` call, which an old cookie with its csrf token can reach) checks it; a marked session
+serves no session and clears the cookie. After the mark the periodic validation ends a replay: a read in which the backend
 refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
 sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
 later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
