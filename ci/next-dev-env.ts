@@ -32,11 +32,15 @@ export function e2eAuthEnv(mockOrigin: string): Record<string, string> {
     };
 }
 
+const gcClockOption = `--import ${pathToFileURL(path.resolve(__dirname, "gc-clock.mjs")).href}`;
+
 /**
  * CHAOS-14923: capture of a `next dev` server's output. With E2E_CAPTURE_DIR set (the e2e-onboarding job
  * sets it), the server's output goes to the job log AND to `$E2E_CAPTURE_DIR/dev-server-<name>.log`, which the job
  * uploads. Without it the command and the default (ignored) stdout are unchanged. The output is next's own
- * request and compile lines; nothing here prints the environment.
+ * request and compile lines; nothing here prints the environment. The server also gets the ci/gc-clock.mjs
+ * preload (it turns on --trace-gc, which NODE_OPTIONS refuses) added to its existing NODE_OPTIONS, never replacing
+ * them, so GC pauses can be lined up with the request log.
  */
 export function captureDevServer(
     command: string,
@@ -44,7 +48,7 @@ export function captureDevServer(
 ): { command: string; stdout: "pipe" | "ignore" } {
     if (!process.env.E2E_CAPTURE_DIR) return { command, stdout: "ignore" };
     return {
-        command: `mkdir -p "$E2E_CAPTURE_DIR" && ( ${command} ) 2>&1 | tee -a "$E2E_CAPTURE_DIR/dev-server-${name}.log"`,
+        command: `mkdir -p "$E2E_CAPTURE_DIR" && export NODE_OPTIONS="\${NODE_OPTIONS:-} ${gcClockOption}" && ( ${command} ) 2>&1 | tee -a "$E2E_CAPTURE_DIR/dev-server-${name}.log"`,
         stdout: "pipe",
     };
 }
