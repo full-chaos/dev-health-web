@@ -344,7 +344,7 @@
         "sentry": 0
     },
     "src/lib/sessionHandoffApply.ts": {
-        "log": 1,
+        "log": 2,
         "sentry": 0
     },
     "src/lib/signOutEverywhere.ts": {

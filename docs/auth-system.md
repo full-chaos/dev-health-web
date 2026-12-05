@@ -141,7 +141,12 @@ update retry and then routes by the backend's onboarding state: only the plain-r
 Guards: `src/app/api/auth/[...nextauth]/__tests__/session-read-race.test.ts`,
 `session-lifetime.test.ts`, `session-handoff-reapply.test.ts`,
 `src/lib/__tests__/authBrowserSession.test.ts`, `src/lib/__tests__/sessionHandoffApply.test.ts`,
-`src/components/navigation/OrgSwitcher.test.tsx`.
+`src/components/navigation/OrgSwitcher.test.tsx`. A switch made while next-auth's session provider is still loading (right after the page loaded)
+would get a no-op from `update()` (next-auth returns without a request while loading, CHAOS-14898):
+the switcher waits on the provider's real state (status leaving "loading"), before each update and
+after an update that answered nothing, bounded at 15 s; when the bound wins it logs one error
+(`reason: "session_provider_loading_bound"`) and shows the same "Could not switch organization"
+error. It calls the `update()` of the latest render, since an earlier one keeps the loading state.
 
 **Raw session reads.** Browser code reads `/api/auth/session` through the next-auth client only
 (`useSession`, `getSession`, `update()`), whose calls are queued per tab. Two raw readers remain and

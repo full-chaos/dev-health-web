@@ -31,9 +31,10 @@ const mockRefresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mockRefresh }) }));
 
 vi.mock("next-auth/react", () => {
-    const update = async () => {
-        // The real client: a no-op while the provider is loading.
-        if (provider.state.status === "loading") {
+    // As the real client: each render's update() closes over that render's `loading` and is a no-op
+    // while it was loading, so a caller must use the update() of a later render.
+    const updateFor = (loading: boolean) => async () => {
+        if (loading) {
             provider.state.noOpUpdates += 1;
             return undefined;
         }
@@ -42,6 +43,7 @@ vi.mock("next-auth/react", () => {
         provider.emit();
         return { user: { org_id: provider.state.orgId }, expires: "e" };
     };
+    const updates = { loading: updateFor(true), ready: updateFor(false) };
     return {
         useSession: () => {
             const status = useSyncExternalStore(
@@ -52,7 +54,7 @@ vi.mock("next-auth/react", () => {
             return {
                 status,
                 data: status === "loading" ? null : { user: { org_id: provider.state.orgId } },
-                update,
+                update: status === "loading" ? updates.loading : updates.ready,
             };
         },
         getSession: async () => ({ user: { org_id: provider.state.orgId }, expires: "e" }),
@@ -85,7 +87,10 @@ describe("OrgSwitcher right after page load (CHAOS-14898)", () => {
             ),
         );
     });
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
 
     it("a switch made while the session provider is still loading waits, then switches once with no error", async () => {
         render(<OrgSwitcher />);
@@ -103,5 +108,17 @@ describe("OrgSwitcher right after page load (CHAOS-14898)", () => {
             0,
         );
         expect(provider.state.realUpdates).toBe(1);
+    });
+
+    it("a provider that never leaves loading: after the 15 s bound the existing error, no update, no hang", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+        render(<OrgSwitcher />);
+        fireEvent.change(await screen.findByLabelText(/organization/i), {
+            target: { value: "org-data" },
+        });
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(await screen.findByText("Could not switch organization")).toBeInTheDocument();
+        expect(provider.state.noOpUpdates + provider.state.realUpdates).toBe(0);
+        expect(mockRefresh).not.toHaveBeenCalled();
     });
 });
