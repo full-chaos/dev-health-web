@@ -182,7 +182,8 @@ export function delegatedExpired(token: JWT, now: number): boolean {
     return !Number.isFinite(expiresAt) || now >= expiresAt;
 }
 
-function adminBearerLive(token: JWT, now: number): boolean {
+/** The administrator's own access token is present and not expired. */
+export function adminBearerLive(token: JWT, now: number): boolean {
     if (typeof token.access_token !== "string" || !token.access_token) return false;
     const expiresAt = token.expires_at as number | undefined;
     return expiresAt === undefined || now < expiresAt;
@@ -271,11 +272,13 @@ export function endImpersonationForRefusedSession(token: JWT): void {
 }
 
 /**
- * A delegation held with neither administrator credential belongs to a refused session (only the terminal arms drop
- * both; a refresh back-off keeps the refresh token). It ends at once and keeps a terminal error. True when it ended.
+ * A delegation held with no live administrator credential (no live access token and no refresh token: only the
+ * terminal arms drop both, a refresh back-off keeps the refresh token, an access-only pair can expire) ends at once
+ * and keeps a terminal error. True when it ended.
  */
-export function endDelegationWithoutAdmin(token: JWT): boolean {
-    if (!isImpersonatingToken(token) || token.access_token || token.refresh_token) return false;
+export function endDelegationWithoutAdmin(token: JWT, now: number): boolean {
+    if (!isImpersonatingToken(token) || token.refresh_token || adminBearerLive(token, now))
+        return false;
     impersonationLogger.error(
         {
             event: "impersonation_stop_not_recorded",
@@ -289,6 +292,47 @@ export function endDelegationWithoutAdmin(token: JWT): boolean {
     dropImpersonation(token);
     if (!TERMINAL_SESSION_ERRORS.has(token.error)) token.error = "user_invalid";
     return true;
+}
+
+/**
+ * THE serve gate (CHAOS-14946): a delegated bearer is served only while the administrator's own bearer is live and the
+ * session carries no error (a refusal of validation or of the status read leaves user_invalid).
+ */
+export function delegatedBearerServable(token: JWT, now: number): boolean {
+    return !token.error && adminBearerLive(token, now);
+}
+
+/**
+ * The jwt drop of a delegation the serve gate refuses, by reason, so the cookie loses it: a terminal error ends it as a
+ * refused session, no live administrator credential as endDelegationWithoutAdmin. A transient error keeps it (the
+ * gate serves no bearer meanwhile). True when it ended.
+ */
+export function endDelegationNotServable(token: JWT, now: number): boolean {
+    if (!isImpersonatingToken(token) || delegatedBearerServable(token, now)) return false;
+    if (TERMINAL_SESSION_ERRORS.has(token.error)) {
+        endImpersonationForRefusedSession(token);
+        return true;
+    }
+    return endDelegationWithoutAdmin(token, now);
+}
+
+/**
+ * The status read with the administrator bearer was refused by policy (403), not as a refused principal (401): the
+ * delegation ends (the floor moves) and the administrator session stays. One event; no token or session id.
+ */
+export function endImpersonationForStatusForbidden(token: JWT): void {
+    if (!isImpersonatingToken(token)) return;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "status_forbidden",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
+    dropImpersonation(token);
 }
 
 type Rotated = Extract<RefreshResult, { kind: "rotated" }>;

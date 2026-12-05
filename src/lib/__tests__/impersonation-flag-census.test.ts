@@ -55,7 +55,7 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     // The session callback writes the session field from the accessor; the status merge reads
     // the backend answer (end or display only); requireRole / requireSuperuser read the field.
     "src/lib/auth.ts": [
-        "if (status?.is_impersonating === false) {",
+        "} else if (status?.is_impersonating === false) {",
         "} else if (status?.is_impersonating === true && isImpersonatingToken(token)) {",
         "session.user.is_impersonating = impersonating;",
         "is_impersonating: impersonating,",
@@ -214,7 +214,10 @@ describe("impersonation flag census (D6720)", () => {
 
     it("the data-call bearer: an ended delegated token serves none, never the admin's", () => {
         const auth = readFileSync(path.join(ROOT, "src/lib/auth.ts"), "utf8");
-        expect(auth).toContain("if (impersonating && delegatedExpired(token, Date.now())) {");
+        // CHAOS-14946: the one serve gate (an ended delegated token, or no live administrator bearer, or an error).
+        expect(auth).toContain(
+            "(delegatedExpired(token, servedAt) || !delegatedBearerServable(token, servedAt))",
+        );
         expect(auth).toContain(
             "session.access_token = (delegated ?? token.access_token) as string;",
         );

@@ -16,19 +16,31 @@ import { getClientIpFromEnv } from "@/lib/client-ip";
 import { getServerEnv } from "@/lib/config";
 import { configuredSocialProviders, type ConfiguredSocialProvider } from "@/lib/socialProviders";
 import { resolveActiveOrgId } from "@/lib/impersonation";
-import { applyBackendValidationMemo, VALIDATION_INTERVAL_MS } from "@/lib/authValidationMemo";
-import { forgetImpersonationStatus, readImpersonationStatus } from "@/lib/impersonationStatusMemo";
+import {
+    applyBackendValidationMemo,
+    refuseSession,
+    VALIDATION_INTERVAL_MS,
+} from "@/lib/authValidationMemo";
+import {
+    forgetImpersonationStatus,
+    IMPERSONATION_STATUS_FORBIDDEN,
+    IMPERSONATION_STATUS_REFUSED,
+    readImpersonationStatus,
+} from "@/lib/impersonationStatusMemo";
 import {
     admitPairWrite,
     clearHandoffUnconfirmed,
     confirmStartHandoff,
     clearImpersonationToken,
+    delegatedBearerServable,
     delegatedExpired,
     delegatedToken,
+    endDelegationNotServable,
     endDelegationWithoutAdmin,
     endImpersonationByHandoff,
     endImpersonationForRefusedSession,
     endImpersonationForSignOut,
+    endImpersonationForStatusForbidden,
     isImpersonatingToken,
     resolveImpersonationStep,
     setImpersonationToken,
@@ -391,7 +403,7 @@ const nextAuth = NextAuth({
         },
         jwt: sessionReadGuards(async ({ token, user, account, trigger, session }) => {
             const now = Date.now();
-            if (endDelegationWithoutAdmin(token)) markSessionChanged();
+            if (endDelegationWithoutAdmin(token, now)) markSessionChanged();
             clearHandoffUnconfirmed(token);
             const refreshAdmin = async () => {
                 // Any refresh outcome changes the session state the cookie must carry.
@@ -697,7 +709,22 @@ const nextAuth = NextAuth({
                 // it. `undefined` (the read failed, or failed a moment ago) or an answer without a
                 // boolean `is_impersonating` changes nothing. A read with the administrator bearer
                 // that says false ends it; true refreshes the display data of a held token only.
-                if (status?.is_impersonating === false) {
+                if (status === IMPERSONATION_STATUS_REFUSED) {
+                    // 401: the backend refused the administrator principal: an impersonating session ends as on a
+                    // validation refusal (a non-impersonating one waits for its validation).
+                    if (isImpersonatingToken(token)) {
+                        refuseSession(token);
+                        endImpersonationForRefusedSession(token);
+                        markSessionChanged();
+                    }
+                } else if (status === IMPERSONATION_STATUS_FORBIDDEN) {
+                    // 403: a policy refusal of the status read, not of the principal: the delegation ends, the
+                    // administrator session stays.
+                    if (isImpersonatingToken(token)) {
+                        endImpersonationForStatusForbidden(token);
+                        markSessionChanged();
+                    }
+                } else if (status?.is_impersonating === false) {
                     if (isImpersonatingToken(token) || token.impersonated_user_id !== undefined) {
                         markSessionChanged();
                     }
@@ -746,6 +773,8 @@ const nextAuth = NextAuth({
                 }
             }
 
+            // The drop behind the serve gate (session callback): a delegation it would refuse leaves the cookie.
+            if (endDelegationNotServable(token, now)) markSessionChanged();
             return token;
         }),
         async session({ session, token }) {
@@ -787,10 +816,15 @@ const nextAuth = NextAuth({
                 // by the backend: never a fall back to the administrator's). The administrator's
                 // own token goes aside for stop and status.
                 const delegated = delegatedToken(token);
-                if (impersonating && delegatedExpired(token, Date.now())) {
-                    // The stop has not succeeded yet: no bearer at all (neither the expired
-                    // delegated token nor the administrator's under the impersonated view). Data
-                    // calls fail closed; the next JWT callback retries the stop.
+                const servedAt = Date.now();
+                // THE serve gate: no delegated bearer unless the administrator's own bearer is live and no error.
+                if (
+                    impersonating &&
+                    (delegatedExpired(token, servedAt) || !delegatedBearerServable(token, servedAt))
+                ) {
+                    // An ended delegated token whose stop has not succeeded yet, or a delegation the gate refuses:
+                    // no bearer at all (neither the delegated token nor the administrator's under the
+                    // impersonated view). Data calls fail closed; the next JWT callback retries the stop.
                     session.access_token = undefined;
                     session.session_access_token = undefined;
                     session.error = (token.error as string | undefined) ?? "impersonation_ending";

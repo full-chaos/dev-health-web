@@ -191,7 +191,10 @@ later read can revive (no refresh or validation without tokens), so only a new s
 handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
 session's error, so it cannot revive it; a validation refusal also drops a held delegated token. A cookie that holds a delegated
 token with neither administrator token ends at its next read, and a supersede-held read (CHAOS-14884) that ends a delegation
-answers with its own session, never the held copy's delegated token. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
+answers with its own session, never the held copy's delegated token. One gate serves a delegated (impersonation)
+bearer: only while the administrator's own bearer is live and the session has no error; a status read that refuses the
+administrator bearer (401) ends an impersonating session as a validation refusal does, and a status read refused by policy
+(403) ends only the delegation and keeps the administrator session. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
 apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. The 120 s bound: a replayed cookie was last
 validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
 memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its

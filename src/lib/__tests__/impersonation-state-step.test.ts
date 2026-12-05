@@ -303,11 +303,13 @@ function expected(d: DelegatedState, a: AdminState, r: Refresh): Expect {
             return { stop: null, imp: "kept", event: false, sessionBearer: DELEGATED };
         }
         if (transient) {
+            // CHAOS-14946 serve gate (acp design word): no delegated bearer while the session carries an error; the
+            // delegation is kept for the retry after the back-off.
             return {
                 stop: null,
                 imp: "kept",
                 event: false,
-                sessionBearer: DELEGATED,
+                sessionBearer: undefined,
                 error: transientError,
             };
         }
