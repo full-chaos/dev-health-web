@@ -58,7 +58,7 @@ An answer has "Correct?" and "Useful?" controls (CHAOS-11958). A clarification o
 
 The browser calls ACR directly; no web route carries its data (CHAOS-12104). The design, the stream grammar, the caps, the deadline rules and the token rules are in [`architecture/ask-dev-thread-seam.md`](architecture/ask-dev-thread-seam.md) ("Seam calls").
 
-- **Dark until the T13 roll.** With `ACR_OAUTH_ISSUER` unset, there is no transport: no composer, no request.
+- **Dark until the T13 roll.** With `ACR_OAUTH_ISSUER` unset, there is no transport: Ask Dev is hidden (no nav row, launcher, panel, shortcut or palette entry), and no request is sent (CHAOS-14918).
 - **No connect step.** A user signed in to web never sees one: they ask, and the answer comes. "Authorizing silently" below says how.
 - **Nothing on panel open.** A panel open sends 0 requests (P1-6). At the panel's width the rail is hidden, so a History read waits for the History toggle.
 
