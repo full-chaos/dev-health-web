@@ -256,3 +256,15 @@ describe("AreaSignalCard with the served reason of a team that owns no repositor
         expect(screen.queryByTestId("area-signal-no-owned-repositories")).toBeNull();
     });
 });
+
+describe("AreaSignalCard note (CHAOS-14957)", () => {
+    it("shows the served note under the value, and none when not served", () => {
+        draw(base);
+        expect(screen.queryByTestId("area-signal-note")).toBeNull();
+        cleanup();
+        draw({ ...base, note: "Incomplete: 1 of 4 runs partial" });
+        expect(screen.getByTestId("area-signal-note")).toHaveTextContent(
+            "Incomplete: 1 of 4 runs partial",
+        );
+    });
+});

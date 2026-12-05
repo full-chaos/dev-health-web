@@ -849,3 +849,57 @@ describe("getGovernSignals — a team that owns no repository (CHAOS-13869)", ()
         expect(card.value).toContain("0%");
     });
 });
+
+// CHAOS-14957: the TestOps card names the partial and unmarked runs behind the flake rate it headlines.
+describe("getGovernSignals: the TestOps card and the report completeness of the flake rate", () => {
+    const counts = { reportRuns: 4, partialRuns: 1, unmarkedRuns: 1, unmeasuredDays: 1 };
+    const note =
+        "Incomplete: 1 of 4 runs partial, 1 of 4 runs not known to be complete, 1 repository day not measured";
+    const flake = (value: number, reportCompleteness?: unknown, scope?: "ORG" | "DIMENSION") => ({
+        dimension: "TEAM",
+        dimensionValue: "all",
+        ...(scope ? { scope } : {}),
+        measure: "TEST_FLAKE_RATE",
+        buckets: [{ date: "2026-06-01", value, reportCompleteness }],
+    });
+    const serve = (flakeSeries: unknown[], pipelineSuccess = 92) =>
+        mockTestOps.mockResolvedValue({
+            pipelines: {
+                timeseries: [ts("PIPELINE_SUCCESS_RATE", pipelineSuccess)],
+                breakdowns: [],
+            },
+            tests: { timeseries: flakeSeries as never, breakdowns: [] },
+            coverage: { timeseries: [ts("COVERAGE_LINE_PCT", 83)], breakdowns: [] },
+        });
+    const testops = async () => byId(await getGovernSignals(defaultMetricFilter)).testops;
+
+    it("names the runs when the flake rate is the headline", async () => {
+        serve([flake(4, counts)]);
+        expect(await testops()).toMatchObject({ value: "4% flake", note });
+    });
+
+    it.each([
+        [{ ...counts, partialRuns: 0, unmarkedRuns: 0, unmeasuredDays: 0 }],
+        [null],
+        [undefined],
+    ])("control: no note for %o", async (served) => {
+        serve([flake(4, served)]);
+        const signal = await testops();
+        expect(signal.value).toBe("4% flake");
+        expect(signal).not.toHaveProperty("note");
+    });
+
+    it("control: no note when the headline is not the flake rate", async () => {
+        serve([flake(4, counts)], 40);
+        const signal = await testops();
+        expect(signal.value).toBe("40% success");
+        expect(signal).not.toHaveProperty("note");
+    });
+
+    it("control: two team series and no ORG series have no value and no note", async () => {
+        serve([flake(4, counts, "DIMENSION"), flake(5, counts, "DIMENSION")]);
+        const signal = await testops();
+        expect(signal.value).not.toContain("flake");
+        expect(signal).not.toHaveProperty("note");
+    });
+});

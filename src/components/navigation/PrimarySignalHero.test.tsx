@@ -117,6 +117,22 @@ describe("PrimarySignalHero", () => {
         expect(screen.getByTestId("area-signal-driver")).toHaveTextContent("Rework drag 12%");
     });
 
+    it("shows the served note only when served (CHAOS-14957)", () => {
+        const { rerender } = render(
+            <PrimarySignalHero signal={base} filters={defaultMetricFilter} />,
+        );
+        expect(screen.queryByTestId("area-signal-note")).toBeNull();
+        rerender(
+            <PrimarySignalHero
+                signal={{ ...base, note: "Incomplete: 1 of 4 runs partial" }}
+                filters={defaultMetricFilter}
+            />,
+        );
+        expect(screen.getByTestId("area-signal-note")).toHaveTextContent(
+            "Incomplete: 1 of 4 runs partial",
+        );
+    });
+
     it("pins the approved padding (25px), gap (22px) and 3px severity edge", () => {
         render(<PrimarySignalHero signal={base} filters={defaultMetricFilter} />);
         const root = screen.getByTestId("area-signal-card");
