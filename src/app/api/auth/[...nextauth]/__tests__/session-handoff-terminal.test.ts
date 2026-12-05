@@ -436,3 +436,75 @@ describe("Astra round web-2156 r2: a delegated bearer needs a live administrator
         );
     });
 });
+
+describe("acp split ruling: a status 403 ends the delegation and keeps the administrator session", () => {
+    it("R2-403: a status 403 for the administrator bearer drops the delegation and keeps the administrator session", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "Access denied" }, 403);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const now = Date.now();
+        const admin = mint({ sid: ADMIN_SID, exp: inSeconds(1800) });
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            sub: "admin-1",
+            id: "admin-1",
+            org_id: "org-1",
+            role: "admin",
+            is_superuser: true,
+            access_token: admin,
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 30 * 60 * 1000,
+            last_validated: now - 10_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            imp_handoff_floor: now - 60_000,
+            impersonated_user_id: "target-1",
+        });
+        const session = await proxyRead(cookie);
+        const served =
+            session?.access_token === delegated
+                ? "the delegated bearer"
+                : session?.access_token === admin
+                  ? "the administrator bearer"
+                  : session?.access_token
+                    ? "another bearer"
+                    : "no bearer";
+        expect
+            .soft(served, "the read serves the administrator's own bearer")
+            .toBe("the administrator bearer");
+
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie } }),
+        );
+        const pair = writtenPair(res);
+        const written = pair
+            ? await decode({ secret: SECRET, salt: COOKIE, token: pair.slice(COOKIE.length + 1) })
+            : null;
+        const floor = written?.imp_handoff_floor;
+        expect(
+            {
+                written: pair !== undefined,
+                delegation:
+                    pair === undefined
+                        ? "no cookie written"
+                        : written?.imp_access_token === undefined
+                          ? "dropped"
+                          : "kept",
+                floorMoved: typeof floor === "number" && floor >= now,
+                adminKept:
+                    written?.access_token === admin && written?.refresh_token === "refresh-admin-1",
+                error: written?.error,
+            },
+            "the cookie loses the delegation and keeps the administrator session",
+        ).toEqual({
+            written: true,
+            delegation: "dropped",
+            floorMoved: true,
+            adminKept: true,
+            error: undefined,
+        });
+    });
+});
