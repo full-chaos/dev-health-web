@@ -364,3 +364,50 @@ describe("latestReportCompleteness (CHAOS-14957)", () => {
         ).toBeUndefined();
     });
 });
+
+describe("getSparkline: the report completeness note of each bucket (CHAOS-14957 O1)", () => {
+    const partial = { reportRuns: 4, partialRuns: 1, unmarkedRuns: 0, unmeasuredDays: 0 };
+    const complete = { reportRuns: 5, partialRuns: 0, unmarkedRuns: 0, unmeasuredDays: 0 };
+    const flake = (buckets: TimeseriesResult["buckets"]): TimeseriesResult => ({
+        dimension: "TEAM",
+        dimensionValue: "org",
+        scope: "ORG",
+        measure: "TEST_FLAKE_RATE",
+        buckets,
+    });
+
+    it("keeps the note of the bucket it belongs to", () => {
+        const points = getSparkline(
+            [
+                flake([
+                    { date: "2026-09-01", value: 2 },
+                    { date: "2026-09-02", value: 4, reportCompleteness: partial },
+                ]),
+            ],
+            "TEST_FLAKE_RATE",
+        );
+        expect(points?.[1]).toEqual({
+            ts: "2026-09-02",
+            value: 4,
+            note: "Incomplete: 1 of 4 runs partial",
+        });
+    });
+
+    it("control: a complete, null or unserved bucket has no note key", () => {
+        const points = getSparkline(
+            [
+                flake([
+                    { date: "2026-09-01", value: 2, reportCompleteness: complete },
+                    { date: "2026-09-02", value: 3, reportCompleteness: null },
+                    { date: "2026-09-03", value: 4 },
+                ]),
+            ],
+            "TEST_FLAKE_RATE",
+        );
+        expect(points).toEqual([
+            { ts: "2026-09-01", value: 2 },
+            { ts: "2026-09-02", value: 3 },
+            { ts: "2026-09-03", value: 4 },
+        ]);
+    });
+});
