@@ -499,8 +499,8 @@ export async function openOAuthConsent(input: {
 
 /**
  * The consent page's step with the preview's issuance named by the caller: the consent page decides
- * it like every consent (`consentIssuance`), Ask Dev keeps the legacy one (D6857 Q2). The
- * first-party approve is always legacy.
+ * it like every consent (`consentIssuance`, `agent_context_runtime`); Ask Dev passes `askDevIssuance`
+ * (`ask_dev`). The first-party approve is always `askDevIssuance`.
  */
 async function openConsent(
     input: { readonly handle: string; readonly signal: AbortSignal },
