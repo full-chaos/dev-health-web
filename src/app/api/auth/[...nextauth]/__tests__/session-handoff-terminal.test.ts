@@ -632,3 +632,140 @@ describe("acp gate ruling: a transient refresh error withholds the bearer and ke
         ).toBe("the delegated bearer");
     });
 });
+
+const pathsCalled = () =>
+    backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname);
+const ADMIN = { sub: "admin-1", id: "admin-1", org_id: "org-1", role: "admin", is_superuser: true };
+const decodePair = async (pair: string | undefined) =>
+    pair
+        ? await decode({ secret: SECRET, salt: COOKIE, token: pair.slice(COOKIE.length + 1) })
+        : null;
+async function csrfFor(cookie: string): Promise<{ csrfToken: string; csrfCookie: string }> {
+    const res = await GET(new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie } }));
+    const { csrfToken } = (await res.json()) as { csrfToken: string };
+    const csrfCookie = res.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c.startsWith("authjs.csrf-token="))!;
+    return { csrfToken, csrfCookie };
+}
+async function update(cookie: string, sessionHandoff: string): Promise<string> {
+    const { csrfToken, csrfCookie } = await csrfFor(cookie);
+    const res = await POST(
+        new NextRequest(`${ORIGIN}/api/auth/session`, {
+            method: "POST",
+            headers: { cookie: `${cookie}; ${csrfCookie}`, "content-type": "application/json" },
+            body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+        }),
+    );
+    return writtenPair(res) ?? cookie;
+}
+
+describe("Astra round web-2156 r3: the serve gate on a held read and the signed administrator expiry", () => {
+    it("R3-1: a supersede-held proxy read whose early refresh answers 503 serves no delegated bearer", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/auth/refresh") return json({ detail: "unavailable" }, 503);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const now = Date.now();
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            ...ADMIN,
+            // A 30 min administrator token with 4 min left: inside the refresh skew.
+            access_token: mint({
+                sid: ADMIN_SID,
+                iat: inSeconds(-26 * 60),
+                exp: inSeconds(4 * 60),
+            }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 4 * 60 * 1000,
+            last_validated: now - 10_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        valkey.store.set(supersedeKey(ADMIN_SID), now + 120_000);
+        const session = await proxyRead(cookie);
+        expect(pathsCalled(), "control: the read reached the refresh 503").toEqual([
+            "/api/v1/auth/refresh",
+        ]);
+        expect(
+            bearerOf(session, delegated),
+            "R3-1 the held read that got a refresh 503 serves no delegated bearer",
+        ).toBe("no bearer");
+    });
+
+    it("R3-2: an onboarding handoff (signed exp 1800 s, expires_in 3600) serves no delegated bearer past the signed exp", async () => {
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/handoff/consume")
+                return json({ status: "consumed" }, 200);
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "unavailable" }, 503);
+            if (path === "/api/v1/auth/validate") return json({ valid: true }, 200);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const base = await sessionCookie({
+            ...ADMIN,
+            needs_onboarding: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-0",
+            expires_at: t0 + 1800 * 1000,
+            last_validated: t0,
+        });
+        // The repository fixture (onboarding actions.test.ts ONBOARDED): signed exp 1800 s, expires_in 3600.
+        const onboard = await sealSessionHandoff(
+            "onboardComplete",
+            {
+                access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+                refresh_token: "onboard-refresh",
+                org_id: "org-new",
+                role: "owner",
+                expires_in: 3600,
+            },
+            "admin-1",
+        );
+        const onboarded = await update(base, onboard);
+        const o = await decodePair(onboarded);
+        expect(
+            {
+                access: typeof o?.access_token === "string",
+                expiresAt: (o?.expires_at as number) - t0,
+            },
+            "control: the onboarding pair is written with expires_at = t0 + 3600 s",
+        ).toEqual({ access: true, expiresAt: 3600 * 1000 });
+
+        // The start at minute 29 min 40 s.
+        vi.setSystemTime(t0 + (29 * 60 + 40) * 1000);
+        const start = await sealSessionHandoff(
+            "impersonation",
+            { access_token: delegatedToken(), expires_in: 600, handoff_id: "handoff-r3-2" },
+            "admin-1",
+        );
+        const impersonating = await update(onboarded, start);
+        const s = await decodePair(impersonating);
+        const delegated = s?.imp_access_token as string;
+        expect(
+            {
+                delegation: typeof delegated === "string",
+                validatedAgo: Date.now() - (s?.last_validated as number),
+            },
+            "control: the start wrote the delegation and a fresh validation",
+        ).toEqual({ delegation: true, validatedAgo: 0 });
+
+        // The signed exp plus 1 s: status 503, validation inside its interval, the delegation live.
+        vi.setSystemTime(t0 + 1801 * 1000);
+        backend.mockClear();
+        const session = await proxyRead(impersonating);
+        expect(pathsCalled(), "control: only the status read (503) ran").toEqual([
+            "/api/v1/admin/impersonate/status",
+        ]);
+        expect(
+            bearerOf(session, delegated),
+            "R3-2 a read past the signed exp serves no delegated bearer",
+        ).toBe("no bearer");
+    });
+});
