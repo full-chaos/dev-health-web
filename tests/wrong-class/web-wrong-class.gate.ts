@@ -109,6 +109,7 @@ const notDrivenClasses = classes.filter((c) => carrierFor(c, mint) === null);
 
 // Arguments that get a server action past its input checks to its guard; every other action takes none.
 const ACTION_ARGS: Record<string, unknown[]> = {
+    "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite": ["wrong-class-invite-token"],
     "server_action:src/lib/admin/server/credentials.ts#createCredential": [
         { provider: "github", name: "default", credentials: {} },
     ],

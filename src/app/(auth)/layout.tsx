@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { AuthHeaderLinks } from "@/components/auth/AuthHeaderLinks";
 import { SessionProvider } from "@/components/auth/SessionProvider";
 import fcLogo from "@/assets/fc-logo.svg";
 import { CTA_LABELS } from "@/lib/design/cta";
@@ -48,18 +49,7 @@ export default function AuthLayout({
                     >
                         {CTA_LABELS.pricing}
                     </Link>
-                    <Link
-                        href="/auth/signin"
-                        className="text-sm text-(--ink-muted) transition hover:text-foreground"
-                    >
-                        {CTA_LABELS.signIn}
-                    </Link>
-                    <Link
-                        href="/auth/signup"
-                        className="rounded-full bg-(--accent) px-5 py-2 text-sm font-medium text-white transition hover:opacity-90"
-                    >
-                        {CTA_LABELS.getStarted}
-                    </Link>
+                    <AuthHeaderLinks />
                 </div>
             </nav>
             <main>{children}</main>

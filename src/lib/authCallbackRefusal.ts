@@ -1,8 +1,10 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { NextRequest } from "next/server";
+import { sameOriginCallbackPath } from "@/lib/authSocialRefusal";
 import { getServerEnv } from "@/lib/config";
 import { logger } from "@/lib/logger";
+import { appendCallbackUrl, isInviteAcceptTarget } from "@/lib/post-login-redirect";
 
 type AuthRouteHandler = (request: NextRequest) => Promise<Response>;
 
@@ -83,8 +85,21 @@ export function authCallbackRefusal(handler: AuthRouteHandler): AuthRouteHandler
             return response;
         if (response.headers.getSetCookie().some((line) => SESSION_COOKIE.test(line)))
             return response;
+        // CHAOS-14917: the invite the sign-in started with (its callback-url cookie, this host, a safe
+        // target) stays the callback, so a retry still lands on the invite page. No other target is carried.
+        const callbackPath = sameOriginCallbackPath(
+            request.cookies.get("__Secure-authjs.callback-url")?.value ??
+                request.cookies.get("authjs.callback-url")?.value,
+            new URL(origin).host,
+        );
         const headers = new Headers(response.headers);
-        headers.set("location", `${origin}/auth/signin?error=${CALLBACK_REFUSAL_SIGNIN_ERROR}`);
+        headers.set(
+            "location",
+            `${origin}${appendCallbackUrl(
+                `/auth/signin?error=${CALLBACK_REFUSAL_SIGNIN_ERROR}`,
+                isInviteAcceptTarget(callbackPath) ? callbackPath : undefined,
+            )}`,
+        );
         log.info(
             { refusal: marks.refusal },
             "oauth callback check failed; sent to the sign-in page",

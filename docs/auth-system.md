@@ -517,6 +517,15 @@ sequenceDiagram
     P-->>U: sealed activeOrg handoff -> session update -> /dashboard
 ```
 
+The server action is the only way to accept on the web host: the proxy answers 404 to go-api's
+`/api/v1/auth/accept-invite` in every spelling that routes to it (case, repeated or trailing
+slashes, percent escapes, dot segments, sub-paths), so another site cannot make a signed-in browser
+accept an invite. Every auth exit of the flow keeps the invite as `callbackUrl`: the card links,
+the header's Sign In and Get started, sign-in with onboarding still to do, and the sign-in redirect of
+a refused OAuth callback. Only a same-origin `/accept-invite` path that passes
+`safePostLoginRedirect` is carried. The invite page, and a sign-in or sign-up URL whose callback is
+the invite, answer `Referrer-Policy: no-referrer`.
+
 The page shows one fixed text per refusal. The backend answers an expired, used or revoked invite
 with the same 400 "Invalid or expired invite", so all three show the expired text.
 
@@ -527,6 +536,7 @@ with the same 400 "Invalid or expired invite", so all three show the expired tex
 | 403 `invite_email_mismatch`                         | This invite is for a different email address. Sign in with that address. |
 | 403 `invite_email_unverified`                       | Verify your email address, then open the invite link again.              |
 | 404, 422, or no token in the link                   | This invite link does not work. Ask for a new one.                       |
+| 401 (no session, or the session ended)              | Sign in or create an account to accept this invite.                      |
 | Any other answer, or no answer                      | We could not accept the invite. Try again.                               |
 
 | Test Layer    | File                                                                                                                                                                   | What is verified                                                                                                                     |

@@ -7,6 +7,7 @@ import { auth } from "@/lib/auth";
 import { prerenderedScriptSources } from "@/lib/csp/prerenderedScriptHashes";
 import { logger } from "@/lib/logger";
 import { safeReturnTo } from "@/lib/onboarding/returnTo";
+import { isInviteAcceptTarget, safePostLoginRedirect } from "@/lib/post-login-redirect";
 import { isSsoCallbackPath, routedPathname, shouldProxyToOps } from "@/lib/proxyRouting";
 import { checkRateLimit, type RateLimitOptions } from "@/lib/rate-limit";
 import { isServerDeadlineError, withDeadline } from "@/lib/serverDeadline";
@@ -154,6 +155,42 @@ export function isDeletedAskDevPath(rawPathname: string): boolean {
     return DELETED_ASK_DEV_PATH_FAMILIES.some(
         (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     );
+}
+
+/**
+ * CHAOS-14917: go-api's invite accept route. The web host serves no way to it: the invite is accepted
+ * only through the acceptInvite server action (Origin-checked, impersonation refused, sealed answer).
+ * Without this, a cross-site form could make a cookie-authed browser accept an invite through the
+ * generic /api/v1/auth rewrite.
+ */
+const ACCEPT_INVITE_API = "/api/v1/auth/accept-invite";
+
+/**
+ * Every spelling that could route to the accept route: percent escapes decoded until stable, case
+ * folded, repeated and trailing slashes dropped, dot segments resolved, and any sub-path.
+ */
+export function isDirectAcceptInvitePath(rawPathname: string): boolean {
+    let path = rawPathname;
+    for (let i = 0; i < 3; i += 1) {
+        const decoded = routedPathname(path);
+        if (decoded === path) break;
+        path = decoded;
+    }
+    path = path.toLowerCase().replace(/\/{2,}/g, "/");
+    try {
+        path = new URL(path, "http://proxy.invalid").pathname;
+    } catch {
+        return true;
+    }
+    path = path.replace(/\/+$/, "");
+    return path === ACCEPT_INVITE_API || path.startsWith(`${ACCEPT_INVITE_API}/`);
+}
+
+/** A sign-in or sign-up URL whose callback is the invite link: the URL carries the invite token. */
+function carriesInviteCallback(request: NextRequest): boolean {
+    const { pathname, searchParams } = request.nextUrl;
+    if (pathname !== "/auth/signin" && pathname !== "/auth/signup") return false;
+    return isInviteAcceptTarget(safePostLoginRedirect(searchParams.get("callbackUrl")));
 }
 
 /**
@@ -308,11 +345,13 @@ export async function proxy(request: NextRequest) {
     // Referer header on an outbound navigation (belt-and-suspenders with the
     // page's own `no-referrer` metadata).
     // CHAOS-12303: the ACR browser client's callback URL carries the authorization code and state.
-    // CHAOS-14917: the invite link carries the invite token.
+    // CHAOS-14917: the invite link carries the invite token, and so does an auth page whose callback
+    // is the invite link.
     if (
         pathname.startsWith("/acr/authorize") ||
         pathname === ACR_CALLBACK_PATH ||
-        pathname === "/accept-invite"
+        pathname === "/accept-invite" ||
+        carriesInviteCallback(request)
     ) {
         response.headers.set("Referrer-Policy", "no-referrer");
     }
@@ -456,7 +495,7 @@ async function handleRequest(request: NextRequest, sessionWrite: SessionWrite) {
     const nonce = generateNonce();
     const csp = buildCspHeader(nonce, pathname);
 
-    if (isDeletedAskDevPath(pathname)) {
+    if (isDeletedAskDevPath(pathname) || isDirectAcceptInvitePath(pathname)) {
         const response = new NextResponse(null, { status: 404 });
         response.headers.set("x-nonce", nonce);
         response.headers.set("Content-Security-Policy", csp);
