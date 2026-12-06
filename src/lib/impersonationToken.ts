@@ -182,14 +182,21 @@ export function delegatedExpired(token: JWT, now: number): boolean {
     return !Number.isFinite(expiresAt) || now >= expiresAt;
 }
 
-/** The administrator's own access token is present and not expired: the earlier of its signed exp and the stored expiry. */
+/** The administrator's own access token is present and not expired. */
 export function adminBearerLive(token: JWT, now: number): boolean {
     if (typeof token.access_token !== "string" || !token.access_token) return false;
-    const stored = token.expires_at as number | undefined;
-    const signed = signedExpMs(token.access_token);
-    const expiresAt =
-        signed === undefined ? stored : stored === undefined ? signed : Math.min(stored, signed);
+    const expiresAt = adminBearerExpiry(token);
     return expiresAt === undefined || now < expiresAt;
+}
+
+/** The expiry of the administrator's own access token: the earlier of its signed exp and the stored expiry. */
+function adminBearerExpiry(token: JWT): number | undefined {
+    const stored = token.expires_at as number | undefined;
+    const signed =
+        typeof token.access_token === "string" && token.access_token
+            ? signedExpMs(token.access_token)
+            : undefined;
+    return signed === undefined ? stored : stored === undefined ? signed : Math.min(stored, signed);
 }
 
 // Read without a check (the token comes from the server-sealed cookie): it can only shorten the liveness.
@@ -390,7 +397,8 @@ export async function resolveImpersonationStep(
         expiresAt !== undefined &&
         now <= expiresAt - ADMIN_REFRESH_LEAD_MS;
     if (inBackoff) return { kind: "kept" };
-    const near = live && expiresAt !== undefined && now > expiresAt - ADMIN_REFRESH_LEAD_MS;
+    const bearerExpiry = adminBearerExpiry(token);
+    const near = live && bearerExpiry !== undefined && now > bearerExpiry - ADMIN_REFRESH_LEAD_MS;
     let refreshed: RefreshResult | undefined;
     if ((!live || near) && token.refresh_token) {
         const answer = await admin

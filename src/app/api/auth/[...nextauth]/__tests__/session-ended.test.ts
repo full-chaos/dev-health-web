@@ -431,7 +431,7 @@ describe("the 14884 hold path", () => {
         const end = source.indexOf("\n}\n", start) + 3;
         expect(start).toBeGreaterThan(0);
         expect(createHash("sha256").update(source.slice(start, end)).digest("hex")).toBe(
-            "2fe4a4a41fa828c57140d6d4e00f9916152902be00a7cec037380e65e868d461",
+            "5603553a33bcba188e5695198c682048e3b8b12cf49b8d58e4608b8717412b17",
         );
     });
 });

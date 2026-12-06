@@ -253,13 +253,11 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         if (!sessionChangedInThisRead()) return next;
         if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
         holdSessionWrite();
-        // A held read whose own token ended the delegation or fails the serve gate answers with that token, never the
-        // clone's delegated bearer.
-        if (
-            next &&
-            isImpersonatingToken(carried) &&
-            !(isImpersonatingToken(next) && delegatedBearerServable(next, Date.now()))
-        )
+        // A held read of a delegation answers with its own token unless both copies pass the serve gate: never the
+        // clone's delegated bearer when its own token ended or refuses it, never a refused clone after a good refresh.
+        const at = Date.now();
+        const servable = (t: JWT) => isImpersonatingToken(t) && delegatedBearerServable(t, at);
+        if (next && isImpersonatingToken(carried) && !(servable(next) && servable(carried)))
             return next;
         return carried;
     };
