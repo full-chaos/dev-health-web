@@ -769,3 +769,83 @@ describe("Astra round web-2156 r3: the serve gate on a held read and the signed 
         ).toBe("no bearer");
     });
 });
+
+const opsPaths = () =>
+    backend.mock.calls
+        .map((c) => new URL(String((c as unknown[])[0])))
+        .filter((u) => u.origin === "http://backend.test")
+        .map((u) => u.pathname);
+const rotated = () =>
+    json(
+        {
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-2",
+            expires_in: 1800,
+        },
+        200,
+    );
+describe("Astra round web-2156 r4: a held read after a good refresh and the state step refresh lead", () => {
+    it("R4-1: a supersede-held read after a good refresh serves the delegated bearer (the rotation is not discarded)", async () => {
+        backend.mockImplementation(eddsaFetch({ "/api/v1/auth/refresh": rotated }));
+        const now = Date.now();
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            ...ADMIN,
+            // Issued 30 min ago, signed exp 1 s ago; the stored expiry is 1 min away.
+            access_token: mint({ sid: ADMIN_SID, iat: inSeconds(-30 * 60), exp: inSeconds(-1) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 60_000,
+            last_validated: now - 10_000,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        valkey.store.set(supersedeKey(ADMIN_SID), now + 120_000);
+        const session = await proxyRead(cookie);
+        expect(opsPaths(), "control: the refresh ran (and rotated)").toEqual([
+            "/api/v1/auth/refresh",
+        ]);
+        expect(
+            bearerOf(session, delegated),
+            "R4-1 the held read after a good refresh serves the delegated bearer",
+        ).toBe("the delegated bearer");
+    });
+
+    it("R4-2: the state step refreshes before the stop when the signed exp is inside the lead and the stored expiry is farther", async () => {
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/refresh": rotated,
+                "/api/v1/admin/impersonate/stop": () => json({ status: "stopped" }, 200),
+                "/api/v1/admin/impersonate/status": () => json({ is_impersonating: false }, 200),
+            }),
+        );
+        const now = Date.now();
+        const cookie = await sessionCookie({
+            ...ADMIN,
+            // The onboarding fixture shape at minute 26: signed lifetime 30 min (4 min left), stored 60 min (34 min left).
+            access_token: mint({
+                sid: ADMIN_SID,
+                iat: inSeconds(-26 * 60),
+                exp: inSeconds(4 * 60),
+            }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 34 * 60 * 1000,
+            last_validated: now - 10_000,
+            imp_access_token: mint({
+                sid: DELEGATED_SID,
+                exp: inSeconds(-1),
+                sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+            }),
+            imp_expires_at: now - 1_000,
+            impersonated_user_id: "target-1",
+        });
+        await proxyRead(cookie);
+        expect(opsPaths(), "control: the expired delegation was stopped").toContain(
+            "/api/v1/admin/impersonate/stop",
+        );
+        expect(
+            opsPaths()[0],
+            "R4-2 the state step refreshes before the stop when the signed exp is inside the lead",
+        ).toBe("/api/v1/auth/refresh");
+    });
+});
