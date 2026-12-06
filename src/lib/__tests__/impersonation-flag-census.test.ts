@@ -68,6 +68,9 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     ],
     "src/app/api/auth/change-password/route.ts": ["if (session.user?.is_impersonating) {"],
     "src/app/api/auth/switch-org/route.ts": ["if (session.user?.is_impersonating) {"],
+    "src/lib/onboarding/acceptInvite.ts": [
+        'if (session.user.is_impersonating) return { ok: false, reason: "failed" };',
+    ],
     "src/lib/auth/platform/limits.ts": [
         'return session.user?.is_impersonating === true ? "impersonating" : null;',
     ],
@@ -192,6 +195,8 @@ describe("impersonation flag census (D6720)", () => {
             "if (session.user.is_superuser !== true || session.user.is_impersonating === true) {",
         "src/lib/auth/platform/limits.ts":
             'return session.user?.is_impersonating === true ? "impersonating" : null;',
+        "src/lib/onboarding/acceptInvite.ts":
+            'if (session.user.is_impersonating) return { ok: false, reason: "failed" };',
     };
 
     it.each(Object.entries(GUARD_SITES))(

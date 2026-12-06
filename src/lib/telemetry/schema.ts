@@ -12,6 +12,7 @@ import type { TelemetryEventName, TelemetryPayloadByName, TelemetryPrimitive } f
 /** Every page and route handler under src/app (route groups removed); pinned by a test that walks the tree. */
 export const APP_ROUTES: readonly string[] = [
     "/",
+    "/accept-invite",
     "/acr/authorize",
     "/acr/device",
     "/agent-context",
