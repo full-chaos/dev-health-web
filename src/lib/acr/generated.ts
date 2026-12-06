@@ -5709,6 +5709,11 @@ export type Cohort = {
     population_lower_bound?: boolean;
 };
 export type CohortMember = {
+    drivers?: {
+        [k: string]: unknown | undefined;
+    };
+    [k: string]: unknown | undefined;
+} & {
     subject: SubjectRef;
     rank: number;
     /**
@@ -7664,6 +7669,11 @@ export type CohortMember = {
           ];
 };
 export type CohortMemberDriver = {
+    threshold_labels?: {
+        [k: string]: unknown | undefined;
+    };
+    [k: string]: unknown | undefined;
+} & {
     signal:
         | "investment_mix"
         | "health.compounding_risk"
@@ -9582,6 +9592,10 @@ export interface CoverageDetail {
      * Open vocabulary; documented values: retry_may_succeed, retry_unlikely_to_help. A client must tolerate values it does not know.
      */
     retry_hint?: string;
+    /**
+     * Open vocabulary; documented values: grounding, format, citation. The coarse class of the rule that rejected the last draft; present only on a synthesis_model_failed detail whose failure_class is synthesis_rejected. A client must tolerate values it does not know.
+     */
+    rejection_class?: string;
 }
 /**
  * CHAOS-5405 D-d: one attempted requirement/origin scope decision, as served -- what population was measured, how much of it the caller was authorized to see, how much was admitted, and whether the answer was cut short. It is SERVED rather than only logged because two distinctions the answer depends on cannot be recovered from anything else on the result: a measured zero versus an unmeasured population, and which policy a successful expansion ran on. Counts from overlapping origin groups are NOT additive, and authorized_population_count always means the CALLER-VISIBLE population, never the organization's unrestricted one.
@@ -13068,6 +13082,10 @@ export interface VersionSet {
      * Who wrote the answer of this result: the service's own model (server) or the caller's (client). Optional: absent when no synthesis step ran on the turn. A client result carries no model-written drivers or claims; the caller wrote the answer from the synthesis input of its turn. The status of a client result is partial, or degraded when the service finds a required source unavailable, or no_match; never complete.
      */
     synthesis_source?: "server" | "client";
+    /**
+     * The commit gate the service ran when it stored this result, so a reader can tell a result stored after the gate from one stored before it. Set on a read of a stored result by its id, on every surface that serves one. Optional: absent for a result stored before the commit gate existed, and on an answer that has not been stored and read back.
+     */
+    commit_gate_version?: string;
 }
 /**
  * CHAOS-3900 W1: same shape as BoundSubjectReceipt, but receipt_id is additionally constrained to the closed winr_ namespace (design brief section 5, pivot brief section 2's closed kindr_/ancr_/handr_/winr_ set) -- a separate type, not a reuse of BoundSubjectReceipt, so the schema itself rejects a subject-namespaced id in prior_window_receipts the same way validate_context_fabric_request.go does.
