@@ -543,3 +543,55 @@ describe("SSO callback paths", () => {
         );
     });
 });
+
+// CHAOS-14917: the invite email links /accept-invite?token=... on the web origin. The page is public
+// (it shows its own sign-in card) and so skips the org check; its URL carries the invite token.
+describe("accept-invite path", () => {
+    const mockAuth = vi.mocked(auth);
+    const INVITE = "/accept-invite?token=e2e-invite-ok";
+    const makeRequest = (path: string) => new NextRequest(new URL(path, "http://localhost:3000"));
+    const noOrgUser: Session = {
+        access_token: "test-token",
+        user: { id: "u-1", name: "Test", email: "t@t.com", is_superuser: false },
+        expires: "2099-01-01T00:00:00.000Z",
+    };
+
+    it("accept-invite is public: a signed-out visitor gets the page, not a sign-in redirect", async () => {
+        mockAuth.mockResolvedValue(null);
+        expect(isPublicPath("/accept-invite")).toBe(true);
+
+        const res = await proxy(makeRequest(INVITE));
+
+        expect(res.status).not.toBe(303);
+        expect(res.headers.get("Location")).toBeNull();
+    });
+
+    it("accept-invite skips the org check: a signed-in user with no org is not sent to onboarding", async () => {
+        mockAuth.mockResolvedValue(noOrgUser);
+
+        const res = await proxy(makeRequest(INVITE));
+
+        expect(res.status).not.toBe(303);
+        expect(res.headers.get("Location")).toBeNull();
+    });
+
+    it("accept-invite answers carry Referrer-Policy no-referrer", async () => {
+        for (const session of [null, noOrgUser]) {
+            mockAuth.mockResolvedValue(session);
+            const res = await proxy(makeRequest(INVITE));
+            expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+        }
+    });
+
+    it("a look-alike of accept-invite is not public", async () => {
+        expect(isPublicPath("/accept-invitex")).toBe(false);
+        expect(isPublicPath("/accept-invite/x")).toBe(false);
+        mockAuth.mockResolvedValue(null);
+
+        const res = await proxy(makeRequest("/accept-invitex?token=e2e-invite-ok"));
+
+        expect(res.status).toBe(303);
+        expect(new URL(res.headers.get("Location")!).pathname).toBe("/auth/signin");
+        expect(res.headers.get("Referrer-Policy")).toBeNull();
+    });
+});

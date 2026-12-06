@@ -214,6 +214,27 @@ describe("LoginForm", () => {
         });
     });
 
+    // CHAOS-14917: the invitee usually has no org yet; the invite link is how they get one.
+    test("goes to the accept-invite callback when onboarding is needed", async () => {
+        mockSignIn.mockResolvedValue({
+            error: undefined,
+            code: undefined,
+            status: 200,
+            ok: true,
+            url: null,
+        });
+        mockGetSession.mockResolvedValue({ user: { needs_onboarding: true } });
+        renderWithToaster(<LoginForm callbackUrl="/accept-invite?token=e2e-invite-ok" />);
+
+        await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+        await userEvent.type(screen.getByLabelText(/password/i), "password");
+        await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+        await waitFor(() => {
+            expect(locationAssign).toHaveBeenCalledWith("/accept-invite?token=e2e-invite-ok");
+        });
+    });
+
     test("preserves team trial intent when redirecting to onboarding", async () => {
         mockSignIn.mockResolvedValue({
             error: undefined,
