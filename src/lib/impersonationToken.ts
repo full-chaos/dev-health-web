@@ -4,6 +4,7 @@ import { AdminApiError } from "@/lib/admin/api/_request";
 import { impersonationApi } from "@/lib/admin/api/platform";
 import type { RefreshResult } from "@/lib/authServiceWire";
 import { logger } from "@/lib/logger";
+import { refreshSkewMs } from "@/lib/refreshSkew";
 
 const impersonationLogger = logger.child({ module: "impersonation" });
 
@@ -63,6 +64,12 @@ function consumeStartHandoff(token: JWT, issuedMs: unknown): boolean {
     return true;
 }
 
+/** A session the backend refused names no user (its dead token stays). A transient error (5xx, network, 429) keeps it. */
+export const TERMINAL_SESSION_ERRORS: ReadonlySet<unknown> = new Set([
+    "user_invalid",
+    "refresh_failed",
+]);
+
 /** The session error of an update whose start handoff go-api did not confirm; it answers 503. */
 export const HANDOFF_UNCONFIRMED_ERROR = "impersonation_handoff_unconfirmed";
 
@@ -107,7 +114,8 @@ export async function confirmStartHandoff<
             { event: "impersonation_start_handoff_unconfirmed", user_id: token.id },
             "impersonation start handoff refused: go-api did not confirm its one-use record",
         );
-        token.error = HANDOFF_UNCONFIRMED_ERROR;
+        // The unconfirmed error lives one update: over a terminal error it would revive the session.
+        if (!TERMINAL_SESSION_ERRORS.has(token.error)) token.error = HANDOFF_UNCONFIRMED_ERROR;
     }
     return null;
 }
@@ -161,7 +169,7 @@ export function admitPairWrite<H extends { kind: string; issued_ms?: unknown }>(
         : null;
 }
 
-/** Before the end of an administrator token, the refresh starts this early (the callback's rule). */
+/** The callback's back-off rule: a stored retry stamp (now + 5 min + jitter) is due this long before it. */
 export const ADMIN_REFRESH_LEAD_MS = 5 * 60 * 1000;
 
 /**
@@ -175,10 +183,37 @@ export function delegatedExpired(token: JWT, now: number): boolean {
     return !Number.isFinite(expiresAt) || now >= expiresAt;
 }
 
-function adminBearerLive(token: JWT, now: number): boolean {
+/** The administrator's own access token is present and not expired. */
+export function adminBearerLive(token: JWT, now: number): boolean {
     if (typeof token.access_token !== "string" || !token.access_token) return false;
-    const expiresAt = token.expires_at as number | undefined;
+    const expiresAt = adminBearerExpiry(token);
     return expiresAt === undefined || now < expiresAt;
+}
+
+/** The expiry of the administrator's own access token: the earlier of its signed exp and the stored expiry. */
+function adminBearerExpiry(token: JWT): number | undefined {
+    const stored = token.expires_at as number | undefined;
+    const signed =
+        typeof token.access_token === "string" && token.access_token
+            ? signedExpMs(token.access_token)
+            : undefined;
+    return signed === undefined ? stored : stored === undefined ? signed : Math.min(stored, signed);
+}
+
+// Read without a check (the token comes from the server-sealed cookie): it can only shorten the liveness.
+function signedExpMs(accessToken: string): number | undefined {
+    const payload = accessToken.split(".")[1];
+    if (!payload) return undefined;
+    try {
+        const exp = (
+            JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+                exp?: unknown;
+            } | null
+        )?.exp;
+        return typeof exp === "number" && Number.isFinite(exp) ? exp * 1000 : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 async function stopWith(adminBearer: string): Promise<boolean> {
@@ -244,6 +279,89 @@ export async function endImpersonationForSignOut(token: JWT, now: number): Promi
     dropImpersonation(token);
 }
 
+/**
+ * The backend refused the administrator session: its bearer is gone, so no stop can run. The delegated
+ * state is dropped with it; one error event says the stop was not recorded (no token or session id).
+ */
+export function endImpersonationForRefusedSession(token: JWT): void {
+    if (!isImpersonatingToken(token)) return;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "session_refused",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
+    dropImpersonation(token);
+}
+
+/**
+ * A delegation held with no live administrator credential (no live access token and no refresh token: only the
+ * terminal arms drop both, a refresh back-off keeps the refresh token, an access-only pair can expire) ends at once
+ * and keeps a terminal error. True when it ended.
+ */
+export function endDelegationWithoutAdmin(token: JWT, now: number): boolean {
+    if (!isImpersonatingToken(token) || token.refresh_token || adminBearerLive(token, now))
+        return false;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "no_administrator_credential",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
+    dropImpersonation(token);
+    if (!TERMINAL_SESSION_ERRORS.has(token.error)) token.error = "user_invalid";
+    return true;
+}
+
+/**
+ * THE serve gate (CHAOS-14946): a delegated bearer is served only while the administrator's own bearer is live and the
+ * session carries no error (a refusal of validation or of the status read leaves user_invalid).
+ */
+export function delegatedBearerServable(token: JWT, now: number): boolean {
+    return !token.error && adminBearerLive(token, now);
+}
+
+/**
+ * The jwt drop of a delegation the serve gate refuses, by reason, so the cookie loses it: a terminal error ends it as a
+ * refused session, no live administrator credential as endDelegationWithoutAdmin. A transient error keeps it (the
+ * gate serves no bearer meanwhile). True when it ended.
+ */
+export function endDelegationNotServable(token: JWT, now: number): boolean {
+    if (!isImpersonatingToken(token) || delegatedBearerServable(token, now)) return false;
+    if (TERMINAL_SESSION_ERRORS.has(token.error)) {
+        endImpersonationForRefusedSession(token);
+        return true;
+    }
+    return endDelegationWithoutAdmin(token, now);
+}
+
+/**
+ * The status read with the administrator bearer was refused by policy (403), not as a refused principal (401): the
+ * delegation ends (the floor moves) and the administrator session stays. One event; no token or session id.
+ */
+export function endImpersonationForStatusForbidden(token: JWT): void {
+    if (!isImpersonatingToken(token)) return;
+    impersonationLogger.error(
+        {
+            event: "impersonation_stop_not_recorded",
+            reason: "status_forbidden",
+            user_id: token.id,
+            target_user_id: token.impersonated_user_id,
+            org_id: token.impersonated_org_id,
+        },
+        "impersonation stop not recorded",
+    );
+    dropImpersonation(token);
+}
+
 type Rotated = Extract<RefreshResult, { kind: "rotated" }>;
 
 export type ImpersonationStep =
@@ -280,7 +398,13 @@ export async function resolveImpersonationStep(
         expiresAt !== undefined &&
         now <= expiresAt - ADMIN_REFRESH_LEAD_MS;
     if (inBackoff) return { kind: "kept" };
-    const near = live && expiresAt !== undefined && now > expiresAt - ADMIN_REFRESH_LEAD_MS;
+    const bearerExpiry = adminBearerExpiry(token);
+    // The lead of a live bearer is the refresh skew of its own token (min(5 min, half its lifetime)): a just-rotated
+    // short token is not due at once, so a failed stop cannot chain rotations into a refresh-credential reuse.
+    const near =
+        live &&
+        bearerExpiry !== undefined &&
+        now > bearerExpiry - refreshSkewMs(token.access_token);
     let refreshed: RefreshResult | undefined;
     if ((!live || near) && token.refresh_token) {
         const answer = await admin

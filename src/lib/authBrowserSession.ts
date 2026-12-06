@@ -129,13 +129,16 @@ function isSessionRead(request: NextRequest): boolean {
 /**
  * CHAOS-14882: a session read that changed nothing writes no session cookie. The browser applies
  * Set-Cookie in answer order, so a read that left with the old cookie and answered after an
- * update() wrote the old session back over the new one. A line that removes the cookie stays.
+ * update() wrote the old session back over the new one. A line that removes the cookie stays,
+ * except on a held read (CHAOS-14884): it writes no session cookie of any kind, so a deletion
+ * cannot remove the successor session the browser already holds.
  */
-function withoutSessionRewrite(response: Response): Response {
+function withoutSessionRewrite(response: Response, held: boolean): Response {
     const lines = response.headers.getSetCookie();
     const kept = lines.filter((line) => {
         const match = SESSION_COOKIE_LINE.exec(line);
         if (!match) return true;
+        if (held) return false;
         return match[1] === "" || /;\s*max-age\s*=\s*0\s*(?:;|$)/iu.test(line);
     });
     if (kept.length === lines.length) return response;
@@ -151,8 +154,8 @@ function withoutSessionRewrite(response: Response): Response {
 
 async function runHandler(handler: AuthRouteHandler, request: NextRequest): Promise<Response> {
     if (!isSessionRead(request)) return handler(request);
-    const { value, changed } = await runSessionRead(() => handler(request));
-    return changed ? value : withoutSessionRewrite(value);
+    const { value, changed, held } = await runSessionRead(() => handler(request));
+    return changed ? value : withoutSessionRewrite(value, held);
 }
 
 /** Wraps an Auth.js route handler so that no Ops token crosses the HTTP route in either direction. */

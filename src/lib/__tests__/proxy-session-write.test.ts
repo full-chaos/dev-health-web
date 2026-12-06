@@ -371,6 +371,7 @@ describe("r1 ruling: every jwt step that changes the persisted session is writte
         const prior = await seal(
             dueToken({
                 is_superuser: true,
+                access_token: mint({ exp: Math.floor(Date.now() / 1000) + 3600 }),
                 expires_at: Date.now() + 3_600_000,
                 imp_access_token: "delegated-token",
                 imp_expires_at: Date.now() - 500,
@@ -477,7 +478,10 @@ describe("C2 (D1): the impersonation step honours the refresh back-off", () => {
     const impersonating = (overrides: Partial<JWT> = {}) =>
         dueToken({
             is_superuser: true,
-            access_token: mint({ exp: Math.floor(Date.now() / 1000) + 60 }),
+            access_token: mint({
+                iat: Math.floor(Date.now() / 1000) - 240,
+                exp: Math.floor(Date.now() / 1000) + 60,
+            }),
             expires_at: Date.now() + 60_000,
             imp_access_token: "delegated-token",
             imp_expires_at: Date.now() - 500,

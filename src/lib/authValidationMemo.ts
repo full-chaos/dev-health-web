@@ -191,6 +191,11 @@ function applyValidationOutcome(token: JWT, outcome: ValidationOutcome): void {
         return;
     }
 
+    refuseSession(token);
+}
+
+/** The backend refused the session's credentials: both tokens go and the session names no user. */
+export function refuseSession(token: JWT): void {
     token.access_token = undefined;
     token.refresh_token = undefined;
     token.session_access_token = undefined;

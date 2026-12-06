@@ -124,7 +124,7 @@ order, so any `/api/auth/session` answer that lands after the `update()` answer 
 /api/auth/session` whose jwt callback changed nothing (no refresh call, no validation that ended
 the session, no impersonation stop or end) writes **no** session cookie: `browserSafeAuthHandlers`
 runs it in `runSessionRead` (`src/lib/sessionWriteScope.ts`, the proxy's rule since CHAOS-14039) and
-drops its session-token lines; a line that removes the cookie (empty value or `Max-Age=0`) stays.
+drops its session-token lines; a line that removes the cookie (empty value or `Max-Age=0`) stays, except on a supersede-held read (CHAOS-14884), which writes no session cookie of any kind (no replacement, no deletion).
 The cookie still rolls to the Auth.js maxAge (30 days) at every write: each refresh call, an ended
 session, every `update()`, sign-in. The refresh token (7 days rolling) still ends an idle session
 first, so no session ends earlier than before. A read in flight that refreshes or validates the
@@ -188,8 +188,14 @@ serves no session and clears the cookie. After the mark the periodic validation 
 refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
 sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
 later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
-handoff replaces it. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
-apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. The 120 s bound: a replayed cookie was last
+handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
+session's error, so it cannot revive it; a validation refusal also drops a held delegated token. A cookie that holds a delegated
+token with no usable administrator credential (no live access token and no refresh token) ends at its next read, and a supersede-held read (CHAOS-14884) that ends a delegation
+answers with its own session, never the held copy's delegated token. One gate serves a delegated (impersonation)
+bearer: only while the administrator's own bearer is live and the session has no error; a status read that refuses the
+administrator bearer (401) ends an impersonating session as a validation refusal does, and a status read refused by policy
+(403) ends only the delegation and keeps the administrator session. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
+apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. A supersede-held read answers with its own token unless both copies pass the gate, and the administrator bearer is live only until the earlier of its signed exp and the stored expiry (the impersonation step's refresh lead reads the same expiry, with the token's own refresh skew); a held read keeps both copies and picks one with the same single clock reading at the serve that the gate uses (the gate never reads a time before the serve). The 120 s bound: a replayed cookie was last
 validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
 memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
 session too) ends through that validation, so it is served for at most 60 s after its last check. The
@@ -712,7 +718,7 @@ The web JWT callback refreshes the access token and validates the session agains
 | `refresh_unavailable`     | `refresh`   | any other answer that is not 200                                                                    | Access token removed; refresh token kept; retry later |
 | `refresh_call_failed`     | `refresh`   | none (the call threw)                                                                               | Access token removed; refresh token kept; retry later |
 | `refresh_no_access_token` | `refresh`   | 2xx with no access token in the body                                                                | Access token removed; no error is set                 |
-| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens are removed                               |
+| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens and any delegated token are removed       |
 | `validate_transient`      | `validate`  | any other answer: 404, 400, 422, 429, 5xx, a 2xx body without a boolean `valid` or that is not JSON | Session kept; validation retried after backoff        |
 | `validate_call_failed`    | `validate`  | none (the call threw)                                                                               | Session kept; validation retried after backoff        |
 

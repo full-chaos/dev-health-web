@@ -27,6 +27,12 @@ async function loadCopy() {
     return await import("@/lib/authValidationMemo");
 }
 
+/** A status read answer as a snapshot (a refusal is the string "refused"). */
+const snapshotOf = (status: unknown) =>
+    typeof status === "object" && status !== null
+        ? (status as { impersonated_user_id?: string; is_impersonating?: boolean })
+        : undefined;
+
 describe("processMemo", () => {
     beforeEach(() => {
         fetchMock.mockReset();
@@ -117,11 +123,11 @@ describe("processMemo", () => {
             }),
         );
 
-        expect((await fromProxy)?.impersonated_user_id).toBe("target-1");
-        expect((await fromRender)?.impersonated_user_id).toBe("target-1");
+        expect(snapshotOf(await fromProxy)?.impersonated_user_id).toBe("target-1");
+        expect(snapshotOf(await fromRender)?.impersonated_user_id).toBe("target-1");
         // And the kept status of one copy is served by the other.
         expect(
-            (await renderCopy.readImpersonationStatus({ ...request, now: 2_000 }))
+            snapshotOf(await renderCopy.readImpersonationStatus({ ...request, now: 2_000 }))
                 ?.is_impersonating,
         ).toBe(true);
         expect(fetchMock).toHaveBeenCalledTimes(1);

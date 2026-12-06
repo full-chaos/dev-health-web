@@ -20,6 +20,9 @@ import { deadlineFetch } from "@/lib/serverDeadline";
  *    process stays unseen.
  *  - Shared read: while a read of a user is in flight, a caller that needs a read waits for
  *    that read. The entry of the read is removed when it ends, with an answer or with an error.
+ *  - Refusal: a 401 refuses the administrator bearer (IMPERSONATION_STATUS_REFUSED: the jwt callback ends an
+ *    impersonating session as on a validation refusal); a 403 refuses the status read only
+ *    (IMPERSONATION_STATUS_FORBIDDEN: the jwt callback ends the delegation and keeps the session). Neither is kept.
  *  - Failure: only a status the backend sent with a 2xx answer is kept. After a read that threw
  *    (network error, deadline) no new read starts for 30 s (CHAOS-9114: each caller would wait
  *    the full deadline); the callers keep the state they have. A later good answer ends that
@@ -39,6 +42,17 @@ export interface ImpersonationStatusSnapshot {
     impersonated_org_id?: string;
 }
 
+/** The backend refused the administrator bearer of the status read (401: the principal is refused). */
+export const IMPERSONATION_STATUS_REFUSED = "refused";
+/** The backend refused the status read itself (403: a policy refusal, not a refused principal). */
+export const IMPERSONATION_STATUS_FORBIDDEN = "forbidden";
+
+export type ImpersonationStatusRead =
+    | ImpersonationStatusSnapshot
+    | typeof IMPERSONATION_STATUS_REFUSED
+    | typeof IMPERSONATION_STATUS_FORBIDDEN
+    | undefined;
+
 export const IMPERSONATION_STATUS_KEEP_MS = 3_000;
 export const IMPERSONATION_STATUS_FAILURE_BACKOFF_MS = 30_000;
 /** Superusers only, so the real number is small; this is the hard limit. */
@@ -48,7 +62,7 @@ interface Entry {
     kept?: { readonly at: number; readonly status: ImpersonationStatusSnapshot };
     failedUntil?: number;
     /** The newest read of this user that has not ended. */
-    inFlight?: Promise<ImpersonationStatusSnapshot | undefined>;
+    inFlight?: Promise<ImpersonationStatusRead>;
     /** Number of the newest read of this user: an older read writes nothing. */
     generation: number;
 }
@@ -71,7 +85,7 @@ export interface ImpersonationStatusRequest {
  */
 export async function readImpersonationStatus(
     request: ImpersonationStatusRequest,
-): Promise<ImpersonationStatusSnapshot | undefined> {
+): Promise<ImpersonationStatusRead> {
     if (typeof window !== "undefined") return undefined;
     const { userId, accessToken, force, now } = request;
     if (typeof userId !== "string" || userId === "") {
@@ -96,7 +110,7 @@ export async function readImpersonationStatus(
     const generation = (entry.generation += 1);
     const read = fetchStatus(accessToken).then(
         (status) => {
-            if (status !== undefined && entry.generation === generation) {
+            if (typeof status === "object" && entry.generation === generation) {
                 entry.kept = { at: now, status };
                 entry.failedUntil = undefined;
             }
@@ -162,8 +176,8 @@ function isEnded(entry: Entry, now: number): boolean {
     return now >= (entry.failedUntil ?? 0);
 }
 
-/** One backend read. Throws on a network error or on the deadline; `undefined` when not 2xx. */
-async function fetchStatus(accessToken: string): Promise<ImpersonationStatusSnapshot | undefined> {
+/** One backend read. Throws on a network error or on the deadline; refused on 401, forbidden on 403; `undefined` when not 2xx. */
+async function fetchStatus(accessToken: string): Promise<ImpersonationStatusRead> {
     const response = await deadlineFetch("auth")(
         `${getBackendUrl()}/api/v1/admin/impersonate/status`,
         {
@@ -171,6 +185,8 @@ async function fetchStatus(accessToken: string): Promise<ImpersonationStatusSnap
             headers: { Authorization: `Bearer ${accessToken}` },
         },
     );
+    if (response.status === 401) return IMPERSONATION_STATUS_REFUSED;
+    if (response.status === 403) return IMPERSONATION_STATUS_FORBIDDEN;
     if (!response.ok) return undefined;
     const body = (await response.json()) as {
         is_impersonating: boolean;

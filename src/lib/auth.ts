@@ -16,32 +16,50 @@ import { getClientIpFromEnv } from "@/lib/client-ip";
 import { getServerEnv } from "@/lib/config";
 import { configuredSocialProviders, type ConfiguredSocialProvider } from "@/lib/socialProviders";
 import { resolveActiveOrgId } from "@/lib/impersonation";
-import { applyBackendValidationMemo, VALIDATION_INTERVAL_MS } from "@/lib/authValidationMemo";
-import { forgetImpersonationStatus, readImpersonationStatus } from "@/lib/impersonationStatusMemo";
+import {
+    applyBackendValidationMemo,
+    refuseSession,
+    VALIDATION_INTERVAL_MS,
+} from "@/lib/authValidationMemo";
+import {
+    forgetImpersonationStatus,
+    IMPERSONATION_STATUS_FORBIDDEN,
+    IMPERSONATION_STATUS_REFUSED,
+    readImpersonationStatus,
+} from "@/lib/impersonationStatusMemo";
 import {
     admitPairWrite,
     clearHandoffUnconfirmed,
     confirmStartHandoff,
     clearImpersonationToken,
+    delegatedBearerServable,
     delegatedExpired,
     delegatedToken,
+    endDelegationNotServable,
+    endDelegationWithoutAdmin,
     endImpersonationByHandoff,
+    endImpersonationForRefusedSession,
     endImpersonationForSignOut,
+    endImpersonationForStatusForbidden,
     isImpersonatingToken,
     resolveImpersonationStep,
     setImpersonationToken,
+    TERMINAL_SESSION_ERRORS,
     type ImpersonationPair,
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
 import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
+    heldCopies,
     holdSessionWrite,
     inSessionRead,
+    keepHeldCopies,
     markSessionChanged,
     runSessionRead,
     sessionChangedInThisRead,
 } from "@/lib/sessionWriteScope";
+import type { HeldCopies } from "@/lib/sessionWriteScope";
 import { logSessionBranch, thrownErrorName } from "@/lib/authSessionLog";
 import {
     passwordLogin,
@@ -238,12 +256,23 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         if (!sessionChangedInThisRead()) return next;
         if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
         holdSessionWrite();
+        // A held read of a delegation keeps both copies; the session callback picks one at its serve moment (pickHeldCopy).
+        if (next && isImpersonatingToken(carried)) {
+            keepHeldCopies<JWT>({ carried, next });
+            return next;
+        }
         return carried;
     };
 }
 
-/** A session the backend refused names no user (its dead token stays). A transient error (5xx, network, 429) keeps it. */
-const TERMINAL_SESSION_ERRORS: ReadonlySet<unknown> = new Set(["user_invalid", "refresh_failed"]);
+/**
+ * The copy a held read of a delegation answers with, at the serve moment: its own token unless both copies pass the serve
+ * gate. Never the clone's delegated bearer when its own token ended or refuses it, never a refused clone after a good refresh.
+ */
+function pickHeldCopy(copies: HeldCopies<JWT>, now: number): JWT {
+    const servable = (t: JWT) => isImpersonatingToken(t) && delegatedBearerServable(t, now);
+    return servable(copies.next) && servable(copies.carried) ? copies.carried : copies.next;
+}
 
 /**
  * CHAOS-14892: a session read or an update (POST /api/auth/session) of a session that was signed out a moment
@@ -389,6 +418,7 @@ const nextAuth = NextAuth({
         },
         jwt: sessionReadGuards(async ({ token, user, account, trigger, session }) => {
             const now = Date.now();
+            if (endDelegationWithoutAdmin(token, now)) markSessionChanged();
             clearHandoffUnconfirmed(token);
             const refreshAdmin = async () => {
                 // Any refresh outcome changes the session state the cookie must carry.
@@ -694,7 +724,22 @@ const nextAuth = NextAuth({
                 // it. `undefined` (the read failed, or failed a moment ago) or an answer without a
                 // boolean `is_impersonating` changes nothing. A read with the administrator bearer
                 // that says false ends it; true refreshes the display data of a held token only.
-                if (status?.is_impersonating === false) {
+                if (status === IMPERSONATION_STATUS_REFUSED) {
+                    // 401: the backend refused the administrator principal: an impersonating session ends as on a
+                    // validation refusal (a non-impersonating one waits for its validation).
+                    if (isImpersonatingToken(token)) {
+                        refuseSession(token);
+                        endImpersonationForRefusedSession(token);
+                        markSessionChanged();
+                    }
+                } else if (status === IMPERSONATION_STATUS_FORBIDDEN) {
+                    // 403: a policy refusal of the status read, not of the principal: the delegation ends, the
+                    // administrator session stays.
+                    if (isImpersonatingToken(token)) {
+                        endImpersonationForStatusForbidden(token);
+                        markSessionChanged();
+                    }
+                } else if (status?.is_impersonating === false) {
                     if (isImpersonatingToken(token) || token.impersonated_user_id !== undefined) {
                         markSessionChanged();
                     }
@@ -738,13 +783,20 @@ const nextAuth = NextAuth({
                     token.access_token !== before.access ||
                     token.refresh_token !== before.refresh
                 ) {
+                    if (token.error === "user_invalid") endImpersonationForRefusedSession(token);
                     markSessionChanged();
                 }
             }
 
+            // The drop behind the serve gate (session callback): a delegation it would refuse leaves the cookie.
+            if (endDelegationNotServable(token, now)) markSessionChanged();
             return token;
         }),
-        async session({ session, token }) {
+        async session({ session, token: answered }) {
+            // ONE clock reading per serve: it picks a held read's copy and runs the serve gate (never a time before the serve).
+            const servedAt = Date.now();
+            const held = heldCopies<JWT>();
+            const token = held ? pickHeldCopy(held, servedAt) : answered;
             // A token with no user is a refused sign-in: the session names no user (CHAOS-13642).
             if (token && !token.id) return { expires: session.expires, error: token.error };
             // CHAOS-14892: a refused session names no user; its error stays for the sign-in redirect.
@@ -783,10 +835,14 @@ const nextAuth = NextAuth({
                 // by the backend: never a fall back to the administrator's). The administrator's
                 // own token goes aside for stop and status.
                 const delegated = delegatedToken(token);
-                if (impersonating && delegatedExpired(token, Date.now())) {
-                    // The stop has not succeeded yet: no bearer at all (neither the expired
-                    // delegated token nor the administrator's under the impersonated view). Data
-                    // calls fail closed; the next JWT callback retries the stop.
+                // THE serve gate: no delegated bearer unless the administrator's own bearer is live and no error.
+                if (
+                    impersonating &&
+                    (delegatedExpired(token, servedAt) || !delegatedBearerServable(token, servedAt))
+                ) {
+                    // An ended delegated token whose stop has not succeeded yet, or a delegation the gate refuses:
+                    // no bearer at all (neither the delegated token nor the administrator's under the
+                    // impersonated view). Data calls fail closed; the next JWT callback retries the stop.
                     session.access_token = undefined;
                     session.session_access_token = undefined;
                     session.error = (token.error as string | undefined) ?? "impersonation_ending";
