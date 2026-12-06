@@ -4,6 +4,7 @@ import { AdminApiError } from "@/lib/admin/api/_request";
 import { impersonationApi } from "@/lib/admin/api/platform";
 import type { RefreshResult } from "@/lib/authServiceWire";
 import { logger } from "@/lib/logger";
+import { refreshSkewMs } from "@/lib/refreshSkew";
 
 const impersonationLogger = logger.child({ module: "impersonation" });
 
@@ -168,7 +169,7 @@ export function admitPairWrite<H extends { kind: string; issued_ms?: unknown }>(
         : null;
 }
 
-/** Before the end of an administrator token, the refresh starts this early (the callback's rule). */
+/** The callback's back-off rule: a stored retry stamp (now + 5 min + jitter) is due this long before it. */
 export const ADMIN_REFRESH_LEAD_MS = 5 * 60 * 1000;
 
 /**
@@ -398,7 +399,12 @@ export async function resolveImpersonationStep(
         now <= expiresAt - ADMIN_REFRESH_LEAD_MS;
     if (inBackoff) return { kind: "kept" };
     const bearerExpiry = adminBearerExpiry(token);
-    const near = live && bearerExpiry !== undefined && now > bearerExpiry - ADMIN_REFRESH_LEAD_MS;
+    // The lead of a live bearer is the refresh skew of its own token (min(5 min, half its lifetime)): a just-rotated
+    // short token is not due at once, so a failed stop cannot chain rotations into a refresh-credential reuse.
+    const near =
+        live &&
+        bearerExpiry !== undefined &&
+        now > bearerExpiry - refreshSkewMs(token.access_token);
     let refreshed: RefreshResult | undefined;
     if ((!live || near) && token.refresh_token) {
         const answer = await admin

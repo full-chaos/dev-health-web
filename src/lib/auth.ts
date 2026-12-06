@@ -51,8 +51,10 @@ import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
 import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
+    heldReadTime,
     holdSessionWrite,
     inSessionRead,
+    keepHeldReadTime,
     markSessionChanged,
     runSessionRead,
     sessionChangedInThisRead,
@@ -256,6 +258,7 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         // A held read of a delegation answers with its own token unless both copies pass the serve gate: never the
         // clone's delegated bearer when its own token ended or refuses it, never a refused clone after a good refresh.
         const at = Date.now();
+        keepHeldReadTime(at);
         const servable = (t: JWT) => isImpersonatingToken(t) && delegatedBearerServable(t, at);
         if (next && isImpersonatingToken(carried) && !(servable(next) && servable(carried)))
             return next;
@@ -820,7 +823,8 @@ const nextAuth = NextAuth({
                 // by the backend: never a fall back to the administrator's). The administrator's
                 // own token goes aside for stop and status.
                 const delegated = delegatedToken(token);
-                const servedAt = Date.now();
+                // A held read serves at the timestamp its copy choice used (one clock for both).
+                const servedAt = heldReadTime() ?? Date.now();
                 // THE serve gate: no delegated bearer unless the administrator's own bearer is live and no error.
                 if (
                     impersonating &&
