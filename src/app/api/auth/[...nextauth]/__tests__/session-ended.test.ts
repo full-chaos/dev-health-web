@@ -12,7 +12,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
+import { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS } from "@/lib/authValidationMemo";
 import { processMemo } from "@/lib/processMemo";
+import { ENDED_TTL_SECONDS, markSessionEnded } from "@/lib/sessionEnded";
 import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-14892-ended-test-secret";
@@ -421,6 +423,89 @@ describe("which refusals end the session answer", () => {
             sessionLines.some((l) => /=;|Max-Age=0/i.test(l)),
             "no clearing line",
         ).toBe(false);
+    });
+});
+
+describe("the sign-out mark outlives the longest validation wait (CHAOS-14948)", () => {
+    // A copy of the cookie taken before the sign-out, while validation backs off after transient answers (503): the
+    // mark must still be there at the next due check, or the copy is served until then.
+    async function transientAt(t0: number, failuresBefore: number) {
+        backend.mockImplementation(status(503));
+        const cookie = await cookieAt(t0 - 61_000, { validation_failures: failuresBefore });
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const first = await read(cookie);
+        expect(first.body?.user?.id, "a transient validate answer keeps the user").toBe("user-1");
+        expect(backend).toHaveBeenCalledTimes(1);
+        return cookie;
+    }
+    async function signOutAt(at: number) {
+        vi.setSystemTime(at);
+        await markSessionEnded(SID);
+        expect(valkey.store.has(endedKey(SID)), "the real writer marked the sid").toBe(true);
+    }
+
+    it("RED-1: a sign-out during the third transient wait: at the next due check the mark is there and the copy names no user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 2);
+            await signOutAt(t0 + 1_000);
+            vi.setSystemTime(t0 + 241_000);
+            const { body, sessionLines } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+            expect(sessionLines.some((l) => /=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(l))).toBe(
+                true,
+            );
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it("RED-2: the 15-minute tail (failures 9): at T0 + 901 s the mark is there and the copy names no user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 8);
+            await signOutAt(t0 + 1_000);
+            vi.setSystemTime(t0 + 901_000);
+            const { body } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it("CONTROL-1: right after the sign-out the copy names no user", async () => {
+        const t0 = Date.now();
+        const copy = await transientAt(t0, 2);
+        await signOutAt(t0 + 1_000);
+        vi.setSystemTime(t0 + 2_000);
+        const { body } = await read(copy);
+        expect(body?.user).toBeUndefined();
+    });
+
+    it("CONTROL-3: no sign-out: the backoff is unchanged, the third transient wait ends with a new validate call and the user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 2);
+            vi.setSystemTime(t0 + 239_000);
+            expect((await read(copy)).body?.user?.id, "inside the wait: no validate call").toBe(
+                "user-1",
+            );
+            expect(backend).toHaveBeenCalledTimes(1);
+            vi.setSystemTime(t0 + 241_000);
+            expect((await read(copy)).body?.user?.id).toBe("user-1");
+            expect(backend, "the wait ended: a new validate call").toHaveBeenCalledTimes(2);
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it("PIN: the mark lives at least the validation backoff cap plus one validation interval", () => {
+        expect(ENDED_TTL_SECONDS * 1000).toBeGreaterThanOrEqual(
+            VALIDATION_BACKOFF_CAP_MS + VALIDATION_INTERVAL_MS,
+        );
     });
 });
 
