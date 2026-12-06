@@ -3,7 +3,11 @@ import { auth, getAvailableSocialProviders } from "@/lib/auth";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { SocialLoginError } from "@/components/auth/SocialLoginError";
-import { appendCallbackUrl, safePostLoginRedirect } from "@/lib/post-login-redirect";
+import {
+    appendCallbackUrl,
+    isInviteAcceptTarget,
+    safePostLoginRedirect,
+} from "@/lib/post-login-redirect";
 import { Notice } from "@/components/ui/Notice";
 
 type SearchParams = Promise<{
@@ -29,7 +33,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
 
     const session = await auth();
     if (session?.user && params.from !== "reset") {
-        if (session.user.needs_onboarding) {
+        if (session.user.needs_onboarding && !isInviteAcceptTarget(callbackUrl)) {
             redirect(trialIntent ? "/auth/onboard?plan=team&trial=true" : "/auth/onboard");
         }
         redirect(callbackUrl ?? "/dashboard");

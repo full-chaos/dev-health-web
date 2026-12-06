@@ -25,7 +25,8 @@ type Operation =
     | "change_password"
     | "social_login"
     | "sso_login"
-    | "create_workspace";
+    | "create_workspace"
+    | "accept_invite";
 
 export type KeyAnswer =
     { ok: true; keys: Jwk[] } | { ok: false; reason: "unavailable" | "unknown_kid" };

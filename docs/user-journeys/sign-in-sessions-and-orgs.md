@@ -12,6 +12,8 @@ web app does today. For the technical detail of authentication, see [auth-system
 3. The page can also show buttons for GitHub, Google or GitLab. It shows a button only when the
    administrator of the web app has set up that provider.
 4. After a good sign-in, the page sends you on:
+    - If you came from an invite link, you go back to the invite page (`/accept-invite`), even
+      when you have no organization yet.
     - If you have no organization yet, or your setup is not finished, you go to the onboarding
       page (`/auth/onboard`).
     - If you came from a link that needed a sign-in, you go back to that link.
@@ -37,7 +39,8 @@ The sign-in page also links to "Forgot password?" and to the sign-up page.
 
 - Your session lives in a sealed cookie in your browser. You stay signed in between visits.
 - Almost every page needs a session. The public pages are the home page, pricing, privacy, terms,
-  and the sign-in, sign-up, verify, error, forgot-password and reset-password pages.
+  the invite page (`/accept-invite`), and the sign-in, sign-up, verify, error, forgot-password and
+  reset-password pages.
 - If you open a page without a valid session, the app sends you to the sign-in page. It adds the
   page you wanted as a return address, and brings you back after you sign in. The return address
   must be a path on this site; the app ignores any other address.
@@ -80,6 +83,30 @@ cookie. A new sign-in makes a new session and does not end the session that fail
 - Your role decides what you can open under "Admin Panel". A user without the admin or owner role
   who opens an admin page goes back to the dashboard.
 
+## Accept an invite
+
+An organization admin sends you an invite email. Its link opens the invite page
+(`/accept-invite`), titled "Join an organization".
+
+1. If you are signed out, the page says "Sign in or create an account to accept this invite." Choose
+   "Sign In" or "Create account". After you sign in, you come back to the invite page.
+2. If you created a new account, verify your email first: the invite works only for a verified
+   email address. The verification page then sends you to the sign-in page without the invite. Open
+   the invite link from the email again; it still works.
+3. On the invite page, choose "Accept invite". Nothing happens until you choose it.
+4. The app adds you to the organization, switches your session to it, and opens the dashboard
+   (`/dashboard`) of that organization.
+
+| You see                                                                    | Meaning                                                                                  |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| "This invite expired. Ask for a new one."                                  | The invite is out of date, or it was already used or withdrawn. Ask the admin again.     |
+| "This invite was already used."                                            | You are already a member of that organization.                                           |
+| "This invite is for a different email address. Sign in with that address." | You are signed in with another account. Sign out, then sign in with the invited address. |
+| "Verify your email address, then open the invite link again."              | Your email address is not verified yet.                                                  |
+| "This invite link does not work. Ask for a new one."                       | The link is not complete, or the organization no longer exists.                          |
+| "We could not accept the invite. Try again."                               | The service did not answer. Try again.                                                   |
+| "You joined the organization. Sign in again to open it."                   | You are a member now, but your session did not switch. Sign out and sign in again.       |
+
 ## Organizations: what an organization admin does
 
 An admin or owner opens "Admin Panel" in the account menu (`/org/admin`). The page is named
@@ -91,7 +118,7 @@ Common tasks:
 
 - Invite a person. Open the users area, choose to add a user, enter the email, pick a role
   (Member, Admin or Viewer), and send the invite. The page shows "Invite sent to" with the email.
-  What happens when the person accepts the invite is backend behavior and this page does not show it.
+  The person accepts the invite as the next section shows.
 - Open the organization settings (`/org/admin/settings`) for the profile, billing and security
   settings.
 - Delete the organization. The settings page has a "Delete Organization" area. It shows a preview

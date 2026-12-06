@@ -116,6 +116,9 @@ const EXACT_PUBLIC_PATHS = [
     // and no page serves it now, so it answers 404. A URL that reached it anyway (an old tab) may
     // hold a code and a state: no sign-in redirect may copy them into a callbackUrl.
     "/ask-dev/oauth/callback",
+    // CHAOS-14917: the invite email's link. The page shows its own sign-in card, and a public path
+    // skips the org check, so an invitee with no org reaches it.
+    "/accept-invite",
 ];
 
 // "/auth/sso/": the admin-shared SSO start links (CHAOS-13035) are opened signed out.
@@ -305,7 +308,12 @@ export async function proxy(request: NextRequest) {
     // Referer header on an outbound navigation (belt-and-suspenders with the
     // page's own `no-referrer` metadata).
     // CHAOS-12303: the ACR browser client's callback URL carries the authorization code and state.
-    if (pathname.startsWith("/acr/authorize") || pathname === ACR_CALLBACK_PATH) {
+    // CHAOS-14917: the invite link carries the invite token.
+    if (
+        pathname.startsWith("/acr/authorize") ||
+        pathname === ACR_CALLBACK_PATH ||
+        pathname === "/accept-invite"
+    ) {
         response.headers.set("Referrer-Policy", "no-referrer");
     }
 

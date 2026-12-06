@@ -2932,6 +2932,40 @@ export const handlers = [
         }),
     ),
 
+    // CHAOS-14917: accept-invite, one synthetic token per page state. The refusals are go-api's
+    // answers (internal/api/session/invites.go); a success answers a pair for the invited org.
+    http.post("*/api/v1/auth/accept-invite", async ({ request }) => {
+        const body = (await request.json()) as { token?: string };
+        const refuse = (status: number, message: string) =>
+            HttpResponse.json({ detail: { message } }, { status });
+        switch (body.token) {
+            case "e2e-invite-expired":
+                return refuse(400, "Invalid or expired invite");
+            case "e2e-invite-member":
+                return refuse(400, "User is already a member of this organization");
+            case "e2e-invite-other-email":
+                return refuse(403, "invite_email_mismatch");
+            case "e2e-invite-unverified":
+                return refuse(403, "invite_email_unverified");
+            case "e2e-invite-org-gone":
+                return refuse(404, "Organization not found");
+            case "e2e-invite-unavailable":
+                return refuse(503, "Service temporarily unavailable");
+            case "e2e-invite-ok":
+                return HttpResponse.json({
+                    ...mockPair("admin"),
+                    refresh_token: "mock-refresh-token-e2e",
+                    token_type: "bearer",
+                    expires_in: 86400,
+                    org_id: "org-e2e",
+                    org_name: "E2E Org",
+                    role: "member",
+                });
+            default:
+                return refuse(400, "Invalid or expired invite");
+        }
+    }),
+
     // CHAOS-2670 C1: onboarding state, derived from the shared progress object
     // so the guided journey advances deterministically as the user creates a
     // workspace / skips / connects. Fresh state = orgless user at the workspace
