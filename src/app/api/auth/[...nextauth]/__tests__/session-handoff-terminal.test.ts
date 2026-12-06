@@ -1129,3 +1129,161 @@ describe("Astra round web-2156 r6: the serve gate never reads a time before the 
         }
     });
 });
+
+// The browser's cookie jar: Set-Cookie lines in answer order (an empty value, Max-Age=0 or a past Expires removes the cookie).
+type Jar = Map<string, string>;
+function applySetCookies(jar: Jar, lines: string[]): void {
+    for (const line of lines) {
+        const [pair, ...attributes] = line.split(";");
+        const eq = pair.indexOf("=");
+        const name = pair.slice(0, eq).trim();
+        const value = pair.slice(eq + 1);
+        const expired =
+            value === "" ||
+            attributes.some((a) => /^\s*max-age\s*=\s*0\s*$/iu.test(a)) ||
+            attributes.some(
+                (a) => /^\s*expires=/iu.test(a) && Date.parse(a.split("=")[1] ?? "") <= Date.now(),
+            );
+        if (expired) jar.delete(name);
+        else jar.set(name, value);
+    }
+}
+const jarHeader = (jar: Jar) => [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
+const sessionSetCookies = (res: Response) =>
+    res.headers.getSetCookie().filter((l) => /^(?:__Secure-)?authjs\.session-token/u.test(l));
+// Auth.js's chunk size (4096 minus its 160 empty-cookie estimate).
+const CHUNK = 3936;
+async function sealedChunks(token: Record<string, unknown>): Promise<Jar> {
+    const value = await encode({ secret: SECRET, salt: COOKIE, token });
+    const jar: Jar = new Map();
+    if (value.length <= CHUNK) jar.set(COOKIE, value);
+    else
+        for (let i = 0; i * CHUNK < value.length; i += 1)
+            jar.set(`${COOKIE}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK));
+    return jar;
+}
+const SUCCESSOR_SID = "ses_JJJJJJJJJJJJJJJJJJJJJQ";
+const statusAddsOrg = () =>
+    backend.mockImplementation(async (input: RequestInfo | URL) => {
+        const path = new URL(String(input)).pathname;
+        if (path === "/api/v1/admin/impersonate/status")
+            return json(
+                { is_impersonating: true, target_user_id: "target-1", target_org_id: "org-2" },
+                200,
+            );
+        throw new Error(`unexpected call ${path}`);
+    });
+/** The carried session of the held read; extra fields set its size (the status read adds impersonated_org_id, drops impersonated_email). */
+function carriedToken(
+    now: number,
+    delegated: string,
+    extra: Record<string, unknown>,
+): Record<string, unknown> {
+    return {
+        ...ADMIN,
+        access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+        expires_at: now + 30 * 60 * 1000,
+        last_validated: now,
+        imp_access_token: delegated,
+        imp_expires_at: now + 10 * 60 * 1000,
+        impersonated_user_id: "target-1",
+        ...extra,
+    };
+}
+const sessionGet = (cookie: string) =>
+    GET(new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie } }));
+/**
+ * A pad that gives the carried copy `carriedChunks` cookies and the jwt step's copy `nextChunks` (measured by an unheld read of
+ * the same session: the cookie Auth.js writes for it).
+ */
+async function calibrate(
+    extraOf: (pad: string) => Record<string, unknown>,
+    carriedChunks: number,
+    nextChunks: number,
+): Promise<string> {
+    const delegated = delegatedToken();
+    for (let n = 0; n < 4000; n += 4) {
+        const pad = "p".repeat(n);
+        const carried = await sealedChunks(carriedToken(Date.now(), delegated, extraOf(pad)));
+        if (carried.size !== carriedChunks) continue;
+        // an unheld read: no supersede mark
+        valkey.store.clear();
+        backend.mockReset();
+        resetImpersonationStatusForTests();
+        statusAddsOrg();
+        const res = await sessionGet(jarHeader(carried));
+        const written = sessionSetCookies(res).filter(
+            (l) => !/max-age\s*=\s*0/iu.test(l) && !/^[^=]*=;/u.test(l),
+        );
+        if (written.length === nextChunks) return pad;
+    }
+    throw new Error("no pad found");
+}
+
+describe("Astra round web-2156 r7: a held read writes no session cookie of any kind", () => {
+    it("R7: a supersede-held browser read whose own copy grows to two chunks leaves the successor session in the jar", async () => {
+        const pad = await calibrate((p) => ({ pad: p }), 1, 2);
+        backend.mockReset();
+        resetImpersonationStatusForTests();
+        valkey.store.clear();
+        statusAddsOrg();
+        const now = Date.now();
+        const carried = await sealedChunks(carriedToken(now, delegatedToken(), { pad }));
+        // The successor (a new session after the org switch) is already in the browser's jar when the held read answers.
+        const jar = await sealedChunks({
+            ...ADMIN,
+            access_token: mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) }),
+            expires_at: now + 30 * 60 * 1000,
+            last_validated: now,
+        });
+        expect([...jar.keys()], "control: the successor is one cookie").toEqual([COOKIE]);
+        valkey.store.set(supersedeKey(ADMIN_SID), now + 120_000);
+        const held = await sessionGet(jarHeader(carried));
+        applySetCookies(jar, held.headers.getSetCookie());
+        const after = (await (await sessionGet(jarHeader(jar))).json()) as {
+            user?: { id?: string; is_impersonating?: boolean };
+        } | null;
+        expect(
+            {
+                user: after?.user?.id ?? "none",
+                impersonating: after?.user?.is_impersonating ?? "none",
+            },
+            "R7 the next read authenticates as the successor (the held read deleted no session cookie)",
+        ).toEqual({ user: "admin-1", impersonating: false });
+    });
+
+    it("R7-INV: a supersede-held browser read writes no session cookie, whether its own copy grows or shrinks in chunks", async () => {
+        const variants = [
+            // the status read adds the target org: carried 1 cookie, the jwt step's copy 2 chunks
+            { name: "next-larger", extraOf: (p: string) => ({ pad: p }), carried: 1, next: 2 },
+            // the status read drops the stored target email: carried 2 chunks, the jwt step's copy 1 cookie
+            {
+                name: "carried-larger",
+                extraOf: (p: string) => ({ pad: p, impersonated_email: "e".repeat(600) }),
+                carried: 2,
+                next: 1,
+            },
+        ];
+        for (const v of variants) {
+            const pad = await calibrate(v.extraOf, v.carried, v.next);
+            backend.mockReset();
+            resetImpersonationStatusForTests();
+            valkey.store.clear();
+            statusAddsOrg();
+            const now = Date.now();
+            const carried = await sealedChunks(carriedToken(now, delegatedToken(), v.extraOf(pad)));
+            expect(carried.size, `control (${v.name}): the carried copy has its chunk count`).toBe(
+                v.carried,
+            );
+            valkey.store.set(supersedeKey(ADMIN_SID), now + 120_000);
+            const held = await sessionGet(jarHeader(carried));
+            expect(held.status, `control (${v.name}): the held read answered`).toBe(200);
+            expect
+                .soft(
+                    sessionSetCookies(held),
+                    `R7-INV (${v.name}) the held read writes no session cookie (no replacement, no deletion)`,
+                )
+                .toEqual([]);
+        }
+    });
+});
