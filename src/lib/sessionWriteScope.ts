@@ -13,12 +13,17 @@ const reads = new AsyncLocalStorage<{
 /** The two session copies of a held read of a delegation: the one it carried in and the one its jwt step made. */
 export type HeldCopies<T> = { carried: T; next: T };
 
-/** `changed` is false when the read was held (holdSessionWrite): its change must not reach the cookie. */
-export function runSessionRead<T>(read: () => Promise<T>): Promise<{ value: T; changed: boolean }> {
+/**
+ * `changed` is false when the read was held (holdSessionWrite): its change must not reach the cookie. `held` is returned on its
+ * own: a held read writes NO session cookie of any kind (no replacement and no deletion).
+ */
+export function runSessionRead<T>(
+    read: () => Promise<T>,
+): Promise<{ value: T; changed: boolean; held: boolean }> {
     const state = { changed: false, held: false };
     return reads.run(state, async () => {
         const value = await read();
-        return { value, changed: state.changed && !state.held };
+        return { value, changed: state.changed && !state.held, held: state.held };
     });
 }
 

@@ -124,7 +124,7 @@ order, so any `/api/auth/session` answer that lands after the `update()` answer 
 /api/auth/session` whose jwt callback changed nothing (no refresh call, no validation that ended
 the session, no impersonation stop or end) writes **no** session cookie: `browserSafeAuthHandlers`
 runs it in `runSessionRead` (`src/lib/sessionWriteScope.ts`, the proxy's rule since CHAOS-14039) and
-drops its session-token lines; a line that removes the cookie (empty value or `Max-Age=0`) stays.
+drops its session-token lines; a line that removes the cookie (empty value or `Max-Age=0`) stays, except on a supersede-held read (CHAOS-14884), which writes no session cookie of any kind (no replacement, no deletion).
 The cookie still rolls to the Auth.js maxAge (30 days) at every write: each refresh call, an ended
 session, every `update()`, sign-in. The refresh token (7 days rolling) still ends an idle session
 first, so no session ends earlier than before. A read in flight that refreshes or validates the
