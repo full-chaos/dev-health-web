@@ -1000,3 +1000,132 @@ describe("Astra round web-2156 r5: one clock for a held read and the refresh lea
         ).toBe(false);
     });
 });
+
+describe("Astra round web-2156 r6: the serve gate never reads a time before the serve", () => {
+    it("R6: a supersede-held read whose two copies both expire between the copy choice and the serve serves no delegated bearer", async () => {
+        const T = (Math.floor(Date.now() / 1000) + 3) * 1000;
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            // A target org the cookie did not hold yet: the status read changes the session (markSessionChanged).
+            if (path === "/api/v1/admin/impersonate/status")
+                return json(
+                    { is_impersonating: true, target_user_id: "target-1", target_org_id: "org-2" },
+                    200,
+                );
+            throw new Error(`unexpected call ${path}`);
+        });
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            ...ADMIN,
+            // Access-only (no refresh credential): signed exp = stored expiry = T; the delegation lives to T + 10 min.
+            access_token: mint({ sid: ADMIN_SID, iat: T / 1000 - 30 * 60, exp: T / 1000 }),
+            expires_at: T,
+            last_validated: Date.now(),
+            imp_access_token: delegated,
+            imp_expires_at: T + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        valkey.store.set(supersedeKey(ADMIN_SID), Date.now() + 120_000);
+        // The clock at the boundary: the first reading after the supersede check is T - 1 ms (before the fix, the hold's copy
+        // choice), every later one is T (the serve).
+        let spy: { mockRestore: () => void } | undefined;
+        valkey.onExists = (key) => {
+            if (key !== supersedeKey(ADMIN_SID)) return;
+            valkey.onExists = undefined;
+            let first = true;
+            spy = vi.spyOn(Date, "now").mockImplementation(() => {
+                if (first) {
+                    first = false;
+                    return T - 1;
+                }
+                return T;
+            });
+        };
+        const lines: string[] = [];
+        let session: Awaited<ReturnType<typeof auth>>;
+        try {
+            session = await auth({
+                request: new Request(`${ORIGIN}/dashboard`, { headers: { cookie } }),
+                onSessionCookies: (setCookies) => lines.push(...setCookies),
+            });
+        } finally {
+            spy?.mockRestore();
+            valkey.onExists = undefined;
+        }
+        expect(spy, "control: the boundary clock was armed at the supersede check").toBeDefined();
+        expect(opsPaths(), "control: one status read (it supplied the target org)").toEqual([
+            "/api/v1/admin/impersonate/status",
+        ]);
+        expect(lines, "control: the held read writes no cookie (the 14884 hold)").toEqual([]);
+        expect(
+            bearerOf(session, delegated),
+            "R6 the held read whose administrator bearer expired at the serve serves no delegated bearer",
+        ).toBe("no bearer");
+    });
+
+    it("R6-INV: on the held and the non-held path, a serve at or after the administrator expiry serves no delegated bearer", async () => {
+        for (const path of ["held", "non-held"] as const) {
+            valkey.store.clear();
+            backend.mockReset();
+            resetValidationMemoForTests();
+            resetImpersonationStatusForTests();
+            const T = (Math.floor(Date.now() / 1000) + 3) * 1000;
+            let spy: { mockRestore: () => void } | undefined;
+            // From here on every clock reading is T, the administrator expiry.
+            const atT = () => {
+                spy = vi.spyOn(Date, "now").mockReturnValue(T);
+            };
+            backend.mockImplementation(async (input: RequestInfo | URL) => {
+                const p = new URL(String(input)).pathname;
+                if (p === "/api/v1/admin/impersonate/status") {
+                    // non-held: the jwt step began before T; the clock reaches T while the status read is in flight.
+                    if (path === "non-held") atT();
+                    return json(
+                        {
+                            is_impersonating: true,
+                            target_user_id: "target-1",
+                            target_org_id: "org-2",
+                        },
+                        200,
+                    );
+                }
+                throw new Error(`unexpected call ${p}`);
+            });
+            const delegated = delegatedToken();
+            const cookie = await sessionCookie({
+                ...ADMIN,
+                access_token: mint({ sid: ADMIN_SID, iat: T / 1000 - 30 * 60, exp: T / 1000 }),
+                expires_at: T,
+                last_validated: Date.now(),
+                imp_access_token: delegated,
+                imp_expires_at: T + 10 * 60 * 1000,
+                impersonated_user_id: "target-1",
+            });
+            if (path === "held") {
+                valkey.store.set(supersedeKey(ADMIN_SID), Date.now() + 120_000);
+                // held: the clock reaches T at the supersede check (the hold and the serve both read T).
+                valkey.onExists = (key) => {
+                    if (key !== supersedeKey(ADMIN_SID)) return;
+                    valkey.onExists = undefined;
+                    atT();
+                };
+            }
+            let session: Awaited<ReturnType<typeof auth>>;
+            try {
+                session = await auth({
+                    request: new Request(`${ORIGIN}/dashboard`, { headers: { cookie } }),
+                });
+            } finally {
+                spy?.mockRestore();
+                valkey.onExists = undefined;
+            }
+            expect(spy, `control (${path}): the clock reached T during the read`).toBeDefined();
+            expect
+                .soft(
+                    bearerOf(session, delegated),
+                    `R6-INV (${path}) a serve at the administrator expiry serves no delegated bearer`,
+                )
+                .toBe("no bearer");
+        }
+    });
+});
