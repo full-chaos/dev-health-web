@@ -75,3 +75,4 @@ PATCH /auth/sso/providers/{}	src/lib/admin/server/sso.ts	SSO provider update; go
 DELETE /auth/sso/providers/{}	src/lib/admin/server/sso.ts	SSO provider delete; go-api route (CHAOS-13638)
 POST /auth/sso/providers/{}/activate	src/lib/admin/server/sso.ts	SSO provider activate; go-api route (CHAOS-13638)
 POST /auth/sso/providers/{}/deactivate	src/lib/admin/server/sso.ts	SSO provider deactivate; go-api route (CHAOS-13638)
+POST /auth/accept-invite	src/lib/onboarding/acceptInvite.ts	invite accept by the invitee on a click (server action); go-api binds the invite to the caller's verified email (CHAOS-14917)
