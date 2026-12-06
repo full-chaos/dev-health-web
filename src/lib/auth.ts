@@ -51,14 +51,15 @@ import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
 import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
-    heldReadTime,
+    heldCopies,
     holdSessionWrite,
     inSessionRead,
-    keepHeldReadTime,
+    keepHeldCopies,
     markSessionChanged,
     runSessionRead,
     sessionChangedInThisRead,
 } from "@/lib/sessionWriteScope";
+import type { HeldCopies } from "@/lib/sessionWriteScope";
 import { logSessionBranch, thrownErrorName } from "@/lib/authSessionLog";
 import {
     passwordLogin,
@@ -255,15 +256,22 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         if (!sessionChangedInThisRead()) return next;
         if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
         holdSessionWrite();
-        // A held read of a delegation answers with its own token unless both copies pass the serve gate: never the
-        // clone's delegated bearer when its own token ended or refuses it, never a refused clone after a good refresh.
-        const at = Date.now();
-        keepHeldReadTime(at);
-        const servable = (t: JWT) => isImpersonatingToken(t) && delegatedBearerServable(t, at);
-        if (next && isImpersonatingToken(carried) && !(servable(next) && servable(carried)))
+        // A held read of a delegation keeps both copies; the session callback picks one at its serve moment (pickHeldCopy).
+        if (next && isImpersonatingToken(carried)) {
+            keepHeldCopies<JWT>({ carried, next });
             return next;
+        }
         return carried;
     };
+}
+
+/**
+ * The copy a held read of a delegation answers with, at the serve moment: its own token unless both copies pass the serve
+ * gate. Never the clone's delegated bearer when its own token ended or refuses it, never a refused clone after a good refresh.
+ */
+function pickHeldCopy(copies: HeldCopies<JWT>, now: number): JWT {
+    const servable = (t: JWT) => isImpersonatingToken(t) && delegatedBearerServable(t, now);
+    return servable(copies.next) && servable(copies.carried) ? copies.carried : copies.next;
 }
 
 /**
@@ -784,7 +792,11 @@ const nextAuth = NextAuth({
             if (endDelegationNotServable(token, now)) markSessionChanged();
             return token;
         }),
-        async session({ session, token }) {
+        async session({ session, token: answered }) {
+            // ONE clock reading per serve: it picks a held read's copy and runs the serve gate (never a time before the serve).
+            const servedAt = Date.now();
+            const held = heldCopies<JWT>();
+            const token = held ? pickHeldCopy(held, servedAt) : answered;
             // A token with no user is a refused sign-in: the session names no user (CHAOS-13642).
             if (token && !token.id) return { expires: session.expires, error: token.error };
             // CHAOS-14892: a refused session names no user; its error stays for the sign-in redirect.
@@ -823,8 +835,6 @@ const nextAuth = NextAuth({
                 // by the backend: never a fall back to the administrator's). The administrator's
                 // own token goes aside for stop and status.
                 const delegated = delegatedToken(token);
-                // A held read serves at the timestamp its copy choice used (one clock for both).
-                const servedAt = heldReadTime() ?? Date.now();
                 // THE serve gate: no delegated bearer unless the administrator's own bearer is live and no error.
                 if (
                     impersonating &&
