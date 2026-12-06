@@ -188,6 +188,43 @@ describe("a social sign-in callback whose check fails", () => {
         ]);
     });
 
+    // CHAOS-14917 r1: a refused callback is an auth exit of the invite flow: the invite the sign-in
+    // started with (the Auth.js callback-url cookie, same host, safe target) stays the callback.
+    it("a refused callback keeps the invite callback on the sign-in redirect", async () => {
+        const { cookies } = await startGitHubSignIn();
+        cookies.set(
+            "authjs.callback-url",
+            encodeURIComponent(`${ORIGIN}/accept-invite?token=e2e-invite-ok`),
+        );
+        const response = await callback(
+            { code: "chaos-13653-code", state: "not-the-state" },
+            cookies,
+        );
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(
+            `${ORIGIN}/auth/signin?error=social_login_failed&callbackUrl=${encodeURIComponent("/accept-invite?token=e2e-invite-ok")}`,
+        );
+        expect(cookiePairs(response).has(SESSION_COOKIE)).toBe(false);
+    });
+
+    it("a refused callback carries no off-site, look-alike or non-invite callback", async () => {
+        for (const value of [
+            "https://evil.example/accept-invite?token=x",
+            `${ORIGIN}/accept-invite-x?token=x`,
+            `${ORIGIN}/dashboard`,
+        ]) {
+            const { cookies } = await startGitHubSignIn();
+            cookies.set("authjs.callback-url", encodeURIComponent(value));
+            const response = await callback(
+                { code: "chaos-13653-code", state: "not-the-state" },
+                cookies,
+            );
+            expect(response.headers.get("location"), value).toBe(
+                `${ORIGIN}/auth/signin?error=social_login_failed`,
+            );
+        }
+    });
+
     it("a provider error still lands on the sign-in page as OAuthCallbackError", async () => {
         const { cookies, state } = await startGitHubSignIn();
         const response = await callback({ error: "access_denied", state }, cookies);

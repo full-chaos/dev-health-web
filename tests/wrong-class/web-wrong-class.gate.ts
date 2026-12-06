@@ -148,6 +148,12 @@ const ACTION_ARGS: Record<string, unknown[]> = {
     ],
 };
 
+// Rows whose session (accept) cell must reach this backend endpoint: a refusal of the action's own input
+// checks would otherwise pass as "a session got another answer than the anonymous refusal".
+const ACCEPT_REACHES: Record<string, string> = {
+    "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite": `${BACKEND}/api/v1/auth/accept-invite`,
+};
+
 // Query and JSON body that get a route handler past its input checks to its guard.
 const REST_INPUT: Record<string, { query?: string; body?: Record<string, unknown> }> = {
     "GET /api/agent-context/evidence/[evidenceRefId] [dev-health-web]": {
@@ -404,6 +410,10 @@ async function actionRow(row: ProfileRow): Promise<string[]> {
         const accept = await actionCell(row, null, sessionCookie);
         census.acceptCells++;
         if (accept.backend.length > 0) census.acceptReachedBackend.add(row.surface_kind);
+        const endpoint = ACCEPT_REACHES[row.id];
+        if (endpoint && !accept.backend.some((f) => f.url === endpoint)) {
+            problems.push(`accept: a session did not reach ${endpoint}: ${accept.answer}`);
+        }
         if (
             accept.backend.length === 0 &&
             accept.answer === baselines.get("baseline:none")!.answer
@@ -569,6 +579,33 @@ describe("every class against every web endpoint-profile row", () => {
             expect(problems, problems.join("\n")).toEqual([]);
         });
     }
+});
+
+// CHAOS-14917 r1: the accept-invite action refuses a missing or empty token before any backend call,
+// with a valid session too.
+describe("accept-invite input", () => {
+    it("a missing or empty invite token is refused before the backend, with a session", async () => {
+        const row = rows.find(
+            (r) => r.id === "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite",
+        );
+        expect(row, "the accept-invite row").toBeDefined();
+        const { file, exportName } = actionTarget(row!);
+        const action = (await importSource(file))[exportName] as (...a: unknown[]) => unknown;
+        for (const args of [[], [""], [undefined]]) {
+            current.headers = requestHead(null, sessionCookie);
+            const cell = await drive(async () => {
+                const value = await action(...args);
+                return {
+                    answer: JSON.stringify(value),
+                    status: 0,
+                    location: null,
+                    success: false,
+                };
+            });
+            expect(cell.backend, JSON.stringify(args)).toEqual([]);
+            expect(cell.answer, JSON.stringify(args)).toBe('{"ok":false,"reason":"invalid"}');
+        }
+    });
 });
 
 describe("census", () => {

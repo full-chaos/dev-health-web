@@ -235,6 +235,35 @@ describe("LoginForm", () => {
         });
     });
 
+    // CHAOS-14917 r1: only a same-origin invite path skips onboarding.
+    test.each([
+        "https://evil.example/accept-invite?token=e2e-invite-ok",
+        "//evil.example/accept-invite?token=e2e-invite-ok",
+        "/\\evil.example/accept-invite?token=e2e-invite-ok",
+        "/accept-invite-x?token=e2e-invite-ok",
+    ])(
+        "an unsafe or look-alike invite callback %s does not skip onboarding",
+        async (callbackUrl) => {
+            mockSignIn.mockResolvedValue({
+                error: undefined,
+                code: undefined,
+                status: 200,
+                ok: true,
+                url: null,
+            });
+            mockGetSession.mockResolvedValue({ user: { needs_onboarding: true } });
+            renderWithToaster(<LoginForm callbackUrl={callbackUrl} />);
+
+            await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+            await userEvent.type(screen.getByLabelText(/password/i), "password");
+            await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+            await waitFor(() => {
+                expect(locationAssign).toHaveBeenCalledWith("/auth/onboard");
+            });
+        },
+    );
+
     test("preserves team trial intent when redirecting to onboarding", async () => {
         mockSignIn.mockResolvedValue({
             error: undefined,
