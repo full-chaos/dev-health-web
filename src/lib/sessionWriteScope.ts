@@ -63,8 +63,3 @@ export function markSessionChanged(): void {
 export function sessionChangedInThisRead(): boolean {
     return reads.getStore()?.changed ?? false;
 }
-
-/** Whether this code runs inside a session read (the GET route or the proxy read). */
-export function inSessionRead(): boolean {
-    return reads.getStore() !== undefined;
-}

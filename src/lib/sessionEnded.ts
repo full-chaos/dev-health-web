@@ -11,7 +11,8 @@ import { getRedis } from "@/lib/redis";
  * the cookie replayed after a complete sign-out names no user. After the mark, the periodic validation ends
  * such a session (a refused session serves no user). Kept apart from the 14884 supersede hold
  * (sessionSupersede.ts): its own key prefix, never a hold. Fail-open: without Valkey nothing is marked or
- * checked, with a warning at most once a minute per process.
+ * checked, with a warning at most once a minute per process. Each warning carries unavailable_checks: the unknown
+ * checks since the previous warning, itself included (a number only; CHAOS-14947, D6465).
  */
 
 export const ENDED_TTL_SECONDS = 120;
@@ -32,13 +33,18 @@ function unavailable(
     operation: Operation,
     reason: "no_sid" | "no_client" | "timeout" | "error",
 ): undefined {
+    if (operation === "check") {
+        warnState.set("unavailableChecks", (warnState.get("unavailableChecks") ?? 0) + 1);
+    }
     const now = Date.now();
     if (now - (warnState.get("lastWarnAt") ?? Number.NEGATIVE_INFINITY) < WARN_EVERY_MS) {
         return undefined;
     }
     warnState.set("lastWarnAt", now);
+    const unavailableChecks = warnState.get("unavailableChecks") ?? 0;
+    warnState.set("unavailableChecks", 0);
     logger.warn(
-        { module: "session-ended", operation, reason },
+        { module: "session-ended", operation, reason, unavailable_checks: unavailableChecks },
         "session sign-out record unavailable",
     );
     return undefined;

@@ -182,9 +182,11 @@ Ops session and clears this browser's cookie, but a copy of the JWT cookie stays
 expiry. So the revoke route (`/api/auth/revoke-session`), after the Ops logout answered 200, marks the
 ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX 120`
 (`src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
-read (`GET /api/auth/session`, the proxy read) and every update (`POST /api/auth/session`, the
+read (`GET /api/auth/session`, the proxy read, and a server read: `auth()` with no request, `requireSession`
+and the RSC guards, CHAOS-14947) and every update (`POST /api/auth/session`, the
 public `update()` call, which an old cookie with its csrf token can reach) checks it; a marked session
-serves no session and clears the cookie. After the mark the periodic validation ends a replay: a read in which the backend
+serves no session and clears the cookie (a server read cannot write a cookie: it only names no user, and the
+next proxied or HTTP read clears it). A sign-in is not checked. After the mark the periodic validation ends a replay: a read in which the backend
 refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
 sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
 later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
@@ -202,7 +204,9 @@ session too) ends through that validation, so it is served for at most 60 s afte
 sid is the claim of the access token in the server-sealed cookie (decoded, as for the 14884 hold); no
 access token or no claim marks nothing, with one warning. Known gap: with Valkey down (no client, an
 error, or a call slower than 250 ms) a replay inside the first validation interval still names the
-user, as before; one warning per process per minute (`module: "session-ended"`). Guards: `src/app/api/auth/[...nextauth]/__tests__/session-ended.test.ts`,
+user, as before; one warning per process per minute (`module: "session-ended"`), whose `unavailable_checks`
+counts the unknown checks since the previous warning (itself included). Guards: `src/app/api/auth/[...nextauth]/__tests__/session-ended.test.ts`,
+`src/app/api/auth/[...nextauth]/__tests__/session-ended-server-read.test.ts`,
 `src/app/api/auth/revoke-session/__tests__/ended-mark.test.ts`, `tests/live/auth-session-live.spec.ts`.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,
