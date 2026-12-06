@@ -23,7 +23,11 @@ vi.stubEnv("BACKEND_URL", "http://backend.test");
 vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
 
 // The Valkey edge: an empty store, so no session carries a sign-out or supersede mark.
-const valkey = vi.hoisted(() => ({ store: new Map<string, number>() }));
+const valkey = vi.hoisted(() => ({
+    store: new Map<string, number>(),
+    // A test hook called after each exists() answer (R5-a arms its boundary clock at the supersede check).
+    onExists: undefined as ((key: string) => void) | undefined,
+}));
 vi.mock("@/lib/redis", () => {
     const client = {
         async set(key: string, _value: string, _ex: string, seconds: number) {
@@ -31,7 +35,9 @@ vi.mock("@/lib/redis", () => {
             return "OK";
         },
         async exists(key: string) {
-            return (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
+            const hit = (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
+            valkey.onExists?.(key);
+            return hit;
         },
     };
     return { getRedis: async () => client };
@@ -847,5 +853,150 @@ describe("Astra round web-2156 r4: a held read after a good refresh and the stat
             opsPaths()[0],
             "R4-2 the state step refreshes before the stop when the signed exp is inside the lead",
         ).toBe("/api/v1/auth/refresh");
+    });
+});
+
+describe("Astra round web-2156 r5: one clock for a held read and the refresh lead of a fresh token", () => {
+    it("R5-a: a supersede-held read whose good rotation lands at the carried bearer's expiry serves the delegated bearer", async () => {
+        const T = (Math.floor(Date.now() / 1000) + 3) * 1000;
+        backend.mockImplementation(eddsaFetch({ "/api/v1/auth/refresh": rotated }));
+        const delegated = delegatedToken();
+        const cookie = await sessionCookie({
+            ...ADMIN,
+            // Signed exp T, stored expiry T + 60 s: the refresh is due, the carried copy lives until T.
+            access_token: mint({ sid: ADMIN_SID, iat: T / 1000 - 30 * 60, exp: T / 1000 }),
+            refresh_token: "refresh-admin-1",
+            expires_at: T + 60_000,
+            last_validated: Date.now(),
+            imp_access_token: delegated,
+            imp_expires_at: Date.now() + 10 * 60 * 1000,
+            impersonated_user_id: "target-1",
+        });
+        valkey.store.set(supersedeKey(ADMIN_SID), Date.now() + 120_000);
+        // The clock at the boundary: from the supersede check on, the hold's reading is T - 1 ms and every later one is T.
+        let spy: { mockRestore: () => void } | undefined;
+        valkey.onExists = (key) => {
+            if (key !== supersedeKey(ADMIN_SID)) return;
+            valkey.onExists = undefined;
+            let first = true;
+            spy = vi.spyOn(Date, "now").mockImplementation(() => {
+                if (first) {
+                    first = false;
+                    return T - 1;
+                }
+                return T;
+            });
+        };
+        const lines: string[] = [];
+        let session: Awaited<ReturnType<typeof auth>>;
+        try {
+            session = await auth({
+                request: new Request(`${ORIGIN}/dashboard`, { headers: { cookie } }),
+                onSessionCookies: (setCookies) => lines.push(...setCookies),
+            });
+        } finally {
+            spy?.mockRestore();
+            valkey.onExists = undefined;
+        }
+        expect(spy, "control: the boundary clock was armed at the supersede check").toBeDefined();
+        expect(opsPaths(), "control: the refresh ran (and rotated)").toEqual([
+            "/api/v1/auth/refresh",
+        ]);
+        expect(lines, "control: the held read writes no cookie (the 14884 hold)").toEqual([]);
+        expect(
+            bearerOf(session, delegated),
+            "R5-a the held read after a good rotation at the boundary serves the delegated bearer",
+        ).toBe("the delegated bearer");
+    });
+
+    it("R5-b: a failed stop after an early rotation does not make the next read rotate the fresh token (no reuse revoke)", async () => {
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        // auth-service's refresh store with its grace rule (session-refresh-burst.test.ts): a consumed credential is
+        // replayed within 30 s only while its successor is unused; any other presentation is reuse (family revoked).
+        const store = {
+            seq: 0,
+            revoked: false,
+            presented: [] as string[],
+            creds: new Map<string, { consumedAt?: number; successor?: string }>([["dhr1_0", {}]]),
+        };
+        const pair = (refresh: string) => {
+            const iat = inSeconds(0);
+            return json(
+                {
+                    access_token: mint({ sid: ADMIN_SID, iat, exp: iat + 300 }),
+                    refresh_token: refresh,
+                    expires_in: 300,
+                },
+                200,
+            );
+        };
+        const exchange = (init?: RequestInit) => {
+            const presented = (JSON.parse(String(init?.body)) as { refresh_token: string })
+                .refresh_token;
+            store.presented.push(presented);
+            const cred = store.creds.get(presented);
+            if (store.revoked || cred === undefined)
+                return json({ detail: "refresh credential reuse" }, 401);
+            if (cred.consumedAt === undefined) {
+                store.seq += 1;
+                const next = `dhr1_${store.seq}`;
+                store.creds.set(next, {});
+                cred.consumedAt = Date.now();
+                cred.successor = next;
+                return pair(next);
+            }
+            const successor = store.creds.get(cred.successor!)!;
+            if (Date.now() - cred.consumedAt <= 30_000 && successor.consumedAt === undefined)
+                return pair(cred.successor!);
+            store.revoked = true;
+            return json({ detail: "refresh credential reuse" }, 401);
+        };
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/refresh": exchange,
+                "/api/v1/admin/impersonate/stop": () => json({ detail: "unavailable" }, 503),
+                "/api/v1/admin/impersonate/status": () => json({ detail: "unavailable" }, 503),
+                "/api/v1/auth/validate": () => json({ valid: true }, 200),
+            }),
+        );
+        const cookie0 = await sessionCookie({
+            ...ADMIN,
+            // A 5 min administrator token with 60 s left; the stored expiry 56 min away.
+            access_token: mint({ sid: ADMIN_SID, iat: inSeconds(-240), exp: inSeconds(60) }),
+            refresh_token: "dhr1_0",
+            expires_at: t0 + 56 * 60 * 1000,
+            last_validated: t0,
+            imp_access_token: mint({
+                sid: DELEGATED_SID,
+                exp: inSeconds(-1),
+                sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+            }),
+            imp_expires_at: t0 - 1_000,
+            impersonated_user_id: "target-1",
+        });
+        const session = (cookie: string) =>
+            GET(new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie } }));
+        const readA = await session(cookie0);
+        expect(opsPaths(), "control: read A tried the stop (503)").toContain(
+            "/api/v1/admin/impersonate/stop",
+        );
+        const cookieA = writtenPair(readA) ?? cookie0;
+        const afterA = store.presented.length;
+        vi.setSystemTime(t0 + 1_000);
+        await session(cookieA);
+        expect
+            .soft(
+                store.presented.length - afterA,
+                "R5-b read B 1 s later rotates no fresh token (0 refresh presentations)",
+            )
+            .toBe(0);
+        // A read in flight with the first cookie lands last.
+        vi.setSystemTime(t0 + 2_000);
+        await session(cookie0);
+        expect(
+            store.revoked,
+            "R5-b the delayed read with the first credential is no reuse revoke",
+        ).toBe(false);
     });
 });
