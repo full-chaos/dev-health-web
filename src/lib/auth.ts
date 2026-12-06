@@ -53,7 +53,6 @@ import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 import {
     heldCopies,
     holdSessionWrite,
-    inSessionRead,
     keepHeldCopies,
     markSessionChanged,
     runSessionRead,
@@ -275,10 +274,11 @@ function pickHeldCopy(copies: HeldCopies<JWT>, now: number): JWT {
 }
 
 /**
- * CHAOS-14892: a session read or an update (POST /api/auth/session) of a session that was signed out a moment
- * ago (the revoke route marked it) serves no session and clears the cookie: a copy of the cookie replayed after
- * a complete sign-out names no user. Other jwt calls are not checked; the 14884 hold (holdReplacedSessionWrite)
- * runs inside. A session the backend
+ * CHAOS-14892: a session read (the HTTP route, the proxy read, and a server read: auth() with no request, CHAOS-14947) or
+ * an update (POST /api/auth/session) of a session that was signed out a moment ago (the revoke route marked it) serves no
+ * session and clears the cookie: a copy of the cookie replayed after a complete sign-out names no user. A sign-in is not
+ * checked (it writes a new session); the 14884 hold (holdReplacedSessionWrite) runs inside. A server read cannot write the
+ * clearing cookie; the next proxied or HTTP read does. A session the backend
  * refused is NOT cleared here: it keeps its dead token (no user, no Ops tokens, see the session callback), so
  * the org switch's confirm can still apply its handoff over it (CHAOS-14882).
  */
@@ -286,8 +286,10 @@ function endSignedOutSession<A extends JwtStepArgs & { trigger?: string }, R ext
     step: (args: A) => Promise<R>,
 ): (args: A) => Promise<R | null> {
     return async (args) => {
-        const checked = inSessionRead() || args.trigger === "update";
-        if (!checked || !(await isSessionEnded(sessionIdOf(args.token)))) return step(args);
+        const checked = args.trigger !== "signIn" && args.trigger !== "signUp";
+        // No sid, no record to ask: the step runs with no added await.
+        const sid = checked ? sessionIdOf(args.token) : undefined;
+        if (!sid || !(await isSessionEnded(sid))) return step(args);
         // The clearing Set-Cookie must reach the browser and the proxy.
         markSessionChanged();
         return null;
