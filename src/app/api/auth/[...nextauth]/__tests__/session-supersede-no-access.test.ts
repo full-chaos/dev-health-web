@@ -24,16 +24,29 @@ const ORIGIN = "http://localhost:3000";
 // Synthetic session ids (any string is a session id to the hold).
 const SID_O = "sid-old-session";
 const SID_B = "sid-new-session";
+// Contract-shaped synthetic session ids for the writer-route cells (the minted access tokens carry them).
+const SID_0 = "ses_OOOOOOOOOOOOOOOOOOOOOQ";
+const SID_1 = "ses_BBBBBBBBBBBBBBBBBBBBBQ";
+const SID_2 = "ses_CCCCCCCCCCCCCCCCCCCCCQ";
+const LINEAGE = "lineage-review";
 
 vi.stubEnv("AUTH_SECRET", SECRET);
 vi.stubEnv("AUTH_URL", `${ORIGIN}/api/auth`);
 vi.stubEnv("BACKEND_URL", "http://backend.test");
 vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
 
-// An in-memory Valkey with values and expiry, the three ways it can fail, and a hook that runs right after a
-// supersede check has read its answer.
+// The RSC request edge for the writer routes' auth(): next-auth's server read takes the cookie from next/headers.
+const request = vi.hoisted(() => ({ cookie: "" }));
+vi.mock("next/headers", () => ({
+    headers: async () => new Headers(request.cookie ? { cookie: request.cookie } : {}),
+    cookies: async () => ({ get: () => undefined, getAll: () => [] }),
+}));
+
+// An in-memory Valkey with values and expiry, the three ways it can fail, a failing SET of a generation key
+// only (failGenSet), and a hook that runs right after a supersede check has read its answer.
 const valkey = vi.hoisted(() => ({
     mode: "ok" as "ok" | "none" | "throw" | "hang",
+    failGenSet: false,
     store: new Map<string, { value: string; until: number }>(),
     afterExists: undefined as ((key: string) => void) | undefined,
 }));
@@ -50,6 +63,8 @@ vi.mock("@/lib/redis", () => {
     const client = {
         async set(key: string, value: string, _ex: string, seconds: number) {
             await fail();
+            if (valkey.failGenSet && key.startsWith("web:session-gen:"))
+                throw new Error("valkey down");
             valkey.store.set(key, { value, until: Date.now() + seconds * 1000 });
             return "OK";
         },
@@ -89,11 +104,18 @@ type Route = (req: NextRequest) => Promise<Response>;
 let GET: Route;
 let POST: Route;
 let auth: typeof import("@/lib/auth").auth;
+type Writer = (req: Request) => Promise<Response>;
+let switchOrg: Writer;
+let changePassword: Writer;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
     ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
     ({ auth } = await import("@/lib/auth"));
+    ({ POST: switchOrg } = (await import("../../switch-org/route")) as unknown as { POST: Writer });
+    ({ POST: changePassword } = (await import("../../change-password/route")) as unknown as {
+        POST: Writer;
+    });
 }, 120_000);
 
 afterAll(() => {
@@ -103,6 +125,8 @@ afterAll(() => {
 
 beforeEach(() => {
     valkey.mode = "ok";
+    valkey.failGenSet = false;
+    request.cookie = "";
     valkey.store.clear();
     valkey.afterExists = undefined;
     backend.mockReset();
@@ -397,6 +421,196 @@ describe("CHAOS-15079: the planned session generation (FIX-PLAN-15079-1 cells a-
                 "fail-open: the refused read clears as before",
             ).toBeDefined();
             expect(holdWarnings()).toHaveLength(1);
+        },
+    );
+});
+
+const pairAnswer = (sid: string, org: string, exp: number) => () =>
+    answer(200, {
+        access_token: mint({ sid, exp, act: ACTOR }),
+        refresh_token: `refresh-${org}`,
+        expires_in: exp - Math.floor(Date.now() / 1000),
+        user: { org_id: org, role: "member", is_superuser: false },
+    });
+
+/** The signed-in cookie: lineage L, gen g0, session S0, not due for a refresh. */
+async function signedInCookie(): Promise<string> {
+    const exp = inSeconds(1800);
+    const token = {
+        sub: "user-1",
+        id: "user-1",
+        org_id: "org-O",
+        role: "member",
+        is_superuser: false,
+        sid: SID_0,
+        access_token: mint({ sid: SID_0, exp, act: ACTOR }),
+        refresh_token: "refresh-O",
+        expires_at: exp * 1000,
+        last_validated: Date.now(),
+        lineage: LINEAGE,
+        gen: "gen-0",
+    };
+    return `${COOKIE}=${await encode({ secret: SECRET, salt: COOKIE, token })}`;
+}
+
+const open = async (cookie: string) =>
+    ((await decode({ secret: SECRET, salt: COOKIE, token: cookie.slice(COOKIE.length + 1) })) ??
+        {}) as Record<string, unknown>;
+const setOrUnset = (cookie: string | undefined) => (cookie === undefined ? "unset" : "set");
+
+/** A writer route called with the browser cookie (its auth() is the real server read). */
+async function handoff(
+    cookie: string,
+    writer: Writer,
+    path: string,
+    body: unknown,
+): Promise<string> {
+    request.cookie = cookie;
+    const res = await writer(
+        new Request(`${ORIGIN}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", cookie },
+            body: JSON.stringify(body),
+        }),
+    );
+    const reply = (await res.json()) as { sessionHandoff?: string; error?: string };
+    expect(res.status, `${path}: ${reply.error ?? ""}`).toBe(200);
+    return reply.sessionHandoff!;
+}
+
+/** The browser's update({ sessionHandoff }) (sessionHandoffApply.ts): POST /api/auth/session. */
+async function apply(cookie: string, sessionHandoff: string): Promise<string | undefined> {
+    const csrfRes = await GET(new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie } }));
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+    const csrfCookie = csrfRes.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c.startsWith("authjs.csrf-token="));
+    const res = await POST(
+        new NextRequest(`${ORIGIN}/api/auth/session`, {
+            method: "POST",
+            headers: { cookie: `${cookie}; ${csrfCookie}`, "content-type": "application/json" },
+            body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+        }),
+    );
+    expect(res.status).toBe(200);
+    return sessionCookieOf(res);
+}
+
+describe("CHAOS-15079 review (PR #2168): a failed generation write and a retried older handoff", () => {
+    it.each([
+        ["refused", 401],
+        ["unavailable", 503],
+    ] as const)(
+        "review point 2: a failed generation SET, then a later handoff on the same lineage: the pre-switch cookie is held (%s refresh)",
+        async (_name, status) => {
+            backend.mockImplementation(
+                eddsaFetch({
+                    // H1 pair: due for a refresh ~40 s after the handoff (refreshSkew: half its life).
+                    "/api/v1/auth/change-password": pairAnswer(SID_1, "org-O", inSeconds(90)),
+                    "/api/v1/auth/switch-org": pairAnswer(SID_2, "org-B", inSeconds(1800)),
+                    "/api/v1/auth/refresh": () => answer(status, { detail: "x" }),
+                }),
+            );
+            const c0 = await signedInCookie();
+            // Handoff 1 (change-password) while the generation SET fails.
+            valkey.failGenSet = true;
+            const h1 = await handoff(c0, changePassword, "/api/auth/change-password", {
+                current_password: "a",
+                new_password: "b",
+            });
+            const c1 = (await apply(c0, h1))!;
+            const t1 = await open(c1);
+            expect(
+                t1.lineage === LINEAGE && t1.gen === undefined && t1.sid === SID_1,
+                "precondition: C1 = L, gen unset, sid S1",
+            ).toBe(true);
+            expect(valkey.store.has(genKey(LINEAGE)), "precondition: no gen record").toBe(false);
+            // Valkey recovers; handoff 2 (switch-org) on the same lineage from C1.
+            valkey.failGenSet = false;
+            const h2 = await handoff(c1, switchOrg, "/api/auth/switch-org", { org_id: "org-B" });
+            const c2 = (await apply(c1, h2))!;
+            const t2 = await open(c2);
+            const g2 = valkey.store.get(genKey(LINEAGE))?.value;
+            expect(
+                typeof g2 === "string" && t2.gen === g2 && t2.lineage === LINEAGE,
+                "control: C2 = L/G2, G2 live",
+            ).toBe(true);
+            expect(valkey.store.has(markedKey(SID_1)), "control: S1 (C1's sid) is marked").toBe(
+                true,
+            );
+            // A read of the pre-switch cookie C1 once it is due, inside the 120 s record window.
+            vi.useFakeTimers({ now: Date.now() + 85_000, toFake: ["Date"] });
+            backend.mockClear();
+            const res = await read(c1);
+            expect(backendPaths(), "control: the C1 read called refresh").toContain(
+                "/api/v1/auth/refresh",
+            );
+            expect(valkey.store.get(genKey(LINEAGE))?.value === g2, "control: G2 still live").toBe(
+                true,
+            );
+            expect(
+                setOrUnset(sessionCookieOf(res)),
+                "REVIEW POINT 2: the pre-switch cookie (lineage L, gen unset) wrote a session cookie over the successor (L/G2 live, its sid S1 marked)",
+            ).toBe("unset");
+        },
+    );
+
+    it("review point 3: a retried older sealed handoff does not overwrite the current generation", async () => {
+        const answers = [
+            pairAnswer(SID_1, "org-A", inSeconds(1800)),
+            pairAnswer(SID_2, "org-B", inSeconds(1800)),
+        ];
+        backend.mockImplementation(
+            eddsaFetch({ "/api/v1/auth/switch-org": () => answers.shift()!() }),
+        );
+        const c0 = await signedInCookie();
+        // Tab A switches: H1 with G1, applied.
+        const h1 = await handoff(c0, switchOrg, "/api/auth/switch-org", { org_id: "org-A" });
+        const g1 = valkey.store.get(genKey(LINEAGE))?.value;
+        const c1 = (await apply(c0, h1))!;
+        expect((await open(c1)).gen === g1, "control: C1 carries G1").toBe(true);
+        // Tab B switches on the shared cookie: H2 with G2, applied.
+        const h2 = await handoff(c1, switchOrg, "/api/auth/switch-org", { org_id: "org-B" });
+        const g2 = valkey.store.get(genKey(LINEAGE))?.value;
+        const c2 = (await apply(c1, h2))!;
+        expect(
+            typeof g1 === "string" && typeof g2 === "string" && g1 !== g2,
+            "control: G1 != G2",
+        ).toBe(true);
+        expect((await open(c2)).gen === g2, "control: C2 carries G2").toBe(true);
+        // Tab A's retry (sessionHandoffApply.ts): update({ sessionHandoff: H1 }) with the G2 cookie.
+        const written = await apply(c2, h1);
+        expect(
+            valkey.store.get(genKey(LINEAGE))?.value === g2,
+            "control: G2 is the live record",
+        ).toBe(true);
+        const w = written ? await open(written) : undefined;
+        expect(
+            w?.gen === g1,
+            `REVIEW POINT 3: the retried H1 wrote gen G1 over the live G2 (written org ${String(w?.org_id)})`,
+        ).toBe(false);
+    });
+
+    it.each(["refused", "unavailable"] as const)(
+        "a stamped cookie (lineage + gen) that lost its access token is held by a live newer generation record alone (terminal and transient refresh): %s",
+        async (outcome) => {
+            backend.mockImplementation(async () => outcomes[outcome]());
+            setCurrentGen("lineage-1", "gen-2");
+            const res = await read(
+                await sessionCookie({
+                    sid: SID_B,
+                    withAccessToken: false,
+                    lineage: "lineage-1",
+                    gen: "gen-1",
+                }),
+            );
+            expect(backendPaths()).toEqual(["/api/v1/auth/refresh"]);
+            expect(valkey.store.has(markedKey(SID_B)), "control: no sid mark").toBe(false);
+            expect(
+                setOrUnset(sessionCookieOf(res)),
+                "a G1 cookie without its access token wrote a session cookie while G2 is the live record",
+            ).toBe("unset");
         },
     );
 });
