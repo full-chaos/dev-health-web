@@ -165,6 +165,8 @@ test.describe("onboarding journey @guided", () => {
             "string",
         );
         onboardToken = data.access_token as string;
+        expect(onboardToken, "the onboard answer token is not blank").not.toBe("");
+        expect(onboardToken, "the onboard answer token is a new one").not.toBe(token);
     });
 
     // Onboarding ends the caller's session: the old token is refused, the answer's token works.
@@ -174,6 +176,7 @@ test.describe("onboarding journey @guided", () => {
             return;
         }
 
+        expect(onboardToken, "the onboard cell supplied the new token").not.toBe("");
         const old = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
             headers: authHeaders(token),
         });
@@ -199,6 +202,8 @@ test.describe("onboarding journey @guided", () => {
             "string",
         );
         reloginToken = data.access_token as string;
+        expect(reloginToken, "the re-login token is not blank").not.toBe("");
+        expect(reloginToken, "the re-login token is a new one").not.toBe(token);
     });
 
     test("second POST /onboard → 400 (already onboarded)", async ({ request }) => {
@@ -207,6 +212,7 @@ test.describe("onboarding journey @guided", () => {
             return;
         }
 
+        expect(reloginToken, "the re-login cell supplied its token").not.toBe("");
         const res = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
             headers: authHeaders(reloginToken),
             data: { action: "create_org", org_name: "Duplicate Corp" },
