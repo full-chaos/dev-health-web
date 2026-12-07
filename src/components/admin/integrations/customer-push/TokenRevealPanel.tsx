@@ -15,12 +15,12 @@ type TokenRevealPanelProps = {
 };
 
 /**
- * One-time token reveal (CHAOS-2714 D9). `token` lives only in this
- * component's props/local render tree — never written to
+ * One-time token reveal (CHAOS-2714 D9). `token` comes from the source layout's
+ * TokenRevealProvider state (CHAOS-15098) — never written to
  * localStorage/sessionStorage/the URL, and never passed whole into a
- * console.* call or a toast that echoes full objects. Once the parent
- * unmounts this panel (dismiss, navigation), React drops the value; there is
- * no separate persistence to clear.
+ * console.* call or a toast that echoes full objects. The provider drops the
+ * value on dismiss, on a pathname change, on a source change and when the
+ * source layout unmounts.
  */
 export function TokenRevealPanel({
     token,
