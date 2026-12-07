@@ -150,7 +150,7 @@ describe("EdDSA is the only access-token class", () => {
         expect(got).toMatchObject({ kind: "rotated", accessExp: EXP, sessionExp: EXP, sid: SID });
     });
 
-    it.each(["switch_org", "change_password", "social_login"] as const)(
+    it.each(["switch_org", "change_password", "social_login", "accept_invite"] as const)(
         "RED-4: %s reads an EdDSA answer and keeps the session token",
         async (operation) => {
             route();

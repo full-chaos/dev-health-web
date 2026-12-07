@@ -543,3 +543,145 @@ describe("SSO callback paths", () => {
         );
     });
 });
+
+// CHAOS-14917: the invite email links /accept-invite?token=... on the web origin. The page is public
+// (it shows its own sign-in card) and so skips the org check; its URL carries the invite token.
+describe("accept-invite path", () => {
+    const mockAuth = vi.mocked(auth);
+    const INVITE = "/accept-invite?token=e2e-invite-ok";
+    const makeRequest = (path: string) => new NextRequest(new URL(path, "http://localhost:3000"));
+    const noOrgUser: Session = {
+        access_token: "test-token",
+        user: { id: "u-1", name: "Test", email: "t@t.com", is_superuser: false },
+        expires: "2099-01-01T00:00:00.000Z",
+    };
+
+    it("accept-invite is public: a signed-out visitor gets the page, not a sign-in redirect", async () => {
+        mockAuth.mockResolvedValue(null);
+        expect(isPublicPath("/accept-invite")).toBe(true);
+
+        const res = await proxy(makeRequest(INVITE));
+
+        expect(res.status).not.toBe(303);
+        expect(res.headers.get("Location")).toBeNull();
+    });
+
+    it("accept-invite skips the org check: a signed-in user with no org is not sent to onboarding", async () => {
+        mockAuth.mockResolvedValue(noOrgUser);
+
+        const res = await proxy(makeRequest(INVITE));
+
+        expect(res.status).not.toBe(303);
+        expect(res.headers.get("Location")).toBeNull();
+    });
+
+    it("accept-invite answers carry Referrer-Policy no-referrer", async () => {
+        for (const session of [null, noOrgUser]) {
+            mockAuth.mockResolvedValue(session);
+            const res = await proxy(makeRequest(INVITE));
+            expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+        }
+    });
+
+    it("a look-alike of accept-invite is not public", async () => {
+        expect(isPublicPath("/accept-invitex")).toBe(false);
+        expect(isPublicPath("/accept-invite/x")).toBe(false);
+        mockAuth.mockResolvedValue(null);
+
+        const res = await proxy(makeRequest("/accept-invitex?token=e2e-invite-ok"));
+
+        expect(res.status).toBe(303);
+        expect(new URL(res.headers.get("Location")!).pathname).toBe("/auth/signin");
+        expect(res.headers.get("Referrer-Policy")).toBeNull();
+    });
+});
+
+// CHAOS-14917 r1: the invite is accepted only through the acceptInvite server action (Origin-checked,
+// impersonation refused, sealed answer). The go-api accept route on the web host, in any spelling that
+// routes to it, is refused before the generic /api/v1/auth rewrite: a cookie-authed browser must not be
+// made to accept an invite another site chose.
+describe("direct accept-invite API", () => {
+    const mockAuth = vi.mocked(auth);
+    const ORIGIN = "http://localhost:3000";
+    const signedIn: Session = {
+        access_token: "test-token",
+        user: { id: "u-1", name: "Test", email: "t@t.com", org_id: "org-123" },
+        expires: "2099-01-01T00:00:00.000Z",
+    };
+    const call = (rawUrl: string, method: string) =>
+        proxy(
+            new NextRequest(rawUrl, {
+                method,
+                headers: { "content-type": "application/json", "user-agent": "proxy-test" },
+                body: method === "GET" ? undefined : JSON.stringify({ token: "e2e-invite-ok" }),
+            }),
+        );
+
+    it.each([
+        ["POST", "/api/v1/auth/accept-invite"],
+        ["GET", "/api/v1/auth/accept-invite"],
+        ["POST", "/API/V1/AUTH/ACCEPT-INVITE"],
+        ["POST", "/api/v1/auth/Accept-Invite"],
+        ["POST", "/api/v1/auth/accept-invite/"],
+        ["POST", "/api/v1//auth/accept-invite"],
+        ["POST", "/api/v1/auth//accept-invite"],
+        ["POST", "/api/v1/auth/%61ccept-invite"],
+        ["POST", "/api/v1/auth%2Faccept-invite"],
+        ["POST", "/api/v1/auth/accept-invite/x"],
+        ["POST", "/api/v1/auth/./accept-invite"],
+    ] as const)("refuses %s %s before the rewrite", async (method, spelling) => {
+        mockAuth.mockResolvedValue(signedIn);
+
+        const res = await call(`${ORIGIN}${spelling}`, method);
+
+        expect(res.status).toBe(404);
+        expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    });
+
+    it("still rewrites the other auth API paths and a look-alike of accept-invite", async () => {
+        mockAuth.mockResolvedValue(signedIn);
+        for (const spelling of ["/api/v1/auth/accept-invitex", "/api/v1/auth/login"]) {
+            const res = await call(`${ORIGIN}${spelling}`, "POST");
+            expect(res.status, spelling).not.toBe(404);
+            expect(res.headers.get("x-middleware-rewrite"), spelling).not.toBeNull();
+        }
+    });
+});
+
+// CHAOS-14917 r1: a sign-in or sign-up URL that carries the invite as its callback carries the invite
+// token; its answers send no Referer.
+describe("auth pages that carry an invite callback", () => {
+    const mockAuth = vi.mocked(auth);
+    const INVITE = encodeURIComponent("/accept-invite?token=e2e-invite-ok");
+    const get = (path: string) => proxy(new NextRequest(new URL(path, "http://localhost:3000")));
+
+    it("sign-in with an invite callback answers Referrer-Policy no-referrer", async () => {
+        mockAuth.mockResolvedValue(null);
+        const res = await get(`/auth/signin?callbackUrl=${INVITE}`);
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    });
+
+    it("sign-up with an invite callback answers Referrer-Policy no-referrer", async () => {
+        mockAuth.mockResolvedValue(null);
+        const res = await get(`/auth/signup?callbackUrl=${INVITE}`);
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    });
+
+    it("the post-registration sign-in URL with an invite callback answers Referrer-Policy no-referrer", async () => {
+        mockAuth.mockResolvedValue(null);
+        const res = await get(`/auth/signin?registered=true&callbackUrl=${INVITE}`);
+        expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    });
+
+    it("sign-in with a non-invite callback keeps the default referrer policy", async () => {
+        mockAuth.mockResolvedValue(null);
+        for (const path of [
+            "/auth/signin",
+            `/auth/signin?callbackUrl=${encodeURIComponent("/dashboard")}`,
+            `/auth/signup?callbackUrl=${encodeURIComponent("/accept-invitex?token=x")}`,
+        ]) {
+            const res = await get(path);
+            expect(res.headers.get("Referrer-Policy"), path).toBeNull();
+        }
+    });
+});

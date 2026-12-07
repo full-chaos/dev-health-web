@@ -311,6 +311,10 @@
         "log": 1,
         "sentry": 0
     },
+    "src/lib/onboarding/acceptInvite.ts": {
+        "log": 6,
+        "sentry": 0
+    },
     "src/lib/onboarding/actions.ts": {
         "log": 8,
         "sentry": 0

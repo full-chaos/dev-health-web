@@ -490,7 +490,13 @@ sequenceDiagram
 
 #### Invite Lifecycle (Create -> Accept)
 
-Admin creates an invite; invited user accepts it to join the organization.
+Admin creates an invite; invited user accepts it to join the organization. The email links the
+web page `/accept-invite?token=…` (CHAOS-14917). The page is public, so a signed-out invitee sees
+sign-in and sign-up links that carry the invite back as `callbackUrl`; a user who still needs
+onboarding goes to that callback, not to `/auth/onboard`. The page calls nothing when it loads. On
+"Accept invite" the `acceptInvite` server action (`src/lib/onboarding/acceptInvite.ts`) sends the
+token with the session token, seals the new org's token pair as an `activeOrg` handoff, marks the
+old session superseded, and the page applies the handoff and opens `/dashboard`.
 
 ```mermaid
 sequenceDiagram
@@ -499,23 +505,49 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant E as Email Service
     participant U as Invited User
+    participant P as Web /accept-invite + acceptInvite (server action)
     participant AI as Backend /accept-invite
 
     A->>API: POST create invite {email, role}
     API->>DB: INSERT Invite
     API->>E: Send invite email
     API-->>A: 201 Invite created
-    U->>AI: POST /accept-invite {token} + Bearer JWT
+    U->>P: open link, sign in, click "Accept invite"
+    P->>AI: POST /api/v1/auth/accept-invite {token} + Bearer
     AI->>DB: validate_org_invite(token)
     AI->>DB: INSERT Membership
-    AI-->>U: AcceptInviteResponse {tokens, org_id, role}
+    AI-->>P: {tokens, org_id, role}
+    P-->>U: sealed activeOrg handoff -> session update -> /dashboard
 ```
 
-| Test Layer   | File                                 | What is verified                                                                                                                     |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Backend unit | `tests/api/auth/test_invite_flow.py` | Admin can create (member cannot), accept creates membership, expired token rejected, duplicate invite rejected, already-member error |
+The server action is the only way to accept on the web host: the proxy answers 404 to go-api's
+`/api/v1/auth/accept-invite` in every spelling that routes to it (case, repeated or trailing
+slashes, percent escapes, dot segments, sub-paths), so another site cannot make a signed-in browser
+accept an invite. Every auth exit of the flow keeps the invite as `callbackUrl`: the card links,
+the header's Sign In and Get started, sign-in with onboarding still to do, and the sign-in redirect of
+a refused OAuth callback. Only a same-origin `/accept-invite` path that passes
+`safePostLoginRedirect` is carried. The invite page, and a sign-in or sign-up URL whose callback is
+the invite, answer `Referrer-Policy: no-referrer`.
 
-**Gap:** No frontend E2E tests for invite creation or acceptance UI.
+The page shows one fixed text per refusal. The backend answers an expired, used or revoked invite
+with the same 400 "Invalid or expired invite", so all three show the expired text.
+
+| Backend answer                                      | Page text                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| 400 "Invalid or expired invite"                     | This invite expired. Ask for a new one.                                  |
+| 400 "User is already a member of this organization" | This invite was already used.                                            |
+| 403 `invite_email_mismatch`                         | This invite is for a different email address. Sign in with that address. |
+| 403 `invite_email_unverified`                       | Verify your email address, then open the invite link again.              |
+| 404, 422, or no token in the link                   | This invite link does not work. Ask for a new one.                       |
+| 401 (no session, or the session ended)              | Sign in or create an account to accept this invite.                      |
+| Any other answer, or no answer                      | We could not accept the invite. Try again.                               |
+
+| Test Layer    | File                                                                                                                                                                   | What is verified                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend unit  | `tests/api/auth/test_invite_flow.py`                                                                                                                                   | Admin can create (member cannot), accept creates membership, expired token rejected, duplicate invite rejected, already-member error |
+| Frontend unit | `src/app/(auth)/accept-invite/__tests__/page.test.tsx`, `src/components/auth/__tests__/AcceptInviteForm.test.tsx`, `src/lib/onboarding/__tests__/acceptInvite.test.ts` | Page states, no backend call on load, click-to-accept, refusal texts, sealed handoff, superseded mark                                |
+
+**Gap:** No frontend E2E test for invite acceptance.
 
 ### Impersonation
 
@@ -772,7 +804,7 @@ sequenceDiagram
 | ------------------------- | ------------------------------------------------------------------- | -------- |
 | Password Reset            | No frontend E2E tests for /forgot-password or /reset-password pages | Medium   |
 | Email Verification        | No frontend E2E test for clicking verification link                 | Low      |
-| Invite Accept             | No frontend E2E tests for invite creation or acceptance UI          | Medium   |
+| Invite Accept             | No frontend E2E test for invite acceptance (unit tests only)        | Medium   |
 | Session Expiry            | No tests for re-authentication after expired session                | Low      |
 | Onboarding (join_org)     | No frontend E2E test for join via invite code                       | Medium   |
 | Billing -> Feature Unlock | No integration test for upgrade -> pay -> feature unlocked          | Low      |

@@ -5,7 +5,7 @@ import { signIn, getSession } from "next-auth/react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { CTA_LABELS } from "@/lib/design/cta";
-import { safePostLoginRedirect } from "@/lib/post-login-redirect";
+import { isInviteAcceptTarget, safePostLoginRedirect } from "@/lib/post-login-redirect";
 
 type LoginFormProps = {
     plan?: string;
@@ -60,11 +60,12 @@ export function LoginForm({ plan, trialIntent = false, callbackUrl }: LoginFormP
                 // propagated to the browser cookie jar yet; a single retry absorbs
                 // that race before we decide the destination.
                 const session = await getSessionWithRetry();
-                const destination = session?.user?.needs_onboarding
-                    ? isTeamTrialIntent
-                        ? "/auth/onboard?plan=team&trial=true"
-                        : "/auth/onboard"
-                    : (postLoginTarget ?? "/dashboard");
+                const destination =
+                    session?.user?.needs_onboarding && !isInviteAcceptTarget(postLoginTarget)
+                        ? isTeamTrialIntent
+                            ? "/auth/onboard?plan=team&trial=true"
+                            : "/auth/onboard"
+                        : (postLoginTarget ?? "/dashboard");
                 // Hard navigation (not router.push) guarantees the new auth cookie
                 // is attached to the request for `destination`. Soft App Router
                 // navigation is racy immediately after signIn in e2e environments.

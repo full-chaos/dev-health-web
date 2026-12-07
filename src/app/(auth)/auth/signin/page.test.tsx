@@ -125,6 +125,17 @@ describe("SignInPage", () => {
         );
     });
 
+    // CHAOS-14917: the invitee usually has no org yet; the invite link is how they get one.
+    it("sends a signed-in user who needs onboarding to the accept-invite callback", async () => {
+        authMock.mockResolvedValue({
+            user: { needs_onboarding: true },
+        });
+
+        await expect(
+            renderPage({ callbackUrl: "/accept-invite?token=e2e-invite-ok" }),
+        ).rejects.toThrow("NEXT_REDIRECT:/accept-invite?token=e2e-invite-ok");
+    });
+
     it("ignores auth-page callback targets and falls back to the dashboard", async () => {
         const ui = await renderPage({ callbackUrl: "/auth/signin" });
         render(ui as React.ReactElement);
