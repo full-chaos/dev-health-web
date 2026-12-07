@@ -2,13 +2,11 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
 const SEEDED_SOURCE_INSTANCE = "meridian/api";
-const SEEDED_TOKEN_NAME = "CI runner";
-const SEEDED_TOKEN_ID = "cpt-1";
 const COMPLETED_BATCH_ID = "batch-completed-1";
 const PARTIAL_BATCH_ID = "batch-partial-1";
 
@@ -59,6 +57,17 @@ async function holdActionAnswers(page: Page): Promise<void> {
         }
         await route.fallback();
     });
+}
+
+/**
+ * Clicks a control that runs a server action and waits for that action's answer (CHAOS-15096): only a POST with the
+ * Next-Action header counts, and a non-2xx answer fails the test. The checks after it keep their own strict timeouts.
+ */
+async function clickAndAwaitAction(page: Page, control: Locator): Promise<void> {
+    const answer = page.waitForResponse((response) => isServerAction(response.request()));
+    await control.click();
+    const response = await answer;
+    expect(response.ok(), `the server action answered ${response.status()}`).toBe(true);
 }
 
 function sourceOverviewUrl(provider: string): RegExp {
@@ -276,6 +285,12 @@ test.describe("Credential management — rotate/revoke", () => {
         return name;
     };
 
+    const rotateTokenName = (retry: number): string => {
+        const name = `rotate-e2e-token ${retry}-${randomUUID().slice(0, 8)}`;
+        createdTokenNames.push(name);
+        return name;
+    };
+
     test.afterEach(async ({ page }) => {
         const names = createdTokenNames;
         createdTokenNames = [];
@@ -302,7 +317,7 @@ test.describe("Credential management — rotate/revoke", () => {
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
         );
         await page.locator("#customer-push-token-name").fill(name);
-        await page.getByRole("button", { name: "Create credential" }).click();
+        await clickAndAwaitAction(page, page.getByRole("button", { name: "Create credential" }));
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await page.getByRole("button", { name: "Done" }).click();
     }
@@ -316,7 +331,7 @@ test.describe("Credential management — rotate/revoke", () => {
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
         await row.getByRole("button", { name: "Revoke" }).click();
         await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
-        await row.getByRole("button", { name: "Revoke" }).last().click();
+        await clickAndAwaitAction(page, row.getByRole("button", { name: "Revoke" }).last());
 
         await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
@@ -331,7 +346,7 @@ test.describe("Credential management — rotate/revoke", () => {
         );
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
         const rowId = (await row.getAttribute("data-testid")) ?? "";
-        await row.getByRole("button", { name: "Rotate" }).click();
+        await clickAndAwaitAction(page, row.getByRole("button", { name: "Rotate" }));
 
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await expect(page.locator("code")).toContainText("fcpush_");
@@ -342,27 +357,12 @@ test.describe("Credential management — rotate/revoke", () => {
         await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
     }
 
-    async function rotateFlow(page: Page, _testInfo: TestInfo): Promise<void> {
-        await page.goto(
-            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
-        );
-
-        // Scope to the seeded token's row via data-testid — other tests in
-        // this file create additional tokens against the same seeded source,
-        // so an unscoped "Rotate"/"Revoke" button lookup is ambiguous.
-        const row = page.getByTestId(`token-row-${SEEDED_TOKEN_ID}`);
-        await row.getByRole("button", { name: "Rotate" }).click();
-
-        await expect(page.getByText(`${SEEDED_TOKEN_NAME} — token created`)).toBeVisible();
-        await expect(page.locator("code")).toContainText("fcpush_");
-        await page.getByRole("button", { name: "Done" }).click();
-
-        // Rotate is a hard cutover — the old row (seeded token id) is now
-        // revoked; the new token has a fresh id we don't know statically, so
-        // assert on the visible "Revoked" status text scoped to the old row.
-        const oldRow = page.getByTestId(`token-row-${SEEDED_TOKEN_ID}`);
-        await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
-        await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
+    // CHAOS-15096: its own token per call, never the seed cpt-1. The mock keeps the rotated (revoked) seed for the whole run,
+    // so a retry on the seed meets a disabled Rotate.
+    async function rotateFlow(page: Page, testInfo: TestInfo): Promise<void> {
+        const name = rotateTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await rotateRow(page, name);
     }
 
     test("rotate shows a new one-time token; revoke disables the row", async ({
@@ -372,10 +372,8 @@ test.describe("Credential management — rotate/revoke", () => {
     });
 
     test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
-        // Create a fresh token for this test — the seeded token may already
-        // be revoked by the "rotate" test above (shared MSW mock state
-        // across tests in this file), which would make its Revoke button
-        // permanently disabled and hang this test's click.
+        // Create a fresh token for this test: the mock keeps rows for the whole run, so a seeded row may already be
+        // revoked (its Revoke button disabled).
         const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
