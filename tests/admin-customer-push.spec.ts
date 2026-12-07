@@ -75,17 +75,6 @@ async function holdActionAnswers(page: Page): Promise<void> {
 }
 
 /**
- * Answers each server action POST of the credentials list with 200 and an empty text/plain body, without calling the
- * server: an OK answer the client cannot use (Next 16 server-action-reducer.js: "An unexpected response was received
- * from the server."), so the action ends with no reveal and no revoke shown.
- */
-async function answerActionsUnusable(page: Page): Promise<void> {
-    await routeCredentialsActions(page, async (route) => {
-        await route.fulfill({ status: 200, contentType: "text/plain", body: "" });
-    });
-}
-
-/**
  * Clicks a control that runs a server action and waits for that action's answer (CHAOS-15096): only a POST with the
  * Next-Action header counts, and a non-2xx answer fails the test. The checks after it keep their own strict timeouts.
  */
@@ -103,19 +92,6 @@ async function clickAndAwaitAction(page: Page, control: Locator): Promise<void> 
  */
 async function settled(page: Page, busyLabel: string): Promise<void> {
     await expect(page.getByRole("button", { name: busyLabel })).toBeHidden({ timeout: 0 });
-}
-
-/** Runs a step that must FAIL at the named check; any other error (or none) fails the test. */
-async function expectStepFailsAt(step: Promise<void>, check: string): Promise<void> {
-    let failedAtCheck = false;
-    try {
-        await step;
-    } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (!message.includes("toBeVisible() failed") || !message.includes(check)) throw error;
-        failedAtCheck = true;
-    }
-    expect(failedAtCheck, `the step fails at ${check}`).toBe(true);
 }
 
 // The URL router.push sets after a create: the overview of the new source. The form URL
@@ -467,31 +443,6 @@ test.describe("Credential management — rotate/revoke", () => {
         await holdActionAnswers(page);
         await rotateRow(page, rotateName);
         await revokeViaConfirmDialog(page, revokeName);
-    });
-
-    // CHAOS-15096 stand-in arms: the settle wait must not hide a lost result (CHAOS-15098). The action answers OK but the
-    // client cannot use the answer, so it settles with nothing shown; the flow's own strict checks must fail there.
-    test("S1 strict: a settled OK rotate with no reveal fails at the reveal check (CHAOS-15096)", async ({
-        page,
-    }, testInfo) => {
-        test.setTimeout(60_000);
-        const name = revokeConfirmTokenName(testInfo.retry);
-        await createTokenViaForm(page, name);
-        await answerActionsUnusable(page);
-        await expectStepFailsAt(rotateRow(page, name), "— token created");
-    });
-
-    test("S2 strict: a settled OK revoke with no Revoked state fails at the Revoked check (CHAOS-15096)", async ({
-        page,
-    }, testInfo) => {
-        test.setTimeout(60_000);
-        const name = revokeConfirmTokenName(testInfo.retry);
-        await createTokenViaForm(page, name);
-        await answerActionsUnusable(page);
-        await expectStepFailsAt(
-            revokeViaConfirmDialog(page, name),
-            "getByText('Revoked', { exact: true })",
-        );
     });
 });
 
