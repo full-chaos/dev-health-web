@@ -38,12 +38,28 @@ const WARM_ROUTES = [
 const ACTION_HOLD_MS = 6_000;
 const CREDENTIALS_PATH = `${SOURCE_BASE}/credentials`;
 
-/** A server action request: a POST that carries the Next-Action header (read from the raw headers). */
-async function isServerAction(request: {
+type ActionRequest = {
     method(): string;
     headerValue(name: string): Promise<string | null>;
-}): Promise<boolean> {
+    postData(): string | null;
+};
+
+/** A server action request: a POST that carries the Next-Action header (read from the raw headers). */
+async function isServerAction(request: ActionRequest): Promise<boolean> {
     return request.method() === "POST" && (await request.headerValue("next-action")) !== null;
+}
+
+/**
+ * The server action request a click starts: a server action POST whose body carries `marker` (the clicked row's credential
+ * id, or the submitted token name for a create) as a JSON string, as the action arguments are encoded. No other action
+ * matches, e.g. the shell's billing getSubscription() POST (src/components/billing/TrialBanner.tsx:15-22), whose body
+ * carries no credential id or token name.
+ */
+async function isActionFor(request: ActionRequest, marker: string): Promise<boolean> {
+    return (
+        (await isServerAction(request)) &&
+        (request.postData() ?? "").includes(JSON.stringify(marker))
+    );
 }
 
 /**
@@ -66,32 +82,46 @@ async function routeCredentialsActions(
     );
 }
 
-/** Holds each server action POST of the credentials list ACTION_HOLD_MS in the browser, then sends it on. */
-async function holdActionAnswers(page: Page): Promise<void> {
+/**
+ * Holds ACTION_HOLD_MS in the browser, then sends on, only the credentials-list action POSTs whose body carries one of
+ * `markers` (isActionFor); any other action falls through. Returns the markers of the requests it held.
+ */
+async function holdActionAnswers(page: Page, markers: string[]): Promise<string[]> {
+    const held: string[] = [];
     await routeCredentialsActions(page, async (route) => {
+        const body = route.request().postData() ?? "";
+        const marker = markers.find((candidate) => body.includes(JSON.stringify(candidate)));
+        if (marker === undefined) {
+            await route.fallback();
+            return;
+        }
+        held.push(marker);
         await new Promise((resolve) => setTimeout(resolve, ACTION_HOLD_MS));
         await route.continue();
     });
+    return held;
 }
 
 /**
- * Clicks a control that runs a server action and waits for that action's answer (CHAOS-15096): only a POST with the
- * Next-Action header counts, and a non-2xx answer fails the test. The checks after it keep their own strict timeouts.
+ * Clicks a control that runs a server action and waits for that action's answer (CHAOS-15096): only the POST this click
+ * starts counts (isActionFor `marker`, armed before the click), and a non-2xx answer fails the test. The checks after it
+ * keep their own strict timeouts.
  */
-async function clickAndAwaitAction(page: Page, control: Locator): Promise<void> {
-    const answer = page.waitForResponse((response) => isServerAction(response.request()));
+async function clickAndAwaitAction(page: Page, control: Locator, marker: string): Promise<void> {
+    const answer = page.waitForResponse((response) => isActionFor(response.request(), marker));
     await control.click();
     const response = await answer;
     expect(response.ok(), `the server action answered ${response.status()}`).toBe(true);
 }
 
 /**
- * Waits until no button shows the action's busy label: the client has applied the answer and the re-rendered list
- * (Next resolves the action result before it commits the server's re-render). Bounded by the test timeout only; the
- * checks after it keep their default 5 s.
+ * Waits until the clicked row or form shows its own end state: `endState` is a locator that matches only once the
+ * action's transition is over on the client (Next resolves the action result before it commits the server's
+ * re-render). It is never an absent element. Bounded by the test timeout only; the strict checks after it keep their
+ * default 5 s, counted from this end state.
  */
-async function settled(page: Page, busyLabel: string): Promise<void> {
-    await expect(page.getByRole("button", { name: busyLabel })).toBeHidden({ timeout: 0 });
+async function settled(endState: Locator): Promise<void> {
+    await expect(endState.first()).toBeVisible({ timeout: 0 });
 }
 
 // The URL router.push sets after a create: the overview of the new source. The form URL
@@ -343,8 +373,18 @@ test.describe("Credential management — rotate/revoke", () => {
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
         );
         await page.locator("#customer-push-token-name").fill(name);
-        await clickAndAwaitAction(page, page.getByRole("button", { name: "Create credential" }));
-        await settled(page, "Creating...");
+        // The create has no row id yet: its request is matched on the submitted token name.
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create credential" }),
+            name,
+        );
+        // End state: this token's reveal, or the submit button idle again ("Create credential", not "Creating...").
+        await settled(
+            page
+                .getByText(`${name} — token created`)
+                .or(page.getByRole("button", { name: "Create credential", exact: true })),
+        );
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await page.getByRole("button", { name: "Done" }).click();
     }
@@ -356,10 +396,22 @@ test.describe("Credential management — rotate/revoke", () => {
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
         );
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        const rowId = (await row.getAttribute("data-testid")) ?? "";
+        const keyedRow = page.getByTestId(rowId);
         await row.getByRole("button", { name: "Revoke" }).click();
         await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
-        await clickAndAwaitAction(page, row.getByRole("button", { name: "Revoke" }).last());
-        await settled(page, "Revoking...");
+        await clickAndAwaitAction(
+            page,
+            row.getByRole("button", { name: "Revoke" }).last(),
+            rowId.replace(/^token-row-/, ""),
+        );
+        // End state of this row: "Revoked", or an enabled Revoke button again (the action ended without a revoke). While the
+        // action runs, both of its Revoke buttons are disabled (the confirm reads "Revoking...").
+        await settled(
+            keyedRow
+                .getByText("Revoked", { exact: true })
+                .or(keyedRow.locator("button:not([disabled])", { hasText: /^Revoke$/ })),
+        );
 
         await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
@@ -374,13 +426,26 @@ test.describe("Credential management — rotate/revoke", () => {
         );
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
         const rowId = (await row.getAttribute("data-testid")) ?? "";
-        await clickAndAwaitAction(page, row.getByRole("button", { name: "Rotate" }));
-        await settled(page, "Rotating...");
+        const keyedRow = page.getByTestId(rowId);
+        await clickAndAwaitAction(
+            page,
+            keyedRow.getByRole("button", { name: "Rotate" }),
+            rowId.replace(/^token-row-/, ""),
+        );
+        // End state: this token's reveal (it replaces the row), or the row back with its idle "Rotate" label (not
+        // "Rotating...": the action ended without a reveal).
+        await settled(
+            page
+                .getByText(`${name} — token created`)
+                .or(keyedRow.getByRole("button", { name: "Rotate", exact: true })),
+        );
 
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await expect(page.locator("code")).toContainText("fcpush_");
         await page.getByRole("button", { name: "Done" }).click();
-        await settled(page, "Rotating...");
+        // After Done the old row renders again; its end state is its idle "Rotate" label (the rotate transition, which
+        // carries the re-rendered list, is over).
+        await settled(keyedRow.getByRole("button", { name: "Rotate", exact: true }));
 
         const oldRow = page.getByTestId(rowId);
         await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
@@ -448,9 +513,23 @@ test.describe("Credential management — rotate/revoke", () => {
         await createTokenViaForm(page, rotateName);
         const revokeName = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, revokeName);
-        await holdActionAnswers(page);
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
+        );
+        const idOf = async (name: string): Promise<string> =>
+            (
+                (await page
+                    .locator('[data-testid^="token-row-"]', { hasText: name })
+                    .getAttribute("data-testid")) ?? ""
+            ).replace(/^token-row-/, "");
+        const rotateId = await idOf(rotateName);
+        const revokeId = await idOf(revokeName);
+        const held = await holdActionAnswers(page, [rotateId, revokeId]);
         await rotateRow(page, rotateName);
         await revokeViaConfirmDialog(page, revokeName);
+        expect([...held].sort(), "both target action requests were held").toEqual(
+            [rotateId, revokeId].sort(),
+        );
     });
 });
 
