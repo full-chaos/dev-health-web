@@ -204,7 +204,11 @@ test.describe("Create customer-push source", () => {
 
         await page.locator("#customer-push-display-name").fill("Linear e2e team");
         await page.locator("#customer-push-instance").fill(teamKey);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            teamKey,
+        );
 
         // waitForURL (30s nav timeout) before asserting: the redirect
         // target route cold-compiles under next dev on the CI runner and
@@ -224,7 +228,15 @@ test.describe("Create customer-push source", () => {
 
         await page.locator("#customer-push-display-name").fill("Duplicate source");
         await page.locator("#customer-push-instance").fill(SEEDED_SOURCE_INSTANCE);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            SEEDED_SOURCE_INSTANCE,
+        );
+        // End state: the form's submit button idle again ("Create customer-push source", not "Creating...").
+        await settled(
+            page.getByRole("button", { name: "Create customer-push source", exact: true }),
+        );
 
         await expect(page.getByText("One-active-owner conflict")).toBeVisible();
         await expect(page.getByText(/already registered for system='github'/)).toBeVisible();
@@ -298,7 +310,16 @@ test.describe("Credential creation — one-time token display (D9)", () => {
         );
 
         await page.locator("#customer-push-token-name").fill(tokenName);
-        await page.getByRole("button", { name: "Create credential" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create credential" }),
+            tokenName,
+        );
+        await settled(
+            page
+                .getByText(`${tokenName} — token created`)
+                .or(page.getByRole("button", { name: "Create credential", exact: true })),
+        );
 
         await expect(page.getByText(`${tokenName} — token created`)).toBeVisible();
         const tokenCode = page.locator("code");
@@ -557,6 +578,18 @@ test.describe("Runner setup examples", () => {
 });
 
 test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => {
+    // Clicks Validate payload and waits for that validate action (its body carries `marker`: the source id, or the
+    // payload's idempotencyKey), then for the panel's end state: the button idle again ("Validate payload", not
+    // "Validating...").
+    async function validateViaPanel(page: Page, marker: string): Promise<void> {
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Validate payload" }),
+            marker,
+        );
+        await settled(page.getByRole("button", { name: "Validate payload", exact: true }));
+    }
+
     // Round-trip restored: the admin validate proxy landed with ops
     // CHAOS-2695, so VALIDATE_PROXY_AVAILABLE is flipped on and the panel
     // submits for real (against the MSW mock in e2e, the live endpoint in
@@ -571,7 +604,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
 
         await page.getByRole("button", { name: "Use sample" }).click();
         await expect(page.getByPlaceholder(/schemaVersion/)).toHaveValue(/external-ingest.v1/);
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, SEEDED_SOURCE_ID);
 
         await expect(page.getByText(/Payload is valid/)).toBeVisible();
 
@@ -604,7 +637,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
             ],
         };
         await page.getByPlaceholder(/schemaVersion/).fill(JSON.stringify(payload));
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, payload.idempotencyKey);
 
         await expect(page.getByText(/1 record rejected/)).toBeVisible();
         await expect(page.getByText("missing_required_field")).toBeVisible();
@@ -631,7 +664,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
             ],
         };
         await page.getByPlaceholder(/schemaVersion/).fill(JSON.stringify(payload));
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, payload.idempotencyKey);
 
         await expect(page.getByText("invalid_envelope")).toBeVisible();
         await expect(page.getByText(/Validation request failed/)).toHaveCount(0);
@@ -650,7 +683,11 @@ test.describe("Ingest status — batch list + drilldown", () => {
             // Per-retry key: see the happy-path test's comment (mock store
             // survives retries; a leftover row 409s the re-create).
             .fill(testInfo.retry === 0 ? "E2EJ" : `E2EJ-R${testInfo.retry}`);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            testInfo.retry === 0 ? "E2EJ" : `E2EJ-R${testInfo.retry}`,
+        );
         // Wait for (and verify) the actual redirect target rather than
         // reading page.url() after a generic visibility assertion — pins
         // down the provider segment so a misrouted redirect fails loudly
