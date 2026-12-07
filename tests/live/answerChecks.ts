@@ -5,12 +5,12 @@ export const OFFBOARD_REFUSALS: readonly number[] = [401, 403, 404];
 
 /** True when the status refuses the offboarded member: a 401, 403 or 404. */
 export function isOffboardRefusal(status: number): boolean {
-    return status >= 400;
+    return OFFBOARD_REFUSALS.includes(status);
 }
 
 /** Why a replacement token cannot stand in for the previous one, or "" when it can. */
 export function replacementTokenFault(candidate: unknown, previous: string): string {
-    if (typeof candidate !== "string" || candidate === "") return "blank";
+    if (typeof candidate !== "string" || candidate.trim() === "") return "blank";
     if (candidate === previous) return "same as the previous token";
     return "";
 }
