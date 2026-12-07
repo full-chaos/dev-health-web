@@ -6,6 +6,8 @@ The web sign-out mark now lives 7 days + 60 s (the refresh token's idle life, wh
 backoff cap), not 120 s.
 A copy of a signed-out cookie is refused until the backend refuses it, also while validation or refresh backs off
 during a backend outage. The backoffs themselves are unchanged.
+The bound: the mark refuses a copy for 7 days + 60 s after the sign-out. After that, the backend must refuse the copy;
+a transient backend answer after that time keeps the user signed in until the backend answers.
 
 ## 2026-11-06
 
