@@ -10,6 +10,7 @@ import { IdentityTable, type Identity } from "../identities/IdentityTable";
 import { CustomerPushSourceList } from "../integrations/customer-push/CustomerPushSourceList";
 import { CustomerPushSourceOverview } from "../integrations/customer-push/CustomerPushSourceOverview";
 import { CustomerPushTokenList } from "../integrations/customer-push/CustomerPushTokenList";
+import { TokenRevealProvider } from "../integrations/customer-push/TokenRevealProvider";
 import { CustomerPushBatchList } from "../integrations/customer-push/CustomerPushBatchList";
 import { CopyIdButton } from "@/app/(app)/org/admin/audit-logs/CopyIdButton";
 import { AuditIdentityLabel } from "@/app/(app)/org/admin/audit-logs/AuditIdentityLabel";
@@ -92,7 +93,9 @@ describe.each(IDS)("admin surfaces never show a raw id (%s)", (id) => {
             created_at: "2026-01-01T00:00:00Z",
         };
         const { container } = render(
-            <CustomerPushTokenList tokens={[token]} newTokenHref="/new" examplesHref="/ex" />,
+            <TokenRevealProvider>
+                <CustomerPushTokenList tokens={[token]} newTokenHref="/new" examplesHref="/ex" />
+            </TokenRevealProvider>,
         );
         expectNoIdTokens(container);
     });

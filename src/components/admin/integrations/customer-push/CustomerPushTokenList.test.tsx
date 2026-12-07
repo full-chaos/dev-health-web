@@ -17,6 +17,7 @@ import {
     createCredential,
 } from "@/lib/admin/server";
 import { CustomerPushTokenList } from "./CustomerPushTokenList";
+import { TokenRevealProvider } from "./TokenRevealProvider";
 import type { CustomerPushToken } from "@/lib/admin/types";
 
 function makeToken(overrides: Partial<CustomerPushToken> = {}): CustomerPushToken {
@@ -37,7 +38,9 @@ function makeToken(overrides: Partial<CustomerPushToken> = {}): CustomerPushToke
 
 function renderList(tokens: CustomerPushToken[]) {
     return renderWithToaster(
-        <CustomerPushTokenList tokens={tokens} newTokenHref="/new" examplesHref="/examples" />,
+        <TokenRevealProvider>
+            <CustomerPushTokenList tokens={tokens} newTokenHref="/new" examplesHref="/examples" />
+        </TokenRevealProvider>,
     );
 }
 
