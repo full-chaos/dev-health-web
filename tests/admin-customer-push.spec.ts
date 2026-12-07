@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
@@ -35,9 +35,8 @@ const WARM_ROUTES = [
     `${SOURCE_BASE}/validate`,
 ];
 
-// The URL router.push sets after a create: the overview of the new source. The form URL
-// .../customer-push/new must not match, or the wait ends before the create action answers.
 const ACTION_HOLD_MS = 6_000;
+const CREDENTIALS_PATH = `${SOURCE_BASE}/credentials`;
 
 /** A server action request: a POST that carries the Next-Action header (read from the raw headers). */
 async function isServerAction(request: {
@@ -47,15 +46,42 @@ async function isServerAction(request: {
     return request.method() === "POST" && (await request.headerValue("next-action")) !== null;
 }
 
-/** Holds every server action request ACTION_HOLD_MS in the browser, then sends it on; every other request passes. */
+/**
+ * Routes only the server action POSTs of the credentials list page: that URL with no query is the only one routed (RSC
+ * refetches carry ?_rsc= and are not), and any other request to it falls through untouched.
+ */
+async function routeCredentialsActions(
+    page: Page,
+    onAction: (route: Route) => Promise<void>,
+): Promise<void> {
+    await page.route(
+        (url) => url.pathname === CREDENTIALS_PATH && url.search === "",
+        async (route) => {
+            if (await isServerAction(route.request())) {
+                await onAction(route);
+                return;
+            }
+            await route.fallback();
+        },
+    );
+}
+
+/** Holds each server action POST of the credentials list ACTION_HOLD_MS in the browser, then sends it on. */
 async function holdActionAnswers(page: Page): Promise<void> {
-    await page.route("**/*", async (route) => {
-        if (await isServerAction(route.request())) {
-            await new Promise((resolve) => setTimeout(resolve, ACTION_HOLD_MS));
-            await route.continue();
-            return;
-        }
-        await route.fallback();
+    await routeCredentialsActions(page, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, ACTION_HOLD_MS));
+        await route.continue();
+    });
+}
+
+/**
+ * Answers each server action POST of the credentials list with 200 and an empty text/plain body, without calling the
+ * server: an OK answer the client cannot use (Next 16 server-action-reducer.js: "An unexpected response was received
+ * from the server."), so the action ends with no reveal and no revoke shown.
+ */
+async function answerActionsUnusable(page: Page): Promise<void> {
+    await routeCredentialsActions(page, async (route) => {
+        await route.fulfill({ status: 200, contentType: "text/plain", body: "" });
     });
 }
 
@@ -70,6 +96,30 @@ async function clickAndAwaitAction(page: Page, control: Locator): Promise<void> 
     expect(response.ok(), `the server action answered ${response.status()}`).toBe(true);
 }
 
+/**
+ * Waits until no button shows the action's busy label: the client has applied the answer and the re-rendered list
+ * (Next resolves the action result before it commits the server's re-render). Bounded by the test timeout only; the
+ * checks after it keep their default 5 s.
+ */
+async function settled(page: Page, busyLabel: string): Promise<void> {
+    await expect(page.getByRole("button", { name: busyLabel })).toBeHidden({ timeout: 0 });
+}
+
+/** Runs a step that must FAIL at the named check; any other error (or none) fails the test. */
+async function expectStepFailsAt(step: Promise<void>, check: string): Promise<void> {
+    let failedAtCheck = false;
+    try {
+        await step;
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!message.includes("toBeVisible() failed") || !message.includes(check)) throw error;
+        failedAtCheck = true;
+    }
+    expect(failedAtCheck, `the step fails at ${check}`).toBe(true);
+}
+
+// The URL router.push sets after a create: the overview of the new source. The form URL
+// .../customer-push/new must not match, or the wait ends before the create action answers.
 function sourceOverviewUrl(provider: string): RegExp {
     return new RegExp(`/org/admin/integrations/${provider}/customer-push/(?!new$)[^/]+$`);
 }
@@ -318,6 +368,7 @@ test.describe("Credential management — rotate/revoke", () => {
         );
         await page.locator("#customer-push-token-name").fill(name);
         await clickAndAwaitAction(page, page.getByRole("button", { name: "Create credential" }));
+        await settled(page, "Creating...");
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await page.getByRole("button", { name: "Done" }).click();
     }
@@ -332,6 +383,7 @@ test.describe("Credential management — rotate/revoke", () => {
         await row.getByRole("button", { name: "Revoke" }).click();
         await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
         await clickAndAwaitAction(page, row.getByRole("button", { name: "Revoke" }).last());
+        await settled(page, "Revoking...");
 
         await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
@@ -347,10 +399,12 @@ test.describe("Credential management — rotate/revoke", () => {
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
         const rowId = (await row.getAttribute("data-testid")) ?? "";
         await clickAndAwaitAction(page, row.getByRole("button", { name: "Rotate" }));
+        await settled(page, "Rotating...");
 
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await expect(page.locator("code")).toContainText("fcpush_");
         await page.getByRole("button", { name: "Done" }).click();
+        await settled(page, "Rotating...");
 
         const oldRow = page.getByTestId(rowId);
         await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
@@ -413,6 +467,31 @@ test.describe("Credential management — rotate/revoke", () => {
         await holdActionAnswers(page);
         await rotateRow(page, rotateName);
         await revokeViaConfirmDialog(page, revokeName);
+    });
+
+    // CHAOS-15096 stand-in arms: the settle wait must not hide a lost result (CHAOS-15098). The action answers OK but the
+    // client cannot use the answer, so it settles with nothing shown; the flow's own strict checks must fail there.
+    test("S1 strict: a settled OK rotate with no reveal fails at the reveal check (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60_000);
+        const name = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await answerActionsUnusable(page);
+        await expectStepFailsAt(rotateRow(page, name), "— token created");
+    });
+
+    test("S2 strict: a settled OK revoke with no Revoked state fails at the Revoked check (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60_000);
+        const name = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await answerActionsUnusable(page);
+        await expectStepFailsAt(
+            revokeViaConfirmDialog(page, name),
+            "getByText('Revoked', { exact: true })",
+        );
     });
 });
 
