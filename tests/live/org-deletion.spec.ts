@@ -28,6 +28,7 @@ test.describe("organization deletion / offboarding @guided", () => {
     const email = testEmail("offboard");
     const password = "TestPass123!";
     let userToken = "";
+    let memberToken = "";
     let superToken = "";
     let orgId = "";
 
@@ -55,6 +56,8 @@ test.describe("organization deletion / offboarding @guided", () => {
             if (onboard.ok()) {
                 const data = (await onboard.json()) as Record<string, unknown>;
                 orgId = ((data.org_id ?? data.organization_id) as string) ?? "";
+                // Onboarding ends the login session: the member's org calls use the answer's token.
+                memberToken = typeof data.access_token === "string" ? data.access_token : "";
             }
         }
     });
@@ -100,6 +103,16 @@ test.describe("organization deletion / offboarding @guided", () => {
             return;
         }
 
+        // Before the delete the member token reads the org, so the later refusal is the delete's.
+        expect(memberToken, "the onboard answer carries the member token").not.toBe("");
+        expect(memberToken, "the member token is the onboard answer's, not the login's").not.toBe(
+            userToken,
+        );
+        const before = await request.get(`${liveBackendUrl}/api/v1/orgs/me`, {
+            headers: { ...authHeaders(memberToken), "X-Org-Id": orgId },
+        });
+        expect(before.status(), "GET /orgs/me with the member token before the delete").toBe(200);
+
         const res = await request.delete(`${liveBackendUrl}/api/v1/admin/orgs/${orgId}`, {
             headers: authHeaders(superToken),
         });
@@ -119,14 +132,14 @@ test.describe("organization deletion / offboarding @guided", () => {
     });
 
     test("offboarded user's org access is invalidated", async ({ request }) => {
-        if (!userToken || !orgId) {
+        if (!memberToken || !orgId) {
             envFault("Backend unavailable or org not provisioned");
             return;
         }
 
         // The user's membership was removed; org-scoped access must no longer resolve.
         const me = await request.get(`${liveBackendUrl}/api/v1/orgs/me`, {
-            headers: { ...authHeaders(userToken), "X-Org-Id": orgId },
+            headers: { ...authHeaders(memberToken), "X-Org-Id": orgId },
         });
         expect(me.ok()).toBe(false);
 

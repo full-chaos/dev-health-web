@@ -135,6 +135,8 @@ test.describe("onboarding journey @guided", () => {
     const email = testEmail("onboard");
     const password = "TestPass123!";
     let token = "";
+    let onboardToken = "";
+    let reloginToken = "";
     let setup: SetupUser = { token: "", steps: [] };
 
     test.beforeAll(async ({ request }) => {
@@ -159,6 +161,30 @@ test.describe("onboarding journey @guided", () => {
         expect(typeof data.org_id === "string" || typeof data.organization_id === "string").toBe(
             true,
         );
+        expect(typeof data.access_token, "the onboard answer carries the new access token").toBe(
+            "string",
+        );
+        onboardToken = data.access_token as string;
+        expect(onboardToken, "the onboard answer token is not blank").not.toBe("");
+        expect(onboardToken, "the onboard answer token is a new one").not.toBe(token);
+    });
+
+    // Onboarding ends the caller's session: the old token is refused, the answer's token works.
+    test("old token after onboarding → 401, onboard answer token → 200", async ({ request }) => {
+        if (!token) {
+            envFault(setupFault(setup));
+            return;
+        }
+
+        expect(onboardToken, "the onboard cell supplied the new token").not.toBe("");
+        const old = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
+            headers: authHeaders(token),
+        });
+        expect(old.status(), "GET /me with the pre-onboarding token").toBe(401);
+        const fresh = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
+            headers: authHeaders(onboardToken),
+        });
+        expect(fresh.status(), "GET /me with the onboard answer token").toBe(200);
     });
 
     test("re-login after onboarding → needs_onboarding false", async ({ request }) => {
@@ -169,8 +195,15 @@ test.describe("onboarding journey @guided", () => {
 
         const data = (await loginUser(request, email, password)) as {
             needs_onboarding?: boolean;
+            access_token?: unknown;
         };
         expect(data.needs_onboarding).toBe(false);
+        expect(typeof data.access_token, "the re-login answer carries an access token").toBe(
+            "string",
+        );
+        reloginToken = data.access_token as string;
+        expect(reloginToken, "the re-login token is not blank").not.toBe("");
+        expect(reloginToken, "the re-login token is a new one").not.toBe(token);
     });
 
     test("second POST /onboard → 400 (already onboarded)", async ({ request }) => {
@@ -179,8 +212,9 @@ test.describe("onboarding journey @guided", () => {
             return;
         }
 
+        expect(reloginToken, "the re-login cell supplied its token").not.toBe("");
         const res = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
-            headers: authHeaders(token),
+            headers: authHeaders(reloginToken),
             data: { action: "create_org", org_name: "Duplicate Corp" },
         });
         expect(res.status()).toBe(400);
