@@ -175,6 +175,8 @@ export default defineConfig({
                       {
                           name: "live-api",
                           testIgnore: [
+                              // Vitest unit files of live helpers (vitest.config.ts unit include), not Playwright specs.
+                              /\/__tests__\//,
                               /onboarding-ui\.spec\.ts/,
                               /impersonation\.spec\.ts/,
                               /ask-dev\/.*\.spec\.ts/,
