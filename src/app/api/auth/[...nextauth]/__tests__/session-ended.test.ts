@@ -1,6 +1,6 @@
 /**
  * CHAOS-14892: a web session cookie copied before a complete sign-out and replayed later names no user.
- * The revoke route marks the ended session (a Valkey key of the sha256 of its sid claim, 120 s); a session
+ * The revoke route marks the ended session (a Valkey key of the sha256 of its sid claim, ENDED_TTL_SECONDS); a session
  * read of a marked session serves no session and clears the cookie. After the mark, the periodic validation
  * ends it: a session the backend refused ("user_invalid", "refresh_failed") serves no user. A transient
  * refresh error (network, 5xx, 429) keeps the user.
@@ -12,7 +12,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
+import { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS } from "@/lib/authValidationMemo";
 import { processMemo } from "@/lib/processMemo";
+import { ENDED_TTL_SECONDS, markSessionEnded } from "@/lib/sessionEnded";
+import { REFRESH_IDLE_TTL_SECONDS } from "@/lib/sessionTiming";
 import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-14892-ended-test-secret";
@@ -97,6 +100,8 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+// The hand-made marks live as long as the real writer's (ENDED_TTL_SECONDS), never a literal.
+const MARK_MS = ENDED_TTL_SECONDS * 1000;
 const endedKey = (sid: string) =>
     `web:session-ended:${createHash("sha256").update(sid).digest("hex")}`;
 const supersededKey = (sid: string) =>
@@ -160,7 +165,7 @@ describe("a cookie replayed after a complete sign-out", () => {
     it("t = 0 (marked): no session, and the cookie is cleared", async () => {
         const t0 = Date.now();
         const cookie = await cookieAt(t0);
-        valkey.store.set(endedKey(SID), t0 + 120_000);
+        valkey.store.set(endedKey(SID), t0 + MARK_MS);
         const { body, sessionLines } = await read(cookie);
         expect(body?.user, "no user").toBeUndefined();
         expect(sessionLines.length, "a line that clears the session cookie").toBeGreaterThan(0);
@@ -172,7 +177,7 @@ describe("a cookie replayed after a complete sign-out", () => {
 
     it("the proxy read of a marked session is no session and hands the proxy the clearing lines", async () => {
         const t0 = Date.now();
-        valkey.store.set(endedKey(SID), t0 + 120_000);
+        valkey.store.set(endedKey(SID), t0 + MARK_MS);
         const lines: string[] = [];
         const session = await auth({
             request: new Request(`${ORIGIN}/dashboard`, {
@@ -188,17 +193,29 @@ describe("a cookie replayed after a complete sign-out", () => {
         );
     });
 
-    it("t = 121 s (mark gone): the validation refuses and the session names no user", async () => {
+    it("t = 121 s (still marked): the copy names no user and no validate call goes out", async () => {
         backend.mockImplementation(status(401));
         const t0 = Date.now();
         const cookie = await cookieAt(t0);
-        valkey.store.set(endedKey(SID), t0 + 120_000);
+        valkey.store.set(endedKey(SID), t0 + MARK_MS);
         vi.useFakeTimers({ now: t0 + 121_000, toFake: ["Date"] });
         const { body } = await read(cookie);
-        expect(
-            backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname),
-        ).toEqual(["/api/v1/auth/validate"]);
-        expect(body?.user, "no user after the validation refused").toBeUndefined();
+        expect(body?.user, "the mark still names no user").toBeUndefined();
+        expect(backend).not.toHaveBeenCalled();
+    });
+
+    it("t = the mark's TTL + 1 s (mark gone): the backend refuses and the session names no user", async () => {
+        backend.mockImplementation(status(401));
+        const t0 = Date.now();
+        const cookie = await cookieAt(t0);
+        valkey.store.set(endedKey(SID), t0 + MARK_MS);
+        vi.useFakeTimers({ now: t0 + MARK_MS + 1_000, toFake: ["Date"] });
+        const { body } = await read(cookie);
+        // Past the mark the read reaches the backend: validation while the access token lives, else its refresh.
+        const paths = backend.mock.calls.map((c) => new URL(String((c as unknown[])[0])).pathname);
+        expect(paths).toHaveLength(1);
+        expect(["/api/v1/auth/validate", "/api/v1/auth/refresh"]).toContain(paths[0]);
+        expect(body?.user, "no user after the backend refused").toBeUndefined();
     });
 
     it("Valkey down, t >= the validation age (61 s): the validation refuses and no user is named", async () => {
@@ -239,7 +256,7 @@ describe("a cookie replayed after a complete sign-out", () => {
     it("an update (POST /api/auth/session) with the old cookie + its csrf token after the sign-out mark names no user", async () => {
         const t0 = Date.now();
         const cookie = await cookieAt(t0);
-        valkey.store.set(endedKey(SID), t0 + 120_000);
+        valkey.store.set(endedKey(SID), t0 + MARK_MS);
         const csrfRes = await GET(
             new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie } }),
         );
@@ -279,7 +296,7 @@ describe("sign-out everywhere: another device's cookie (its sid not marked)", ()
 
     it("ends through the validation: served for at most 60 s after its last check, then no user (a dead token)", async () => {
         backend.mockImplementation(status(401));
-        valkey.store.set(endedKey(SID), Date.now() + 120_000);
+        valkey.store.set(endedKey(SID), Date.now() + MARK_MS);
         const t0 = Date.now();
         const cookie = await cookieAt(t0, {}, SID_D);
         vi.useFakeTimers({ now: t0 + 30_000, toFake: ["Date"] });
@@ -421,6 +438,143 @@ describe("which refusals end the session answer", () => {
             sessionLines.some((l) => /=;|Max-Age=0/i.test(l)),
             "no clearing line",
         ).toBe(false);
+    });
+});
+
+describe("the sign-out mark outlives the longest validation wait (CHAOS-14948)", () => {
+    // A copy of the cookie taken before the sign-out, while validation backs off after transient answers (503): the
+    // mark must still be there at the next due check, or the copy is served until then.
+    async function transientAt(t0: number, failuresBefore: number) {
+        backend.mockImplementation(status(503));
+        const cookie = await cookieAt(t0 - 61_000, { validation_failures: failuresBefore });
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const first = await read(cookie);
+        expect(first.body?.user?.id, "a transient validate answer keeps the user").toBe("user-1");
+        expect(backend).toHaveBeenCalledTimes(1);
+        return cookie;
+    }
+    async function signOutAt(at: number) {
+        vi.setSystemTime(at);
+        await markSessionEnded(SID);
+        expect(valkey.store.has(endedKey(SID)), "the real writer marked the sid").toBe(true);
+    }
+
+    it("RED-1: a sign-out during the third transient wait: at the next due check the mark is there and the copy names no user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 2);
+            await signOutAt(t0 + 1_000);
+            vi.setSystemTime(t0 + 241_000);
+            const { body, sessionLines } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+            expect(sessionLines.some((l) => /=;|Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(l))).toBe(
+                true,
+            );
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it("RED-2: the 15-minute tail (failures 9): at T0 + 901 s the mark is there and the copy names no user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 8);
+            await signOutAt(t0 + 1_000);
+            vi.setSystemTime(t0 + 901_000);
+            const { body } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it("CONTROL-1: right after the sign-out the copy names no user", async () => {
+        const t0 = Date.now();
+        const copy = await transientAt(t0, 2);
+        await signOutAt(t0 + 1_000);
+        vi.setSystemTime(t0 + 2_000);
+        const { body } = await read(copy);
+        expect(body?.user).toBeUndefined();
+    });
+
+    it("CONTROL-3: no sign-out: the backoff is unchanged, the third transient wait ends with a new validate call and the user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 2);
+            vi.setSystemTime(t0 + 239_000);
+            expect((await read(copy)).body?.user?.id, "inside the wait: no validate call").toBe(
+                "user-1",
+            );
+            expect(backend).toHaveBeenCalledTimes(1);
+            vi.setSystemTime(t0 + 241_000);
+            expect((await read(copy)).body?.user?.id).toBe("user-1");
+            expect(backend, "the wait ended: a new validate call").toHaveBeenCalledTimes(2);
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    // The copy's refresh token is what can still re-serve it after its access token dies: a transient refresh answer
+    // (5xx, 429, a call failure) keeps the refresh token and names the user (auth.ts refresh step). The mark must last
+    // the refresh token's idle life (REFRESH_IDLE_TTL_SECONDS, sessionTiming.ts).
+    it("H1-RED-A: sustained transient validate answers past 960 s: the copy still names no user", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.999999);
+        try {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 0);
+            await signOutAt(t0 + 1_000);
+            backend.mockClear();
+            vi.setSystemTime(t0 + 1_000 + 961_000);
+            const { body } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+            expect(backend, "no backend call while marked").not.toHaveBeenCalled();
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    it.each([
+        ["503", () => status(503)],
+        ["429", () => status(429)],
+    ])(
+        "H1-RED-B: the access token dead, refresh answering %s: the copy still names no user",
+        async (_label, answer) => {
+            const t0 = Date.now();
+            const copy = await transientAt(t0, 0);
+            await signOutAt(t0 + 1_000);
+            backend.mockReset();
+            backend.mockImplementation(answer());
+            // Two hours on: the copy's access token (1 h) is dead, so its read would refresh.
+            vi.setSystemTime(t0 + 2 * 60 * 60 * 1000);
+            const { body } = await read(copy);
+            expect(body?.user, "the copy names no user (the mark is still there)").toBeUndefined();
+            expect(backend, "no refresh call while marked").not.toHaveBeenCalled();
+        },
+    );
+
+    it("H1-CONTROL: 7 d + 61 s after the sign-out the mark is gone: the read reaches the backend, which refuses", async () => {
+        const t0 = Date.now();
+        const copy = await transientAt(t0, 0);
+        await signOutAt(t0 + 1_000);
+        backend.mockReset();
+        backend.mockImplementation(status(401));
+        vi.setSystemTime(t0 + 1_000 + (7 * 24 * 3600 + 61) * 1000);
+        const { body } = await read(copy);
+        expect(backend, "past the mark the read reaches the backend").toHaveBeenCalled();
+        expect(body?.user).toBeUndefined();
+    });
+
+    it("PIN: the mark lives at least the refresh token's idle life plus 60 s", () => {
+        expect(ENDED_TTL_SECONDS).toBeGreaterThanOrEqual(REFRESH_IDLE_TTL_SECONDS + 60);
+    });
+
+    it("PIN: the mark lives at least the validation backoff cap plus one validation interval", () => {
+        expect(ENDED_TTL_SECONDS * 1000).toBeGreaterThanOrEqual(
+            VALIDATION_BACKOFF_CAP_MS + VALIDATION_INTERVAL_MS,
+        );
     });
 });
 

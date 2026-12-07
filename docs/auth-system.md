@@ -180,8 +180,8 @@ and the `supersede-mark.test.ts` cells of switch-org, change-password and onboar
 **A cookie replayed after a complete sign-out names no user (CHAOS-14892).** Sign-out revokes the
 Ops session and clears this browser's cookie, but a copy of the JWT cookie stays valid to its own
 expiry. So the revoke route (`/api/auth/revoke-session`), after the Ops logout answered 200, marks the
-ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX 120`
-(`src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
+ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX` `ENDED_TTL_SECONDS`
+(7 days + 60 s: the copy's refresh token idle life, ops at the prod pin d27b038f9293 `internal/auth/sessionrule/sessionrule.go:22`, plus 60 s; it is never less than the 15 min validation backoff cap plus one 60 s validation interval; `src/lib/sessionTiming.ts`; `src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
 read (`GET /api/auth/session`, the proxy read, and a server read: `auth()` with no request, `requireSession`
 and the RSC guards, CHAOS-14947) and every update (`POST /api/auth/session`, the
 public `update()` call, which an old cookie with its csrf token can reach) checks it; a marked session
@@ -197,9 +197,12 @@ answers with its own session, never the held copy's delegated token. One gate se
 bearer: only while the administrator's own bearer is live and the session has no error; a status read that refuses the
 administrator bearer (401) ends an impersonating session as a validation refusal does, and a status read refused by policy
 (403) ends only the delegation and keeps the administrator session. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
-apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. A supersede-held read answers with its own token unless both copies pass the gate, and the administrator bearer is live only until the earlier of its signed exp and the stored expiry (the impersonation step's refresh lead reads the same expiry, with the token's own refresh skew); a held read keeps both copies and picks one with the same single clock reading at the serve that the gate uses (the gate never reads a time before the serve). The 120 s bound: a replayed cookie was last
-validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
-memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
+apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. A supersede-held read answers with its own token unless both copies pass the gate, and the administrator bearer is live only until the earlier of its signed exp and the stored expiry (the impersonation step's refresh lead reads the same expiry, with the token's own refresh skew); a held read keeps both copies and picks one with the same single clock reading at the serve that the gate uses (the gate never reads a time before the serve). The bound (CHAOS-14948): the mark lives longer than anything that can still serve a copy. A replayed cookie was
+last validated at or before the sign-out; its next due check comes within the validation interval (60 s, plus
+the 60 s per-process memo), or, while validation backs off after transient answers, by the backoff cap (15 min,
+the jitter never passes it). After the copy's access token dies, a transient refresh answer (5xx, 429, a call
+failure) keeps its refresh token and names the user, so the mark lasts the refresh token's idle life (7 days, which
+cannot roll after a sign-out) plus 60 s. Until a refusal, the mark refuses the copy. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
 session too) ends through that validation, so it is served for at most 60 s after its last check. The
 sid is the claim of the access token in the server-sealed cookie (decoded, as for the 14884 hold); no
 access token or no claim marks nothing, with one warning. Known gap: with Valkey down (no client, an

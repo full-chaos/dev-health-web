@@ -19,7 +19,11 @@ import {
     type APIResponse,
     type Page,
 } from "@playwright/test";
+import { createHash } from "node:crypto";
+import Redis from "ioredis";
+import { decode } from "next-auth/jwt";
 import { envFault, liveBackendUrl, registerUser, testEmail, verifyUserViaStack } from "./helpers";
+import { REFRESH_IDLE_TTL_SECONDS } from "../../src/lib/sessionTiming";
 
 // Fixed budget of four logins; a retry must not spend more.
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -337,8 +341,11 @@ async function sessionUser(page: Page) {
 }
 
 /*
- * CHAOS-14892, forced-refresh pass only: a session cookie copied before a complete sign-out and replayed after the 120 s
- * sign-out mark is gone. Its next read refreshes, auth-service refuses the revoked session, and web writes a dead token
+ * CHAOS-14892, forced-refresh pass only: a session cookie copied before a complete sign-out and replayed after the
+ * sign-out mark is gone. The mark lives the refresh token's idle life + 60 s (7 days, CHAOS-14948), so the cell stands in
+ * for its expiry: it deletes exactly the ended key of the copy it made, through the web server's own Valkey (loopback
+ * only, after asserting the key's TTL is past the 7-day refresh life). Its next read refreshes, auth-service refuses the
+ * revoked session, and web writes a dead token
  * (the user id kept, no user, both Ops tokens gone; not a clear). No later read revives it (no tokens = no refresh or
  * validation call, so the read writes nothing), and the older cookie is refused again. Venue: auth-service
  * AUTH_ACCESS_TOKEN_LIFETIME=6m (a pair is refresh-eligible 60 s after it was issued; the replay comes > 121 s after
@@ -349,8 +356,60 @@ const FORCED_REFRESH = process.env.LIVE_FORCED_REFRESH === "1";
 // "[behind a flag]" and its skip reason starts with "NOT RUN"; any other skip fails the pass.
 const NO_VENUE =
     "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=6m: the replayed pair must be refresh-eligible";
-// The sign-out mark lives 120 s (src/lib/sessionEnded.ts ENDED_TTL_SECONDS); 1 s past it.
-const MARK_GONE_MS = 121_000;
+// The replay waits as it did before CHAOS-14948 (the pair refresh-eligible); the mark is removed by hand, not waited out.
+const REPLAY_AFTER_MS = 121_000;
+// The Valkey the auth journeys web server uses (playwright.live.config.ts: REDIS_URL redis://127.0.0.1:6379/1).
+const WEB_VALKEY_URL = "redis://127.0.0.1:6379/1";
+// The web server's cookie secret in this tier: next dev with no AUTH_SECRET falls back to the development secret
+// (src/lib/auth.ts authSecret); a secret in the environment wins, as on the server.
+const COOKIE_SECRET =
+    process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "dev-secret-change-in-production";
+const SESSION_COOKIE = "authjs.session-token";
+
+/** The ended-mark key of the copy (web:session-ended: + sha256 of its access token's sid claim, src/lib/sessionEnded.ts). */
+async function endedKeyOf(cookies: { name: string; value: string }[]): Promise<string> {
+    const chunks = cookies
+        .filter((c) => c.name === SESSION_COOKIE || c.name.startsWith(SESSION_COOKIE + "."))
+        .sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));
+    const sealed = chunks.map((c) => c.value).join("");
+    const token = await decode({ secret: COOKIE_SECRET, salt: SESSION_COOKIE, token: sealed });
+    const access = typeof token?.access_token === "string" ? token.access_token : "";
+    const payload = access.split(".")[1] ?? "";
+    let sid: unknown;
+    try {
+        sid = (JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { sid?: unknown })
+            .sid;
+    } catch {
+        sid = undefined;
+    }
+    expect(
+        typeof sid === "string" && sid !== "",
+        "the copy's access token carries a sid claim",
+    ).toBe(true);
+    return (
+        "web:session-ended:" +
+        createHash("sha256")
+            .update(sid as string)
+            .digest("hex")
+    );
+}
+
+/** Stand-in for the mark's expiry: delete exactly that key, loopback Valkey only, after its TTL is checked. */
+async function expireMarkByHand(key: string): Promise<void> {
+    const host = new URL(WEB_VALKEY_URL).hostname;
+    expect(["127.0.0.1", "::1", "[::1]"], "the Valkey of the deletion is loopback").toContain(host);
+    const valkey = new Redis(WEB_VALKEY_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+    try {
+        await valkey.connect();
+        const ttl = await valkey.ttl(key);
+        expect(ttl, "the mark outlives the refresh token's idle life").toBeGreaterThan(
+            REFRESH_IDLE_TTL_SECONDS,
+        );
+        expect(await valkey.del(key), "exactly the copy's mark is deleted").toBe(1);
+    } finally {
+        valkey.disconnect();
+    }
+}
 const SESSION_LINE = /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/;
 
 function sessionLines(res: APIResponse): string[] {
@@ -401,7 +460,7 @@ async function signOut(page: Page): Promise<void> {
 test.describe("a cookie replayed after the sign-out mark ends as a dead token (CHAOS-14892) @forced-refresh", () => {
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
-    test("a replayed cookie after the 120 s mark ends as a dead token that no later read revives; the older cookie is refused again [behind a flag]", async ({
+    test("a replayed cookie after the sign-out mark ends as a dead token that no later read revives; the older cookie is refused again [behind a flag]", async ({
         page,
         request,
     }) => {
@@ -411,16 +470,17 @@ test.describe("a cookie replayed after the sign-out mark ends as a dead token (C
         expect(verifyUserViaStack(email), "verifying the test user").toBe(true);
 
         await signInPage(page, email);
-        const old = (await page.context().cookies())
-            .map((cookie) => `${cookie.name}=${cookie.value}`)
-            .join("; ");
+        const copied = await page.context().cookies();
+        const old = copied.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+        const markKey = await endedKeyOf(copied);
         expect(old.length > 0, "the signed-in page held session cookies").toBe(true);
         await signOut(page);
         const signedOutAt = Date.now();
 
-        await page.waitForTimeout(Math.max(0, signedOutAt + MARK_GONE_MS - Date.now()));
+        await page.waitForTimeout(Math.max(0, signedOutAt + REPLAY_AFTER_MS - Date.now()));
+        await expireMarkByHand(markKey);
 
-        // Read 1, the old cookie: it refreshes (the pair is > 120 s old), auth-service refuses the revoked session.
+        // Read 1, the old cookie: it refreshes (the pair is past its 6 min life), auth-service refuses the revoked session.
         const first = await request.get("/api/auth/session", { headers: { cookie: old } });
         expect(first.ok(), "read 1 answers").toBe(true);
         const firstBody = (await first.json()) as { user?: unknown; error?: string } | null;

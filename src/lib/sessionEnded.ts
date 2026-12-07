@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { logger } from "@/lib/logger";
 import { processMemo } from "@/lib/processMemo";
 import { getRedis } from "@/lib/redis";
+import { ENDED_TTL_SECONDS } from "@/lib/sessionTiming";
 
 /**
  * CHAOS-14892: a short record "this auth-service session was signed out". The revoke route writes it after
@@ -15,7 +16,9 @@ import { getRedis } from "@/lib/redis";
  * checks since the previous warning, itself included (a number only; CHAOS-14947, D6465).
  */
 
-export const ENDED_TTL_SECONDS = 120;
+// The mark's life (sessionTiming.ts): the validation backoff cap plus one interval, so the mark outlives the longest
+// validation wait (CHAOS-14948).
+export { ENDED_TTL_SECONDS };
 const CALL_DEADLINE_MS = 250;
 const WARN_EVERY_MS = 60_000;
 const KEY_PREFIX = "web:session-ended:";
