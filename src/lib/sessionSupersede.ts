@@ -45,7 +45,7 @@ export function supersedeKey(sid: string): string {
     return KEY_PREFIX + createHash("sha256").update(sid).digest("hex");
 }
 
-type Operation = "mark" | "check" | "generation_set" | "generation_check";
+type Operation = "mark" | "check" | "generation_set" | "generation_check" | "handoff_check";
 
 function unavailable(
     operation: Operation,
@@ -134,24 +134,53 @@ export async function advanceGeneration(lineage: unknown): Promise<HandoffGenera
     return stored === undefined ? { lineage: kept } : { lineage: kept, gen };
 }
 
+/** The lineage's live generation record: the gen, null when none, undefined when unknown (one warning). */
+async function liveGeneration(
+    operation: Operation,
+    lineage: string,
+): Promise<string | null | undefined> {
+    const redis = await getRedis();
+    if (!redis) return unavailable(operation, "no_client");
+    const current = await bounded(operation, () => redis.get(generationKey(lineage)));
+    if (current === undefined) return undefined;
+    return typeof current === "string" && current ? current : null;
+}
+
 /**
  * Whether a cookie of `lineage` / `gen` belongs to a replaced generation: the lineage has a current gen
- * (set by a handoff less than SUPERSEDE_TTL_SECONDS ago) and it is another one. No gen or no record is
- * false; no Valkey, an error or a slow answer is unknown (undefined, one warning): fail-open.
+ * (set by a handoff less than SUPERSEDE_TTL_SECONDS ago) and it is another one. A cookie with no gen (its
+ * handoff's generation store failed) is replaced by any live record (a later handoff of the lineage), else
+ * judged by the sid mark. No Valkey, an error or a slow answer is unknown (undefined, one warning): fail-open.
  */
-async function generationState(lineage: string, gen: unknown): Promise<boolean | undefined> {
-    if (typeof gen !== "string" || !gen) return false;
-    const redis = await getRedis();
-    if (!redis) return unavailable("generation_check", "no_client");
-    const current = await bounded("generation_check", () => redis.get(generationKey(lineage)));
+async function generationState(
+    lineage: string,
+    gen: unknown,
+    sid: string | undefined,
+): Promise<boolean | undefined> {
+    const current = await liveGeneration("generation_check", lineage);
     if (current === undefined) return undefined;
-    return typeof current === "string" && current !== "" && current !== gen;
+    if (typeof gen === "string" && gen) return current !== null && current !== gen;
+    if (current !== null) return true;
+    return supersededState(sid);
+}
+
+/**
+ * Whether a sealed handoff of `lineage` / `gen` is older than the lineage's live record: a later handoff
+ * of the lineage stored another gen, so applying it would write the older session over the newer one. A
+ * handoff with no gen is older than any live record. Unknown (no Valkey, error, slow: one warning) is false.
+ */
+export async function isHandoffSuperseded(
+    lineage: string,
+    gen: string | undefined,
+): Promise<boolean> {
+    const current = await liveGeneration("handoff_check", lineage);
+    return typeof current === "string" && current !== gen;
 }
 
 /**
  * Whether a session token belongs to a replaced session: true, false, or undefined when Valkey could not
- * say (one warning; the caller does not hold). A token with a lineage is judged by its generation alone.
- * A token without one (a cookie from before CHAOS-15079; removed by CHAOS-15109) keeps the sid mark, by
+ * say (one warning; the caller does not hold). A token with a lineage is judged by its generation (the sid
+ * mark only when it has no gen and its lineage no live record). A token without one (a cookie from before CHAOS-15079; removed by CHAOS-15109) keeps the sid mark, by
  * the access token's sid, or, when a transient refresh failure dropped the access token, by the sid the
  * cookie kept.
  */
@@ -161,11 +190,10 @@ export async function isSessionReplaced(token: {
     lineage?: unknown;
     gen?: unknown;
 }): Promise<boolean | undefined> {
-    if (typeof token.lineage === "string" && token.lineage) {
-        return generationState(token.lineage, token.gen);
-    }
     const kept = token.access_token ? undefined : token.sid;
-    return supersededState(
-        sessionIdOf(token) ?? (typeof kept === "string" && kept ? kept : undefined),
-    );
+    const sid = sessionIdOf(token) ?? (typeof kept === "string" && kept ? kept : undefined);
+    if (typeof token.lineage === "string" && token.lineage) {
+        return generationState(token.lineage, token.gen, sid);
+    }
+    return supersededState(sid);
 }

@@ -50,6 +50,7 @@ import {
 import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
 import {
+    isHandoffSuperseded,
     isSessionReplaced,
     newSessionStamp,
     sessionIdOf,
@@ -1112,13 +1113,18 @@ async function openSessionHandoff(
         if (typeof handoffId !== "string" || !handoffId) return refuse("no_handoff_id");
     }
     const stamp = (value: unknown) => (typeof value === "string" && value ? value : undefined);
-    return {
-        kind,
-        pair,
-        issued_ms: payload.issued_ms,
-        lineage: stamp(payload.lineage),
-        gen: stamp(payload.gen),
-    };
+    const lineage = stamp(payload.lineage);
+    const gen = stamp(payload.gen);
+    // CHAOS-15079: a pair handoff older than its lineage's live generation (a retry after a later handoff)
+    // would write the older session over the newer one.
+    if (
+        (kind === "activeOrg" || kind === "onboardComplete") &&
+        lineage &&
+        (await isHandoffSuperseded(lineage, gen))
+    ) {
+        return refuse("superseded_generation");
+    }
+    return { kind, pair, issued_ms: payload.issued_ms, lineage, gen };
 }
 
 import type { Session } from "next-auth";
