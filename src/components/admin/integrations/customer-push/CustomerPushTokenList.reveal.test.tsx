@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, userEvent } from "@/test/utils";
+import { act, cleanup, render, screen, userEvent } from "@/test/utils";
 
 const nav = vi.hoisted(() => ({ pathname: "" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
@@ -192,5 +192,157 @@ describe("the [source_id] layout (CHAOS-15098)", () => {
         });
         expect(element.type).toBe(TokenRevealProvider);
         expect(element.key).toBe("src-1");
+    });
+});
+
+/*
+ * CHAOS-15098 r1 (Codex O1, O2): the provider must keep one reveal per owner (a second rotate must not
+ * replace an undismissed first one), and an action answer that arrives after the user left the page and
+ * came back must not show a reveal (the answer belongs to the earlier visit).
+ */
+const TOKEN_A: CustomerPushToken = {
+    ...OLD,
+    id: "tok-a",
+    name: "runner A",
+    token_prefix: "fcpush_a",
+};
+const TOKEN_B: CustomerPushToken = {
+    ...OLD,
+    id: "tok-b",
+    name: "runner B",
+    token_prefix: "fcpush_b",
+};
+const ROTATED_A: CustomerPushTokenCreateResponse = {
+    ...ROTATED,
+    id: "tok-a2",
+    name: "runner A",
+    token: "fcpush_plaintext_of_a",
+};
+const ROTATED_B: CustomerPushTokenCreateResponse = {
+    ...ROTATED,
+    id: "tok-b2",
+    name: "runner B",
+    token: "fcpush_plaintext_of_b",
+};
+const shown = (text: string) => screen.queryByText(text) !== null;
+
+/** A rotate / create answer the test resolves when it chooses. */
+function deferred<T>() {
+    let resolve: (value: T) => void = () => undefined;
+    const promise = new Promise<T>((r) => {
+        resolve = r;
+    });
+    return { promise, resolve };
+}
+
+describe("CHAOS-15098 r1: one reveal per owner (O1)", () => {
+    beforeEach(() => {
+        nav.pathname = CREDENTIALS;
+    });
+    afterEach(() => {
+        cleanup();
+        vi.clearAllMocks();
+    });
+
+    async function rotateBoth() {
+        vi.mocked(rotateCustomerPushToken).mockImplementation(async (id: string) =>
+            id === TOKEN_A.id ? ({ data: ROTATED_A } as never) : ({ data: ROTATED_B } as never),
+        );
+        render(list([TOKEN_A, TOKEN_B]));
+        await userEvent.click(screen.getAllByRole("button", { name: "Rotate" })[0]);
+        expect(await screen.findByText("fcpush_plaintext_of_a")).toBeInTheDocument();
+        // A's row is now its reveal; B's row is the only one with a Rotate button.
+        await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+        expect(await screen.findByText("fcpush_plaintext_of_b")).toBeInTheDocument();
+    }
+
+    it("a second rotate on the page keeps the first, undismissed reveal", async () => {
+        await rotateBoth();
+        expect(
+            shown("fcpush_plaintext_of_a"),
+            "CHAOS-15098: rotating token B replaces token A's undismissed one-time reveal (the provider keeps a single reveal slot)",
+        ).toBe(true);
+    });
+
+    it("Done on B's reveal removes only B's", async () => {
+        await rotateBoth();
+        const dones = screen.getAllByRole("button", { name: "Done" });
+        await userEvent.click(dones[dones.length - 1]);
+        expect(shown("fcpush_plaintext_of_b"), "B's reveal is dismissed").toBe(false);
+        expect(
+            shown("fcpush_plaintext_of_a"),
+            "CHAOS-15098: after Done on B, token A's undismissed reveal must still be shown (the provider keeps a single reveal slot)",
+        ).toBe(true);
+    });
+});
+
+describe("CHAOS-15098 r1: a late answer after leaving the page shows nothing (O2)", () => {
+    afterEach(() => {
+        cleanup();
+        vi.clearAllMocks();
+    });
+
+    it("rotate: the answer resolves after a visit to another page and back", async () => {
+        nav.pathname = CREDENTIALS;
+        const answer = deferred<unknown>();
+        vi.mocked(rotateCustomerPushToken).mockReturnValue(answer.promise as never);
+        const view = render(list([OLD]));
+        await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+        nav.pathname = `${CREDENTIALS}/new`;
+        view.rerender(inSource(<div>Create credential form</div>));
+        nav.pathname = CREDENTIALS;
+        view.rerender(list(AFTER_ROTATE));
+        await act(async () => {
+            answer.resolve({ data: ROTATED });
+            await answer.promise;
+        });
+        expect(
+            shown("fcpush_rotatedplaintext"),
+            "CHAOS-15098: a rotate answer that arrives after the user left the page and came back shows the plaintext (the earlier visit's handler writes into the still-mounted provider)",
+        ).toBe(false);
+    });
+
+    it("create: the answer resolves after a visit to another page and back", async () => {
+        nav.pathname = `${CREDENTIALS}/new`;
+        const answer = deferred<unknown>();
+        vi.mocked(createCustomerPushToken).mockReturnValue(answer.promise as never);
+        const form = () =>
+            inSource(
+                <CreateCustomerPushTokenForm
+                    sourceId="src-1"
+                    examplesHref="/examples"
+                    credentialsHref="/credentials"
+                />,
+            );
+        const view = render(form());
+        await userEvent.click(screen.getByRole("button", { name: "Create credential" }));
+        nav.pathname = CREDENTIALS;
+        view.rerender(list([OLD]));
+        nav.pathname = `${CREDENTIALS}/new`;
+        view.rerender(form());
+        await act(async () => {
+            answer.resolve({ data: ROTATED });
+            await answer.promise;
+        });
+        expect(
+            shown("fcpush_rotatedplaintext"),
+            "CHAOS-15098: a create answer that arrives after the user left the page and came back shows the plaintext (the earlier visit's handler writes into the still-mounted provider)",
+        ).toBe(false);
+    });
+
+    it("control: a same-path revalidation while the answer is pending still shows the reveal", async () => {
+        nav.pathname = CREDENTIALS;
+        const answer = deferred<unknown>();
+        vi.mocked(rotateCustomerPushToken).mockReturnValue(answer.promise as never);
+        const view = render(list([OLD]));
+        await userEvent.click(screen.getByRole("button", { name: "Rotate" }));
+        view.rerender(list(AFTER_ROTATE));
+        await act(async () => {
+            answer.resolve({ data: ROTATED });
+            await answer.promise;
+        });
+        expect(shown("fcpush_rotatedplaintext"), "the same visit's answer shows its reveal").toBe(
+            true,
+        );
     });
 });
