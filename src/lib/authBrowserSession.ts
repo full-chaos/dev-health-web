@@ -27,6 +27,7 @@ export const SERVER_ONLY_SESSION_KEYS = [
     "refresh_token",
     "session_access_token",
     "admin_access_token",
+    "session_lineage",
 ] as const;
 
 /** `update()` payload keys that carry an Ops token pair in clear. Never accepted from a browser. */

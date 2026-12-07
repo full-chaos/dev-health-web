@@ -8,6 +8,7 @@ const reads = new AsyncLocalStorage<{
     changed: boolean;
     held: boolean;
     heldCopies?: HeldCopies<unknown>;
+    recheck?: () => Promise<boolean>;
 }>();
 
 /** The two session copies of a held read of a delegation: the one it carried in and the one its jwt step made. */
@@ -20,11 +21,28 @@ export type HeldCopies<T> = { carried: T; next: T };
 export function runSessionRead<T>(
     read: () => Promise<T>,
 ): Promise<{ value: T; changed: boolean; held: boolean }> {
-    const state = { changed: false, held: false };
+    const state: { changed: boolean; held: boolean; recheck?: () => Promise<boolean> } = {
+        changed: false,
+        held: false,
+    };
     return reads.run(state, async () => {
         const value = await read();
+        // CHAOS-15079: the replaced-session check runs again at the write, so a handoff that landed after
+        // the read's first check (holdReplacedSessionWrite) still holds the write.
+        if (state.changed && !state.held && state.recheck && (await state.recheck())) {
+            state.held = true;
+        }
         return { value, changed: state.changed && !state.held, held: state.held };
     });
+}
+
+/**
+ * CHAOS-15079: the check a read repeats at its write (runSessionRead), registered by the jwt guard with the
+ * session the read carried. Outside a read scope it is a no-op.
+ */
+export function recheckBeforeWrite(recheck: () => Promise<boolean>): void {
+    const state = reads.getStore();
+    if (state) state.recheck = recheck;
 }
 
 /**

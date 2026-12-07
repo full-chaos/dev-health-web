@@ -6,7 +6,7 @@ import { readExchangeAnswer, wireConfigFromEnv, wireConfigUsable } from "@/lib/a
 import { serviceBearer } from "@/lib/authServiceOutcome";
 import { logger } from "@/lib/logger";
 import { getBackendUrl } from "@/lib/origin";
-import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
+import { advanceGeneration, markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 const routeLogger = logger.child({ module: "change-password" });
 
@@ -116,6 +116,8 @@ export async function POST(request: Request) {
             if (read.kind === "refused" || read.kind === "unavailable") {
                 throw new Error("the answer was refused");
             }
+            // CHAOS-15079: the new generation is stored before the browser gets the handoff that carries it.
+            const generation = await advanceGeneration(session.session_lineage);
             sessionHandoff = await sealSessionHandoff(
                 "activeOrg",
                 {
@@ -130,6 +132,7 @@ export async function POST(request: Request) {
                     ...servicePairFields(read),
                 },
                 session.user?.id ?? "",
+                generation,
             );
         } catch (error) {
             routeLogger.error(

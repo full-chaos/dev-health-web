@@ -139,13 +139,18 @@ describe("acceptInvite server action", () => {
                 sid: SID,
             }),
             "user-1",
+            // CHAOS-15079: the generation the session continues with (its cells: supersede-mark.test.ts).
+            expect.objectContaining({ lineage: expect.any(String) }),
         );
     });
 
     it("marks the old session superseded before it returns the handoff", async () => {
         backend(200, ACCEPTED);
         expect(await accept()).toMatchObject({ ok: true });
-        expect([...fake.store.keys()]).toEqual([supersededKey(SID)]);
+        // CHAOS-15079: the generation record is written too (its cells: supersede-mark.test.ts).
+        expect(
+            [...fake.store.keys()].filter((key) => key.startsWith("web:session-superseded:")),
+        ).toEqual([supersededKey(SID)]);
     });
 
     it("maps 400 Invalid or expired invite to expired", async () => {

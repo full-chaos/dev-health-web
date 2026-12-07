@@ -93,6 +93,8 @@ describe("POST /api/auth/change-password", () => {
                 sid: SID,
             },
             "u",
+            // CHAOS-15079: the generation the session continues with (its cells: supersede-mark.test.ts).
+            expect.objectContaining({ lineage: expect.any(String) }),
         );
         const text = await response.text();
         expect(JSON.parse(text)).toEqual({ ok: true, sessionHandoff: "sealed-handoff" });
