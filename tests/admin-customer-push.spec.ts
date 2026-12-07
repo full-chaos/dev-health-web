@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
@@ -39,6 +39,28 @@ const WARM_ROUTES = [
 
 // The URL router.push sets after a create: the overview of the new source. The form URL
 // .../customer-push/new must not match, or the wait ends before the create action answers.
+const ACTION_HOLD_MS = 6_000;
+
+/** A server action request: a POST that carries the Next-Action header (read from the raw headers). */
+async function isServerAction(request: {
+    method(): string;
+    headerValue(name: string): Promise<string | null>;
+}): Promise<boolean> {
+    return request.method() === "POST" && (await request.headerValue("next-action")) !== null;
+}
+
+/** Holds every server action request ACTION_HOLD_MS in the browser, then sends it on; every other request passes. */
+async function holdActionAnswers(page: Page): Promise<void> {
+    await page.route("**/*", async (route) => {
+        if (await isServerAction(route.request())) {
+            await new Promise((resolve) => setTimeout(resolve, ACTION_HOLD_MS));
+            await route.continue();
+            return;
+        }
+        await route.fallback();
+    });
+}
+
 function sourceOverviewUrl(provider: string): RegExp {
     return new RegExp(`/org/admin/integrations/${provider}/customer-push/(?!new$)[^/]+$`);
 }
@@ -300,7 +322,27 @@ test.describe("Credential management — rotate/revoke", () => {
         await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
         await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
     }
-    test("rotate shows a new one-time token; revoke disables the row", async ({ page }) => {
+
+    // Rotates the token named `name` from the credentials list: the one-time panel shows the new token, and the old row
+    // (its own data-testid) is revoked (a hard cutover).
+    async function rotateRow(page: Page, name: string): Promise<void> {
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
+        );
+        const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        const rowId = (await row.getAttribute("data-testid")) ?? "";
+        await row.getByRole("button", { name: "Rotate" }).click();
+
+        await expect(page.getByText(`${name} — token created`)).toBeVisible();
+        await expect(page.locator("code")).toContainText("fcpush_");
+        await page.getByRole("button", { name: "Done" }).click();
+
+        const oldRow = page.getByTestId(rowId);
+        await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
+        await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
+    }
+
+    async function rotateFlow(page: Page, _testInfo: TestInfo): Promise<void> {
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
         );
@@ -321,6 +363,12 @@ test.describe("Credential management — rotate/revoke", () => {
         const oldRow = page.getByTestId(`token-row-${SEEDED_TOKEN_ID}`);
         await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
+    }
+
+    test("rotate shows a new one-time token; revoke disables the row", async ({
+        page,
+    }, testInfo) => {
+        await rotateFlow(page, testInfo);
     });
 
     test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
@@ -341,6 +389,32 @@ test.describe("Credential management — rotate/revoke", () => {
         const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
+    });
+
+    // CHAOS-15096 (C): CI retries a failed cell against the same run-long mock. A flow that passes once must pass again in
+    // the same run: two runs of the rotate flow in one test stand for attempt 1 and its retry.
+    test("R1 retry-safe: the rotate flow passes twice in one run (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60_000);
+        await rotateFlow(page, testInfo);
+        await rotateFlow(page, testInfo);
+    });
+
+    // CHAOS-15096 (B): on a CPU-bound CI runner a server action can answer after more than the 5 s expect timeout
+    // (CHAOS-14933). The browser holds every server action answer ACTION_HOLD_MS (over 5 s); rotate and revoke must still pass,
+    // and their checks after the answer stay as strict as before.
+    test("R2 slow answer: rotate and revoke pass when the action answers after 6 s (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(90_000);
+        const rotateName = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, rotateName);
+        const revokeName = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, revokeName);
+        await holdActionAnswers(page);
+        await rotateRow(page, rotateName);
+        await revokeViaConfirmDialog(page, revokeName);
     });
 });
 
