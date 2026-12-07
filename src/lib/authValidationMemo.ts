@@ -5,10 +5,11 @@ import { getBackendUrl } from "@/lib/origin";
 import { processMemo } from "@/lib/processMemo";
 import { withDeadline } from "@/lib/serverDeadline";
 import { deadlineFetch } from "@/lib/serverDeadline";
+import { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS } from "@/lib/sessionTiming";
 
-export const VALIDATION_INTERVAL_MS = 60 * 1000;
+// The interval and the cap live in sessionTiming.ts: the sign-out mark's life is derived from them (CHAOS-14948).
+export { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS };
 const VALIDATION_BACKOFF_BASE_MS = 60 * 1000;
-const VALIDATION_BACKOFF_CAP_MS = 15 * 60 * 1000;
 const VALIDATION_BACKOFF_FLOOR_MS = 5 * 1000;
 
 type ValidationOutcome =

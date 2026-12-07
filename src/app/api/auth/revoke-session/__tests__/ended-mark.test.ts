@@ -1,6 +1,6 @@
 /**
  * CHAOS-14892: a complete sign-out (Ops logout answered 200) marks the ended session: a Valkey key of the
- * sha256 of the access token's sid claim, 120 s, so a copy of the cookie replayed later names no user. A
+ * sha256 of the access token's sid claim, ENDED_TTL_SECONDS, so a copy of the cookie replayed later names no user. A
  * refused or failed logout marks nothing. No key or log line holds the raw sid.
  */
 import { createHash } from "node:crypto";

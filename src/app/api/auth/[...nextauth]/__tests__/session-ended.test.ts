@@ -1,6 +1,6 @@
 /**
  * CHAOS-14892: a web session cookie copied before a complete sign-out and replayed later names no user.
- * The revoke route marks the ended session (a Valkey key of the sha256 of its sid claim, 120 s); a session
+ * The revoke route marks the ended session (a Valkey key of the sha256 of its sid claim, ENDED_TTL_SECONDS); a session
  * read of a marked session serves no session and clears the cookie. After the mark, the periodic validation
  * ends it: a session the backend refused ("user_invalid", "refresh_failed") serves no user. A transient
  * refresh error (network, 5xx, 429) keeps the user.

@@ -20,6 +20,7 @@ import {
     type Page,
 } from "@playwright/test";
 import { envFault, liveBackendUrl, registerUser, testEmail, verifyUserViaStack } from "./helpers";
+import { ENDED_TTL_SECONDS } from "../../src/lib/sessionTiming";
 
 // Fixed budget of four logins; a retry must not spend more.
 test.describe.configure({ mode: "serial", retries: 0 });
@@ -337,20 +338,20 @@ async function sessionUser(page: Page) {
 }
 
 /*
- * CHAOS-14892, forced-refresh pass only: a session cookie copied before a complete sign-out and replayed after the 120 s
- * sign-out mark is gone. Its next read refreshes, auth-service refuses the revoked session, and web writes a dead token
+ * CHAOS-14892, forced-refresh pass only: a session cookie copied before a complete sign-out and replayed after the
+ * sign-out mark is gone (ENDED_TTL_SECONDS, CHAOS-14948: it outlives the longest validation wait, ~16 min). Its next read refreshes, auth-service refuses the revoked session, and web writes a dead token
  * (the user id kept, no user, both Ops tokens gone; not a clear). No later read revives it (no tokens = no refresh or
  * validation call, so the read writes nothing), and the older cookie is refused again. Venue: auth-service
- * AUTH_ACCESS_TOKEN_LIFETIME=6m (a pair is refresh-eligible 60 s after it was issued; the replay comes > 121 s after
- * sign-in). Elsewhere it is NOT RUN by name.
+ * AUTH_ACCESS_TOKEN_LIFETIME=6m (a pair is refresh-eligible 60 s after it was issued; the replay comes after the mark,
+ * long past the 6 min access token). Elsewhere it is NOT RUN by name.
  */
 const FORCED_REFRESH = process.env.LIVE_FORCED_REFRESH === "1";
 // The live skip gate (ci/live-e2e-skip-gate.mjs) lists a skipped case as NOT RUN only when its own title carries
 // "[behind a flag]" and its skip reason starts with "NOT RUN"; any other skip fails the pass.
 const NO_VENUE =
     "NOT RUN: set LIVE_FORCED_REFRESH=1 with auth-service AUTH_ACCESS_TOKEN_LIFETIME=6m: the replayed pair must be refresh-eligible";
-// The sign-out mark lives 120 s (src/lib/sessionEnded.ts ENDED_TTL_SECONDS); 1 s past it.
-const MARK_GONE_MS = 121_000;
+// The sign-out mark lives ENDED_TTL_SECONDS (src/lib/sessionTiming.ts); 1 s past it.
+const MARK_GONE_MS = ENDED_TTL_SECONDS * 1000 + 1000;
 const SESSION_LINE = /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/;
 
 function sessionLines(res: APIResponse): string[] {
@@ -401,11 +402,12 @@ async function signOut(page: Page): Promise<void> {
 test.describe("a cookie replayed after the sign-out mark ends as a dead token (CHAOS-14892) @forced-refresh", () => {
     test.skip(!FORCED_REFRESH, NO_VENUE);
 
-    test("a replayed cookie after the 120 s mark ends as a dead token that no later read revives; the older cookie is refused again [behind a flag]", async ({
+    test("a replayed cookie after the sign-out mark ends as a dead token that no later read revives; the older cookie is refused again [behind a flag]", async ({
         page,
         request,
     }) => {
-        test.setTimeout(300_000);
+        // The wait past the mark plus the 179 s the reads, the sign-in and the sign-out had before (CHAOS-14948).
+        test.setTimeout(MARK_GONE_MS + 179_000);
         const email = testEmail("signout-replay");
         await registerUser(request, email, password);
         expect(verifyUserViaStack(email), "verifying the test user").toBe(true);
@@ -420,7 +422,7 @@ test.describe("a cookie replayed after the sign-out mark ends as a dead token (C
 
         await page.waitForTimeout(Math.max(0, signedOutAt + MARK_GONE_MS - Date.now()));
 
-        // Read 1, the old cookie: it refreshes (the pair is > 120 s old), auth-service refuses the revoked session.
+        // Read 1, the old cookie: it refreshes (the pair is past its 6 min life), auth-service refuses the revoked session.
         const first = await request.get("/api/auth/session", { headers: { cookie: old } });
         expect(first.ok(), "read 1 answers").toBe(true);
         const firstBody = (await first.json()) as { user?: unknown; error?: string } | null;

@@ -1,5 +1,11 @@
 # Release notes
 
+## CHAOS-14948
+
+The web sign-out mark now lives 16 min (the 15 min validation backoff cap plus one 60 s interval), not 120 s.
+A copy of a signed-out cookie is refused until its next due validation check, also when validation backs off
+during a backend outage. The backoff itself is unchanged.
+
 ## 2026-11-06
 
 Web session validation now keeps the original backend check time when it uses a cached validation
