@@ -395,13 +395,20 @@ test.describe("Credential management — rotate/revoke", () => {
         await rotateRow(page, name);
     }
 
+    // CHAOS-15096: a cell that runs 2-3 server actions (create + rotate / revoke) gets 60 s, not the 30 s default. First-try
+    // passes measured 9.2-17.4 s (Tests 47762272098: rotate 9.2 s, revoke-confirm 10.6 s, own-row 13.0 s on retry; 47703564917
+    // attempt 1: own-row 17.4 s); the own-row cell's attempt 1 in 47762272098 hit 30 s during a CI server stall (CHAOS-14933).
+    const MULTI_ACTION_TIMEOUT_MS = 60_000;
+
     test("rotate shows a new one-time token; revoke disables the row", async ({
         page,
     }, testInfo) => {
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
         await rotateFlow(page, testInfo);
     });
 
     test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
         // Create a fresh token for this test: the mock keeps rows for the whole run, so a seeded row may already be
         // revoked (its Revoke button disabled).
         const name = revokeConfirmTokenName(testInfo.retry);
@@ -412,6 +419,7 @@ test.describe("Credential management — rotate/revoke", () => {
     test("the revoke flow finds only its own row when an earlier attempt left one", async ({
         page,
     }, testInfo) => {
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
         // The mock keeps rows across retries: an earlier attempt that failed after its create left a row.
         await createTokenViaForm(page, revokeConfirmTokenName(testInfo.retry));
         const name = revokeConfirmTokenName(testInfo.retry);
