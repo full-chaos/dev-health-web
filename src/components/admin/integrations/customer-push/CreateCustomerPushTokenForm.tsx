@@ -40,7 +40,7 @@ export function CreateCustomerPushTokenForm({
     ]);
     const [error, setError] = useState<string | null>(null);
     // CHAOS-15098: the reveal lives in the source layout's provider, so a remount of this form keeps it.
-    const { revealFor, show, dismiss } = useTokenReveal();
+    const { visit, revealFor, show, dismiss } = useTokenReveal();
     const created = revealFor(CREATE_REVEAL_OWNER);
 
     const toggleScope = (scope: CustomerPushScope) => {
@@ -52,6 +52,8 @@ export function CreateCustomerPushTokenForm({
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setError(null);
+        // The visit this create starts in: its answer shows a reveal only while this visit lasts.
+        const startedIn = visit;
 
         startTransition(async () => {
             // No source_id in the body — the backend derives it from the
@@ -69,7 +71,7 @@ export function CreateCustomerPushTokenForm({
             }
 
             if (result.data) {
-                show(CREATE_REVEAL_OWNER, result.data);
+                show(CREATE_REVEAL_OWNER, result.data, startedIn);
             }
         });
     };
@@ -81,7 +83,7 @@ export function CreateCustomerPushTokenForm({
                 name={created.name}
                 scopes={created.scopes}
                 examplesHref={examplesHref}
-                onDismiss={dismiss}
+                onDismiss={() => dismiss(CREATE_REVEAL_OWNER)}
             />
         );
     }

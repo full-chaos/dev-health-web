@@ -48,7 +48,7 @@ function TokenRow({ token, examplesHref }: { token: CustomerPushToken; examplesH
     const [isRevoking, startRevoking] = useTransition();
     const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
     // CHAOS-15098: the reveal lives in the source layout's provider, so a remount of this row keeps it.
-    const { revealFor, show, dismiss } = useTokenReveal();
+    const { visit, revealFor, show, dismiss } = useTokenReveal();
     const rotated = revealFor(token.id);
     const [revoked, setRevoked] = useState(false);
 
@@ -56,12 +56,14 @@ function TokenRow({ token, examplesHref }: { token: CustomerPushToken; examplesH
     const isBusy = isRotating || isRevoking;
 
     const handleRotate = () => {
+        // The visit this rotate starts in: its answer shows a reveal only while this visit lasts.
+        const startedIn = visit;
         startRotating(async () => {
             const result = await rotateCustomerPushToken(token.id);
             if (result.error) {
                 toast.error(result.error);
             } else if (result.data) {
-                show(token.id, result.data);
+                show(token.id, result.data, startedIn);
                 toast.success("Token rotated");
             }
         });
@@ -87,7 +89,7 @@ function TokenRow({ token, examplesHref }: { token: CustomerPushToken; examplesH
                 name={rotated.name}
                 scopes={rotated.scopes}
                 examplesHref={examplesHref}
-                onDismiss={dismiss}
+                onDismiss={() => dismiss(token.id)}
             />
         );
     }
