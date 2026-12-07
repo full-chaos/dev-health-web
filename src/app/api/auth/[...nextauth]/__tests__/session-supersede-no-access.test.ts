@@ -16,7 +16,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
-import { ISSUER, eddsaFetch, inSeconds, mint } from "@/test/eddsaAnswer";
+import { ACTOR, ISSUER, eddsaFetch, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-15079-red-test-secret";
 const COOKIE = "authjs.session-token";
@@ -241,6 +241,48 @@ describe("CHAOS-15079: the planned session generation (FIX-PLAN-15079-1 cells a-
             sessionCookieOf(res) === undefined,
             "CHAOS-15079: a cookie of an earlier generation of its lineage writes its cookie over the later session: the hold has no session generation (it reads only the access token's sid, which no handoff marked here)",
         ).toBe(true);
+    });
+
+    it("control (g): the successor's refresh write inside the record window (its gen is the current one) is not held", async () => {
+        setCurrentGen("lineage-1", "gen-2");
+        // The rotated pair of the same session (mint's contract-shaped default sid).
+        const rotated = mint({ exp: inSeconds(1800), act: ACTOR });
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/refresh": () =>
+                    new Response(
+                        JSON.stringify({
+                            access_token: rotated,
+                            refresh_token: "refresh-B2",
+                            expires_in: 3600,
+                        }),
+                        { status: 200, headers: { "content-type": "application/json" } },
+                    ),
+            }),
+        );
+        const res = await read(
+            await sessionCookie({
+                sid: SID_B,
+                withAccessToken: true,
+                lineage: "lineage-1",
+                gen: "gen-2",
+            }),
+        );
+        expect(backendPaths()).toContain("/api/v1/auth/refresh");
+        const jar = sessionCookieOf(res);
+        expect(
+            jar,
+            "CHAOS-15079: the successor (its gen is the current one, the record lives) must write its rotated pair: the hold held the current generation",
+        ).toBeDefined();
+        const written = (await decode({
+            secret: SECRET,
+            salt: COOKIE,
+            token: jar!.slice(COOKIE.length + 1),
+        })) as Record<string, unknown> | null;
+        expect(written?.access_token).toBe(rotated);
+        expect(written?.lineage).toBe("lineage-1");
+        expect(written?.gen).toBe("gen-2");
+        expect(holdWarnings()).toHaveLength(0);
     });
 
     it("control (c): a handoff that carried no gen (its generation SET failed) is not held", async () => {
