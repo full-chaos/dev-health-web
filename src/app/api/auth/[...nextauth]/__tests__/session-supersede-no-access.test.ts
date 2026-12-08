@@ -44,6 +44,8 @@ vi.mock("next/headers", () => ({
 
 // An in-memory Valkey with values and expiry, the three ways it can fail, a failing SET of a generation key
 // only (failGenSet), and a hook that runs right after a supersede check has read its answer.
+// A generation SET that answers after the call deadline and then commits (lateGen.ms > 0).
+const lateGen = vi.hoisted(() => ({ ms: 0, committed: undefined as Promise<void> | undefined }));
 const valkey = vi.hoisted(() => ({
     mode: "ok" as "ok" | "none" | "throw" | "hang",
     failGenSet: false,
@@ -65,6 +67,17 @@ vi.mock("@/lib/redis", () => {
             await fail();
             if (valkey.failGenSet && key.startsWith("web:session-gen:"))
                 throw new Error("valkey down");
+            if (lateGen.ms > 0 && key.startsWith("web:session-gen:")) {
+                const ms = lateGen.ms;
+                lateGen.committed = new Promise<void>((resolve) =>
+                    setTimeout(() => {
+                        valkey.store.set(key, { value, until: Date.now() + seconds * 1000 });
+                        resolve();
+                    }, ms),
+                );
+                await lateGen.committed;
+                return "OK";
+            }
             valkey.store.set(key, { value, until: Date.now() + seconds * 1000 });
             return "OK";
         },
@@ -131,6 +144,8 @@ beforeEach(() => {
     valkey.afterExists = undefined;
     backend.mockReset();
     warnCalls.length = 0;
+    lateGen.ms = 0;
+    lateGen.committed = undefined;
 });
 
 afterEach(() => {
@@ -613,4 +628,160 @@ describe("CHAOS-15079 review (PR #2168): a failed generation write and a retried
             ).toBe("unset");
         },
     );
+});
+
+/** A real credentials sign-in; the login answer is the test's backend stub. */
+async function signInStamped(): Promise<string> {
+    const csrfRes = await GET(new NextRequest(`${ORIGIN}/api/auth/csrf`));
+    const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+    const csrfCookie = csrfRes.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .find((c) => c.startsWith("authjs.csrf-token="));
+    const res = await POST(
+        new NextRequest(`${ORIGIN}/api/auth/callback/credentials`, {
+            method: "POST",
+            headers: {
+                cookie: String(csrfCookie),
+                "content-type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({
+                csrfToken,
+                email: "a@example.com",
+                password: "pw",
+                callbackUrl: `${ORIGIN}/dashboard`,
+            }).toString(),
+        }),
+    );
+    const sealed = sessionCookieOf(res);
+    expect(sealed, "control: the sign-in wrote a session cookie").toBeDefined();
+    return sealed!;
+}
+
+describe("CHAOS-15079 review r2 (PR #2168): a failed or late generation write", () => {
+    it.each(["null", "still G0"] as const)(
+        "r2 point C: a stamped cookie's refresh write after a password change whose generation SET failed but whose sid mark landed is held (record %s)",
+        async (record) => {
+            let refreshStatus = 401;
+            backend.mockImplementation(
+                eddsaFetch({
+                    "/api/v1/auth/login": () =>
+                        answer(200, {
+                            access_token: mint({ sid: SID_0, exp: inSeconds(90) }),
+                            refresh_token: "refresh-O",
+                            expires_in: 90,
+                            needs_onboarding: false,
+                            user: {
+                                id: "user-1",
+                                email: "a@example.com",
+                                org_id: "org-O",
+                                role: "member",
+                            },
+                        }),
+                    // A first handoff (record G0 case): its pair is session S0 again, due ~45 s later.
+                    "/api/v1/auth/switch-org": pairAnswer(SID_0, "org-O", inSeconds(90)),
+                    "/api/v1/auth/change-password": pairAnswer(SID_1, "org-O", inSeconds(1800)),
+                    "/api/v1/auth/refresh": () => answer(refreshStatus, { detail: "x" }),
+                }),
+            );
+            // Sign-in: lineage L + gen minted in the cookie, no generation record written (auth.ts:569-571).
+            let c0 = await signInStamped();
+            const t0s = await open(c0);
+            const lineage = t0s.lineage as string;
+            expect(
+                typeof lineage === "string" && typeof t0s.gen === "string",
+                "control: sign-in cookie stamped",
+            ).toBe(true);
+            expect(valkey.store.has(genKey(lineage)), "control: sign-in wrote no gen record").toBe(
+                false,
+            );
+            if (record === "still G0") {
+                // A real earlier handoff (switch-org, SET ok) stores G0 and the browser applies it: C0 = L/G0.
+                const h0 = await handoff(c0, switchOrg, "/api/auth/switch-org", {
+                    org_id: "org-O",
+                });
+                c0 = (await apply(c0, h0))!;
+            }
+            const t0 = await open(c0);
+            const g0 = t0.gen as string;
+            const g0Record = valkey.store.get(genKey(lineage))?.value;
+            expect(
+                t0.lineage === lineage &&
+                    typeof g0 === "string" &&
+                    t0.sid === SID_0 &&
+                    (record === "null" ? g0Record === undefined : g0Record === g0),
+                "control: C0 = L/G0 sid S0 with the record as named",
+            ).toBe(true);
+            // change-password: the generation SET fails, the sid mark of S0 is written.
+            valkey.failGenSet = true;
+            const h1 = await handoff(c0, changePassword, "/api/auth/change-password", {
+                current_password: "a",
+                new_password: "b",
+            });
+            valkey.failGenSet = false;
+            expect(valkey.store.has(markedKey(SID_0)), "control: S0 sid mark written").toBe(true);
+            expect(
+                valkey.store.get(genKey(lineage))?.value === (record === "null" ? undefined : g0),
+                "control: gen record unchanged by the failed SET",
+            ).toBe(true);
+            const c1 = await apply(c0, h1);
+            const t1 = c1 ? await open(c1) : {};
+            expect(
+                t1.sid === SID_1 && t1.lineage === lineage ? "applied" : "refused",
+                "R2 POINT C: the browser's apply of its own change-password handoff (gen unset) was refused",
+            ).toBe("applied");
+            // The pre-change C0 is due inside the 120 s record window.
+            vi.useFakeTimers({ now: Date.now() + 85_000, toFake: ["Date"] });
+            const verdicts: string[] = [];
+            for (const status of [401, 503]) {
+                refreshStatus = status;
+                backend.mockClear();
+                const res = await read(c0);
+                expect(backendPaths(), "control: the C0 read called refresh").toContain(
+                    "/api/v1/auth/refresh",
+                );
+                expect(valkey.store.has(markedKey(SID_0)), "control: S0 mark still live").toBe(
+                    true,
+                );
+                verdicts.push(`${status}:${setOrUnset(sessionCookieOf(res))}`);
+            }
+            expect(
+                verdicts,
+                "R2 POINT C: the pre-change G0 cookie wrote a session cookie on its refresh (set = written, unset = held) while its sid mark is live",
+            ).toEqual(["401:unset", "503:unset"]);
+        },
+    );
+
+    it("r2 point B: a generation SET that commits after the call deadline does not refuse the user's own first handoff", async () => {
+        backend.mockImplementation(
+            eddsaFetch({ "/api/v1/auth/switch-org": pairAnswer(SID_1, "org-B", inSeconds(1800)) }),
+        );
+        const c0 = await signedInCookie();
+        lateGen.ms = 400;
+        const h1 = await handoff(c0, switchOrg, "/api/auth/switch-org", { org_id: "org-B" });
+        lateGen.ms = 0;
+        const timeoutWarn = warnCalls.some(
+            ([f]) =>
+                (f as { operation?: string; reason?: string })?.operation === "generation_set" &&
+                (f as { reason?: string })?.reason === "timeout",
+        );
+        expect(
+            timeoutWarn,
+            "control: the generation SET passed the call deadline (timeout warning)",
+        ).toBe(true);
+        expect(
+            valkey.store.has(genKey(LINEAGE)),
+            "control: no record yet at the handoff answer",
+        ).toBe(false);
+        await lateGen.committed;
+        expect(valkey.store.has(genKey(LINEAGE)), "control: the late SET committed a record").toBe(
+            true,
+        );
+        const c1 = await apply(c0, h1);
+        const t1 = c1 ? await open(c1) : {};
+        expect(
+            t1.sid === SID_1 && t1.org_id === "org-B" ? "applied" : "refused",
+            "R2 POINT B: the user's own first handoff was refused (not applied) after its generation SET committed late",
+        ).toBe("applied");
+    });
 });
