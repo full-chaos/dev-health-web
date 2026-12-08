@@ -151,6 +151,7 @@ describe("SignInPage", () => {
             authMock.mockResolvedValue({ user: { needs_onboarding: false } });
 
             await expect(renderPage({ callbackUrl })).rejects.toThrow("NEXT_REDIRECT:/dashboard");
+            expect(redirectMock.mock.calls).toEqual([["/dashboard"]]);
         });
 
         it("keeps required onboarding ahead of it", async () => {
@@ -159,6 +160,7 @@ describe("SignInPage", () => {
             await expect(renderPage({ callbackUrl })).rejects.toThrow(
                 "NEXT_REDIRECT:/auth/onboard",
             );
+            expect(redirectMock.mock.calls).toEqual([["/auth/onboard"]]);
         });
 
         it("hands neither the form nor the card the callback when signed out", async () => {
@@ -180,6 +182,7 @@ describe("SignInPage", () => {
         await expect(renderPage({ callbackUrl: LOOK_ALIKE_CALLBACK })).rejects.toThrow(
             "NEXT_REDIRECT:/auth/onboard",
         );
+        expect(redirectMock.mock.calls).toEqual([["/auth/onboard"]]);
     });
 
     it("ignores auth-page callback targets and falls back to the dashboard", async () => {

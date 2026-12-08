@@ -9,7 +9,7 @@
 
 import { http, HttpResponse } from "msw";
 import { getEntitlementScenario } from "./entitlementScenario";
-import { MOCK_ORGLESS_SID, mockBearerSid, mockExpiringPair, mockPair } from "./mockTokens";
+import { mockBearerClaims, mockExpiringPair, mockPair, mockPrincipal } from "./mockTokens";
 import {
     getPagerDutySyncConfig,
     pagerDutyHandlers,
@@ -2738,7 +2738,8 @@ function userForRefreshToken(token: string): UserInfo | undefined {
         case "mock-newuser-refresh-token-e2e":
             return orglessUser("e2e-user-new", "newuser@example.com");
         case INVITED_REFRESH_TOKEN:
-            return { ...MEMBER_USER, id: "e2e-invited-1", email: "invited@example.com" };
+            // The invitee keeps the account they signed in with; the invite adds the membership.
+            return { ...orglessUser("e2e-user-new", "newuser@example.com"), org_id: "org-e2e" };
     }
     const email = registeredRefreshTokens.get(base);
     return email === undefined ? undefined : orglessUser(`e2e-user-${email}`, email);
@@ -2766,7 +2767,7 @@ export const handlers = [
         if (body.email === "newuser@example.com" && body.password === "password123") {
             return HttpResponse.json<LoginResponseBody>({
                 user: orglessUser("e2e-user-new", "newuser@example.com"),
-                ...mockPair("admin"),
+                ...mockPair("orgless"),
                 refresh_token: "mock-newuser-refresh-token-e2e",
                 token_type: "bearer",
                 expires_in: 86400,
@@ -2840,7 +2841,9 @@ export const handlers = [
         const user = userForRefreshToken(token);
         if (user !== undefined) {
             return HttpResponse.json<TokenRefreshResponseBody>({
-                ...mockPair("refreshed"),
+                ...mockPair(
+                    baseRefreshToken(token) === INVITED_REFRESH_TOKEN ? "invited" : "refreshed",
+                ),
                 refresh_token: rotatedRefreshToken(token),
                 token_type: "bearer",
                 expires_in: 86400,
@@ -2941,14 +2944,14 @@ export const handlers = [
     // CHAOS-14917: accept-invite, one synthetic token per page state. The refusals are go-api's
     // answers (internal/api/session/invites.go); a success answers a pair for the invited org.
     http.post("*/api/v1/auth/accept-invite", async ({ request }) => {
-        const body = (await request.json()) as { token?: string };
         const refuse = (status: number, message: string) =>
             HttpResponse.json({ detail: { message } }, { status });
-        // go-api binds the invite to its verified caller: no verified bearer is a 401.
-        const callerSid = mockBearerSid(request.headers.get("authorization"));
-        if (callerSid === undefined) {
+        // go-api binds the invite to its verified caller: no verified bearer is a 401, before the body.
+        const caller = mockBearerClaims(request.headers.get("authorization"));
+        if (caller === undefined) {
             return HttpResponse.json({ detail: "Not authenticated" }, { status: 401 });
         }
+        const body = (await request.json()) as { token?: string };
         switch (body.token) {
             case "e2e-invite-expired":
                 return refuse(400, "Invalid or expired invite");
@@ -2963,11 +2966,14 @@ export const handlers = [
             case "e2e-invite-unavailable":
                 return refuse(503, "Service temporarily unavailable");
             case "e2e-invite-ok":
-                // The invite is for the orgless sign-in fixture; another account is refused.
-                if (callerSid !== MOCK_ORGLESS_SID) return refuse(403, "invite_email_mismatch");
-                // A success consumes it: the next accept is the refusal of a used invite.
+                // A success consumes it: the next accept, by any caller, is the refusal of a used invite.
                 if (consumedInvites.has(body.token)) {
                     return refuse(400, "Invalid or expired invite");
+                }
+                // The invite is for the orgless sign-in account (by subject, so it holds across the
+                // session change); another account is refused.
+                if (caller.sub !== mockPrincipal("orgless").sub) {
+                    return refuse(403, "invite_email_mismatch");
                 }
                 consumedInvites.add(body.token);
                 return HttpResponse.json({

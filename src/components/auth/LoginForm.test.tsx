@@ -262,6 +262,7 @@ describe("LoginForm", () => {
             await waitFor(() => {
                 expect(locationAssign).toHaveBeenCalledWith("/auth/onboard");
             });
+            expect(locationAssign.mock.calls).toEqual([["/auth/onboard"]]);
         },
     );
 
@@ -289,7 +290,7 @@ describe("LoginForm", () => {
         await waitFor(() => {
             expect(locationAssign).toHaveBeenCalledWith("/dashboard");
         });
-        expect(locationAssign).toHaveBeenCalledTimes(1);
+        expect(locationAssign.mock.calls).toEqual([["/dashboard"]]);
     });
 
     test("preserves team trial intent when redirecting to onboarding", async () => {

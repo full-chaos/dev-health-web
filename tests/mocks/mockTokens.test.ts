@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ops mock access tokens", () => {
-    it.each(["admin", "member", "refreshed", "invited"] as const)(
+    it.each(["admin", "member", "refreshed", "invited", "orgless"] as const)(
         "the %s token and its session token verify against the mock key set",
         async (who) => {
             const pair = mockPair(who);
@@ -48,8 +48,31 @@ describe("ops mock access tokens", () => {
                 mockAccessToken("member"),
                 mockAccessToken("refreshed"),
                 mockAccessToken("invited"),
+                mockAccessToken("orgless"),
             ]).size,
-        ).toBe(4);
+        ).toBe(5);
+    });
+
+    // CHAOS-15077: no two fixtures are one identity: the verified subject and session id differ.
+    it("carry a verified subject and session id of their own", async () => {
+        const who = ["admin", "member", "refreshed", "invited", "orgless"] as const;
+        const subs = new Set<string>();
+        const sids = new Set<string>();
+        for (const name of who) {
+            const pair = mockPair(name);
+            const got = await readAnswerTokens(
+                { accessToken: pair.access_token, sessionAccessToken: pair.session_access_token },
+                cfg(),
+                "login",
+            );
+            expect(got.ok, name).toBe(true);
+            if (got.ok && got.sub !== undefined && got.sid !== undefined) {
+                subs.add(got.sub);
+                sids.add(got.sid);
+            }
+        }
+        expect(subs.size).toBe(who.length);
+        expect(sids.size).toBe(who.length);
     });
 
     it("the key set is the one that signs: a token of another key does not verify", async () => {

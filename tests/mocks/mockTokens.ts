@@ -19,7 +19,7 @@ export const MOCK_ISSUER = "https://auth.e2e.test";
 export const MOCK_KID = "mock-kid-1";
 const LIFETIME_SECONDS = 3600;
 
-export type MockWho = "admin" | "member" | "refreshed" | "invited";
+export type MockWho = "admin" | "member" | "refreshed" | "invited" | "orgless";
 
 const PRINCIPALS: Record<MockWho, { sub: string; sid: string }> = {
     admin: { sub: "prn_MockAdminAAAAAAAAAAAAAA", sid: "ses_MockAdminSessionAAAAAAAAAAAA" },
@@ -29,10 +29,11 @@ const PRINCIPALS: Record<MockWho, { sub: string; sid: string }> = {
         sid: "ses_MockRefreshedSessionAAAAAAAAA",
     },
     invited: { sub: "prn_MockInvitedAAAAAAAAAAAA", sid: "ses_MockInvitedSessionAAAAAAAAAA" },
+    orgless: { sub: "prn_MockOrglessAAAAAAAAAAAA", sid: "ses_MockOrglessSessionAAAAAAAAAA" },
 };
 
-/** The session id of the pair the orgless sign-in fixtures answer with. */
-export const MOCK_ORGLESS_SID = PRINCIPALS.admin.sid;
+/** The subject and session id a fixture's tokens carry. */
+export const mockPrincipal = (who: MockWho): { sub: string; sid: string } => PRINCIPALS[who];
 
 const b64u = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
 
@@ -105,9 +106,12 @@ export function mockExpiringPair(nowSeconds: number = Math.floor(Date.now() / 10
 
 /**
  * Reads the bearer of a request the way a backend would: the signature, key id, audience and expiry
- * must hold. Answers the session id it carries, or undefined for a missing or unverifiable bearer.
+ * and validity window must hold. Answers the subject and session id it carries, or undefined for a
+ * missing or unverifiable bearer.
  */
-export function mockBearerSid(authorization: string | null): string | undefined {
+export function mockBearerClaims(
+    authorization: string | null,
+): { sub: string; sid: string } | undefined {
     const match = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(authorization ?? "");
     if (match === null) return undefined;
     try {
@@ -117,15 +121,22 @@ export function mockBearerSid(authorization: string | null): string | undefined 
         };
         const payload = JSON.parse(Buffer.from(match[2], "base64url").toString()) as {
             aud?: unknown;
+            nbf?: unknown;
             exp?: unknown;
+            sub?: unknown;
             sid?: unknown;
         };
         if (header.alg !== "EdDSA" || header.kid !== MOCK_KID) return undefined;
         if (payload.aud !== "dev-health-api") return undefined;
-        if (typeof payload.exp !== "number" || payload.exp <= Date.now() / 1000) return undefined;
+        const nowSeconds = Date.now() / 1000;
+        if (typeof payload.nbf !== "number" || payload.nbf > nowSeconds) return undefined;
+        if (typeof payload.exp !== "number" || payload.exp <= nowSeconds) return undefined;
         const signed = Buffer.from(`${match[1]}.${match[2]}`);
         const ok = verify(null, signed, publicKey, Buffer.from(match[3], "base64url"));
-        return ok && typeof payload.sid === "string" ? payload.sid : undefined;
+        if (!ok || typeof payload.sub !== "string" || typeof payload.sid !== "string") {
+            return undefined;
+        }
+        return { sub: payload.sub, sid: payload.sid };
     } catch {
         return undefined;
     }
