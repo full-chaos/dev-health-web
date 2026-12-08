@@ -66,9 +66,9 @@ const ACCEPTED = {
 
 let fake = supersedeValkey();
 
-function signedIn(user: Record<string, unknown> = {}) {
+function signedIn(user: Record<string, unknown> = {}, sid?: string) {
     vi.mocked(auth).mockResolvedValue({
-        access_token: mint({ exp: inSeconds(1800) }),
+        access_token: mint({ exp: inSeconds(1800), ...(sid === undefined ? {} : { sid }) }),
         user: { id: "user-1", ...user },
         expires: "2099-01-01T00:00:00.000Z",
     } as never);
@@ -179,6 +179,88 @@ describe("acceptInvite server action", () => {
         }
         expect(sealSessionHandoff).not.toHaveBeenCalled();
         expect(fake.store.size).toBe(0);
+    });
+
+    // CHAOS-15077: the token answers are read through the action, and what it hands the browser is the outcome.
+    it("an EdDSA pair with a service token is sealed with exactly the verified session fields, and only the old session is marked", async () => {
+        const INCOMING = "ses_CCCCCCCCCCCCCCCCCCCCCC";
+        signedIn({}, INCOMING);
+        const exp = inSeconds(1800);
+        const access = mint({ exp });
+        const service = mint({ aud: "auth-service", exp });
+        backend(200, { ...ACCEPTED, access_token: access, session_access_token: service });
+
+        expect(await accept()).toEqual({
+            ok: true,
+            orgId: "org-e2e-invited",
+            sessionHandoff: "sealed-handoff",
+        });
+        expect(vi.mocked(sealSessionHandoff).mock.calls).toHaveLength(1);
+        expect(vi.mocked(sealSessionHandoff).mock.calls[0]).toEqual([
+            "activeOrg",
+            {
+                access_token: access,
+                refresh_token: "invite-refresh",
+                expires_in: 3600,
+                user: { org_id: "org-e2e-invited", role: "member", is_superuser: false },
+                access_exp: exp,
+                sid: SID,
+                session_access_token: service,
+                session_exp: exp,
+            },
+            "user-1",
+            expect.objectContaining({ lineage: expect.any(String) }),
+        ]);
+        expect(
+            [...fake.store.keys()].filter((key) => key.startsWith("web:session-superseded:")),
+        ).toEqual([supersededKey(INCOMING)]);
+    });
+
+    it("an HS256 access token is refused: no handoff, no session change", async () => {
+        // Valid claims, signed by the trusted key: only the algorithm names it HS256.
+        backend(200, { ...ACCEPTED, access_token: mint({ alg: "HS256", exp: inSeconds(1800) }) });
+
+        expect(await accept()).toEqual({ ok: false, reason: "failed" });
+        expect(sealSessionHandoff).not.toHaveBeenCalled();
+        expect(fake.store.size).toBe(0);
+        expect(logged.some((args) => (args as [{ read?: string }])[0].read === "refused")).toBe(
+            true,
+        );
+    });
+
+    it("an access token that differs from a valid one only in its signature is refused", async () => {
+        const [header, payload] = mint({ exp: inSeconds(1800) }).split(".");
+        backend(200, {
+            ...ACCEPTED,
+            access_token: `${header}.${payload}.${Buffer.alloc(64).toString("base64url")}`,
+        });
+
+        expect(await accept()).toEqual({ ok: false, reason: "failed" });
+        expect(sealSessionHandoff).not.toHaveBeenCalled();
+        expect(fake.store.size).toBe(0);
+    });
+
+    it.each([
+        ["expires 1 s before the access token", { exp: -1 }],
+        ["names another session", { sid: "ses_BBBBBBBBBBBBBBBBBBBBBB" }],
+    ])("a service token that %s is refused: no handoff, no session change", async (_name, over) => {
+        const exp = inSeconds(1800);
+        backend(200, {
+            ...ACCEPTED,
+            access_token: mint({ exp }),
+            session_access_token: mint({
+                aud: "auth-service",
+                exp: exp + ("exp" in over ? over.exp : 0),
+                ...("sid" in over ? { sid: over.sid } : {}),
+            }),
+        });
+
+        expect(await accept()).toEqual({ ok: false, reason: "failed" });
+        expect(sealSessionHandoff).not.toHaveBeenCalled();
+        expect(fake.store.size).toBe(0);
+        expect(logged.some((args) => (args as [{ read?: string }])[0].read === "refused")).toBe(
+            true,
+        );
     });
 
     it("never logs the token", async () => {
