@@ -67,13 +67,16 @@ function renderPanel(stats: InvestmentMixAggregate["evidence_quality_stats"] | n
     );
 }
 
-function renderContextCard(stats?: InvestmentMixAggregate["evidence_quality_stats"]) {
+function renderContextCard(
+    stats?: InvestmentMixAggregate["evidence_quality_stats"],
+    explanation: MixExplanationState = mixExplanation,
+) {
     const statsProps = stats ? { evidenceQualityStats: stats } : {};
     render(
         <EvidenceDrawerProvider>
             <ReadWithContextCard
                 {...statsProps}
-                mixExplanation={mixExplanation}
+                mixExplanation={explanation}
                 mixExplainKey={mixExplanation.filtersKey}
                 teamCategoryFlow={null}
                 repoTeamFlow={null}
@@ -123,5 +126,36 @@ describe("ReadWithContextCard mean evidence quality", () => {
         expect(screen.getByText(/^Mean evidence quality:/)).toHaveTextContent(
             "Mean evidence quality: 35% ± 30%",
         );
+    });
+});
+
+describe("ReadWithContextCard mean evidence quality without a usable explanation", () => {
+    const noExplanation: MixExplanationState = { ...mixExplanation, data: null };
+    const llmUnavailable: MixExplanationState = {
+        ...mixExplanation,
+        data: { ...mixExplanation.data!, status: "llm_unavailable" },
+    };
+    const otherWindow: MixExplanationState = { ...mixExplanation, filtersKey: "org-1:30d" };
+
+    it.each([
+        ["no explanation data", noExplanation],
+        ["an llm_unavailable explanation", llmUnavailable],
+        ["an explanation for another window", otherWindow],
+    ])("shows the served mean and spread with %s", (_state, explanation) => {
+        renderContextCard(evidenceQualityStats, explanation);
+
+        const quality = within(screen.getByTestId("context-quality"));
+        expect(quality.getByText(/^Mean evidence quality:/)).toHaveTextContent(
+            "Mean evidence quality: 71% ± 12%",
+        );
+        expect(quality.queryByText("Confidence caveat")).toBeNull();
+        expect(quality.queryByText("unavailable")).toBeNull();
+    });
+
+    it("shows unavailable with no served stats and no explanation", () => {
+        renderContextCard(undefined, noExplanation);
+
+        expect(screen.getByTestId("context-quality")).toHaveTextContent("unavailable");
+        expect(screen.queryByText(/^Mean evidence quality:/)).toBeNull();
     });
 });
