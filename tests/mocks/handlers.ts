@@ -9,7 +9,13 @@
 
 import { http, HttpResponse } from "msw";
 import { getEntitlementScenario } from "./entitlementScenario";
-import { mockExpiringPair, mockPair } from "./mockTokens";
+import {
+    mockBearerClaims,
+    mockExpiringPair,
+    mockPair,
+    mockPrincipal,
+    type MockWho,
+} from "./mockTokens";
 import {
     getPagerDutySyncConfig,
     pagerDutyHandlers,
@@ -2707,6 +2713,10 @@ const MEMBER_USER: UserInfo = {
     permissions: ["read"],
 };
 
+const INVITED_REFRESH_TOKEN = "mock-invited-refresh-token-e2e";
+// The invite tokens a success consumed; the onboarding reset route clears them.
+const consumedInvites = new Set<string>();
+
 const REGISTERED_REFRESH_PREFIX = "mock-registered-refresh-token-e2e.";
 const REFRESHED_PREFIX = "mock-refreshed-";
 
@@ -2714,6 +2724,14 @@ function baseRefreshToken(token: string): string {
     return token.startsWith(REFRESHED_PREFIX)
         ? `mock-${token.slice(REFRESHED_PREFIX.length)}`
         : token;
+}
+
+// A refresh answers the session principal of the credential: the invitee's own session, the orgless
+// sign-in's subject (so the invite still binds to it), and the shared refreshed one otherwise.
+function pairOwnerForRefreshToken(base: string): MockWho {
+    if (base === INVITED_REFRESH_TOKEN) return "invited";
+    if (base === "mock-newuser-refresh-token-e2e") return "orgless";
+    return "refreshed";
 }
 
 function rotatedRefreshToken(token: string): string {
@@ -2733,6 +2751,9 @@ function userForRefreshToken(token: string): UserInfo | undefined {
             return MEMBER_USER;
         case "mock-newuser-refresh-token-e2e":
             return orglessUser("e2e-user-new", "newuser@example.com");
+        case INVITED_REFRESH_TOKEN:
+            // The invitee keeps the account they signed in with; the invite adds the membership.
+            return { ...orglessUser("e2e-user-new", "newuser@example.com"), org_id: "org-e2e" };
     }
     const email = registeredRefreshTokens.get(base);
     return email === undefined ? undefined : orglessUser(`e2e-user-${email}`, email);
@@ -2760,7 +2781,7 @@ export const handlers = [
         if (body.email === "newuser@example.com" && body.password === "password123") {
             return HttpResponse.json<LoginResponseBody>({
                 user: orglessUser("e2e-user-new", "newuser@example.com"),
-                ...mockPair("admin"),
+                ...mockPair("orgless"),
                 refresh_token: "mock-newuser-refresh-token-e2e",
                 token_type: "bearer",
                 expires_in: 86400,
@@ -2834,7 +2855,7 @@ export const handlers = [
         const user = userForRefreshToken(token);
         if (user !== undefined) {
             return HttpResponse.json<TokenRefreshResponseBody>({
-                ...mockPair("refreshed"),
+                ...mockPair(pairOwnerForRefreshToken(baseRefreshToken(token))),
                 refresh_token: rotatedRefreshToken(token),
                 token_type: "bearer",
                 expires_in: 86400,
@@ -2935,9 +2956,14 @@ export const handlers = [
     // CHAOS-14917: accept-invite, one synthetic token per page state. The refusals are go-api's
     // answers (internal/api/session/invites.go); a success answers a pair for the invited org.
     http.post("*/api/v1/auth/accept-invite", async ({ request }) => {
-        const body = (await request.json()) as { token?: string };
         const refuse = (status: number, message: string) =>
             HttpResponse.json({ detail: { message } }, { status });
+        // go-api binds the invite to its verified caller: no verified bearer is a 401, before the body.
+        const caller = mockBearerClaims(request.headers.get("authorization"));
+        if (caller === undefined) {
+            return HttpResponse.json({ detail: "Not authenticated" }, { status: 401 });
+        }
+        const body = (await request.json()) as { token?: string };
         switch (body.token) {
             case "e2e-invite-expired":
                 return refuse(400, "Invalid or expired invite");
@@ -2952,9 +2978,19 @@ export const handlers = [
             case "e2e-invite-unavailable":
                 return refuse(503, "Service temporarily unavailable");
             case "e2e-invite-ok":
+                // A success consumes it: the next accept, by any caller, is the refusal of a used invite.
+                if (consumedInvites.has(body.token)) {
+                    return refuse(400, "Invalid or expired invite");
+                }
+                // The invite is for the orgless sign-in account (by subject, so it holds across the
+                // session change); another account is refused.
+                if (caller.sub !== mockPrincipal("orgless").sub) {
+                    return refuse(403, "invite_email_mismatch");
+                }
+                consumedInvites.add(body.token);
                 return HttpResponse.json({
-                    ...mockPair("admin"),
-                    refresh_token: "mock-refresh-token-e2e",
+                    ...mockPair("invited"),
+                    refresh_token: INVITED_REFRESH_TOKEN,
                     token_type: "bearer",
                     expires_in: 86400,
                     org_id: "org-e2e",
@@ -2996,6 +3032,7 @@ export const handlers = [
             overrides.integrationConnected = true;
         }
         resetOnboardingProgress(overrides);
+        consumedInvites.clear();
         return HttpResponse.json(buildOnboardingState());
     }),
 

@@ -56,6 +56,15 @@ import SignInPage from "./page";
 // CHAOS-14224: the sign-in page has no raw provider id form, with the switch on or off.
 const PROVIDER_ENTRY = /provider id/i;
 
+// CHAOS-15077: callbacks the sign-in decision must not follow (off-site, protocol-relative, backslash, CRLF).
+const UNSAFE_CALLBACKS = [
+    "https://evil.example/accept-invite?token=e2e-invite-ok",
+    "//evil.example/accept-invite?token=e2e-invite-ok",
+    "/\\evil.example/accept-invite?token=e2e-invite-ok",
+    "/accept-invite?token=e2e\r\ninvite",
+];
+const LOOK_ALIKE_CALLBACK = "/accept-invite-x?token=e2e-invite-ok";
+
 async function renderPage(params: Record<string, string> = {}) {
     return SignInPage({ searchParams: Promise.resolve(params) });
 }
@@ -134,6 +143,46 @@ describe("SignInPage", () => {
         await expect(
             renderPage({ callbackUrl: "/accept-invite?token=e2e-invite-ok" }),
         ).rejects.toThrow("NEXT_REDIRECT:/accept-invite?token=e2e-invite-ok");
+    });
+
+    // CHAOS-15077: the unsafe callbacks are judged where the sign-in decision is made.
+    describe.each(UNSAFE_CALLBACKS)("an unsafe invite callback %j", (callbackUrl) => {
+        it("sends a signed-in user to the dashboard, not to the callback", async () => {
+            authMock.mockResolvedValue({ user: { needs_onboarding: false } });
+
+            await expect(renderPage({ callbackUrl })).rejects.toThrow("NEXT_REDIRECT:/dashboard");
+            expect(redirectMock.mock.calls).toEqual([["/dashboard"]]);
+        });
+
+        it("keeps required onboarding ahead of it", async () => {
+            authMock.mockResolvedValue({ user: { needs_onboarding: true } });
+
+            await expect(renderPage({ callbackUrl })).rejects.toThrow(
+                "NEXT_REDIRECT:/auth/onboard",
+            );
+            expect(redirectMock.mock.calls).toEqual([["/auth/onboard"]]);
+        });
+
+        it("hands neither the form nor the card the callback when signed out", async () => {
+            const ui = await renderPage({ callbackUrl });
+            render(ui as React.ReactElement);
+
+            expect(screen.getByTestId("login-form")).toHaveAttribute("data-callback-url", "");
+            expect(screen.getByTestId("auth-card")).toHaveAttribute("data-callback-url", "");
+            expect(screen.getByTestId("auth-card")).toHaveAttribute(
+                "data-signup-href",
+                "/auth/signup",
+            );
+        });
+    });
+
+    it("a look-alike of the invite path does not skip required onboarding", async () => {
+        authMock.mockResolvedValue({ user: { needs_onboarding: true } });
+
+        await expect(renderPage({ callbackUrl: LOOK_ALIKE_CALLBACK })).rejects.toThrow(
+            "NEXT_REDIRECT:/auth/onboard",
+        );
+        expect(redirectMock.mock.calls).toEqual([["/auth/onboard"]]);
     });
 
     it("ignores auth-page callback targets and falls back to the dashboard", async () => {
