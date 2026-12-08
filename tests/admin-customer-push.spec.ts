@@ -36,6 +36,11 @@ const WARM_ROUTES = [
 ];
 
 const ACTION_HOLD_MS = 6_000;
+// CHAOS-15096: a cell that runs 2-3 server actions (create + rotate / revoke) gets 60 s, not the 30 s default. First-try
+// passes measured 9.2-17.4 s (Tests 47762272098: rotate 9.2 s, revoke-confirm 10.6 s, own-row 13.0 s on retry; 47703564917
+// attempt 1: own-row 17.4 s); the own-row cell's attempt 1 in 47762272098 hit 30 s during a CI server stall (CHAOS-14933).
+// It also covers the create-token cell (CHAOS-14933).
+const MULTI_ACTION_TIMEOUT_MS = 60_000;
 const CREDENTIALS_PATH = `${SOURCE_BASE}/credentials`;
 
 type ActionRequest = {
@@ -304,6 +309,8 @@ test.describe("Credential creation — one-time token display (D9)", () => {
     test("create token flow: one-time panel renders, then the plaintext is never shown again", async ({
         page,
     }, testInfo) => {
+        // CHAOS-14933: 2 page loads + 1 action; the warm credentials list load took 19.9 s on CI (run 47937548064).
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
         tokenName = `e2e runner token ${testInfo.retry}-${randomUUID().slice(0, 8)}`;
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
@@ -480,11 +487,6 @@ test.describe("Credential management — rotate/revoke", () => {
         await createTokenViaForm(page, name);
         await rotateRow(page, name);
     }
-
-    // CHAOS-15096: a cell that runs 2-3 server actions (create + rotate / revoke) gets 60 s, not the 30 s default. First-try
-    // passes measured 9.2-17.4 s (Tests 47762272098: rotate 9.2 s, revoke-confirm 10.6 s, own-row 13.0 s on retry; 47703564917
-    // attempt 1: own-row 17.4 s); the own-row cell's attempt 1 in 47762272098 hit 30 s during a CI server stall (CHAOS-14933).
-    const MULTI_ACTION_TIMEOUT_MS = 60_000;
 
     test("rotate shows a new one-time token; revoke disables the row", async ({
         page,
