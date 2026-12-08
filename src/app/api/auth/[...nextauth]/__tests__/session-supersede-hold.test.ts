@@ -400,7 +400,7 @@ describe("the hold", () => {
         expect((await pairOf(jar!)).access).toBeUndefined();
     });
 
-    it("a read whose cookie holds no access token (dropped after a failed refresh) is not held, with one warning", async () => {
+    it("a read whose cookie holds no access token (dropped after a failed refresh) is held, with no warning (CHAOS-15079)", async () => {
         backend.mockImplementation(async () => refused());
         markReplaced(SID_O);
         const now = Date.now();
@@ -426,9 +426,13 @@ describe("the hold", () => {
             new NextRequest(`${ORIGIN}/api/auth/session`, { headers: { cookie } }),
         );
         expect(backendPaths()).toEqual(["/api/v1/auth/refresh"]);
-        expect(sessionCookieOf(res), "not held: the read writes as before").toBeDefined();
-        const lines = holdWarnings();
-        expect(lines.map(([fields]) => (fields as { reason?: string }).reason)).toEqual(["no_sid"]);
+        // CHAOS-15079: the cookie is still the replaced session O (its refresh credential and its sid); only
+        // the access token was dropped after a transient refresh failure.
+        expect(
+            sessionCookieOf(res) === undefined,
+            "CHAOS-15079: the replaced session O, which lost only its access token, is not held and writes its cookie",
+        ).toBe(true);
+        expect(holdWarnings(), "no no_sid warning: the session is known").toEqual([]);
     });
 
     it.each(["none", "throw", "hang"] as const)(

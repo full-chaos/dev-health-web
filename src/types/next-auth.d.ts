@@ -26,6 +26,8 @@ declare module "next-auth" {
         session_access_token?: string;
         /** The administrator's own token while `access_token` is the delegated one. In-process only. */
         admin_access_token?: string;
+        /** CHAOS-15079: the session's lineage (a handoff route continues it). In-process only. */
+        session_lineage?: string;
         error?: string;
     }
 
@@ -75,5 +77,9 @@ declare module "next-auth/jwt" {
         impersonated_email?: string;
         impersonated_org_id?: string;
         last_validated?: number;
+        /** CHAOS-15079: the session lineage (minted at sign-in, kept through refreshes and handoffs). */
+        lineage?: string;
+        /** CHAOS-15079: the session generation (set by the last handoff). */
+        gen?: string;
     }
 }

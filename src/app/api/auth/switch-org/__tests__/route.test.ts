@@ -88,6 +88,8 @@ describe("POST /api/auth/switch-org", () => {
                 user: { org_id: "org-b", role: "admin", is_superuser: false },
             },
             "user-1",
+            // CHAOS-15079: the generation the session continues with (its cells: supersede-mark.test.ts).
+            expect.objectContaining({ lineage: expect.any(String) }),
         );
         // CHAOS-12088: the page gets the org and the sealed handoff, never a token in clear.
         const text = await response.text();

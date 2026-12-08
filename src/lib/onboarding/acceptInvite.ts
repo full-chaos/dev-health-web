@@ -8,7 +8,7 @@ import { readExchangeAnswer, wireConfigFromEnv } from "@/lib/authServiceWire";
 import { logger } from "@/lib/logger";
 import { getBackendUrl } from "@/lib/origin";
 import { deadlineFetch } from "@/lib/serverDeadline";
-import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
+import { advanceGeneration, markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 /**
  * CHAOS-14917: accepts an organization invite for the signed-in user. The page calls it on a click
@@ -123,6 +123,8 @@ export async function acceptInvite(token: string): Promise<AcceptInviteResult> {
         );
         return { ok: false, reason: "failed" };
     }
+    // CHAOS-15079: the new generation is stored before the browser gets the handoff that carries it.
+    const generation = await advanceGeneration(session.session_lineage);
     let sessionHandoff: string;
     try {
         sessionHandoff = await sealSessionHandoff(
@@ -141,6 +143,7 @@ export async function acceptInvite(token: string): Promise<AcceptInviteResult> {
                 ...servicePairFields(read),
             },
             session.user.id ?? "",
+            generation,
         );
     } catch (error) {
         log.error(
