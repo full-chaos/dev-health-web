@@ -179,10 +179,10 @@ export function ConfidencePanel({
     reworkThemeAllocation = [],
     reworkReadFailed = false,
 }: ConfidencePanelProps) {
-    const confidence =
-        mixExplanation.data?.confidence ??
-        deriveConfidenceFromStats(investmentMix?.evidence_quality_stats) ??
-        null;
+    const servedConfidence = deriveConfidenceFromStats(investmentMix?.evidence_quality_stats);
+    const confidence = mixExplanation.data?.confidence ?? servedConfidence ?? null;
+    // The explanation's mean covers a capped unit sample; the served stats cover every unit.
+    const meanSource = servedConfidence ?? confidence;
     const lowConfidenceUnits = useMemo(
         () =>
             workUnits
@@ -216,16 +216,16 @@ export function ConfidencePanel({
                     label="Mean evidence quality"
                     hideTrend
                     valueText={
-                        confidence?.quality_mean != null
-                            ? `${pct(confidence.quality_mean)}%`
+                        meanSource?.quality_mean != null
+                            ? `${pct(meanSource.quality_mean)}%`
                             : undefined
                     }
                     deltaSlot={
                         <span>
-                            {confidence?.quality_mean == null
+                            {meanSource?.quality_mean == null
                                 ? "Not reported"
-                                : confidence.quality_stddev != null
-                                  ? `± ${pct(confidence.quality_stddev)}%`
+                                : meanSource.quality_stddev != null
+                                  ? `± ${pct(meanSource.quality_stddev)}%`
                                   : "Spread not reported"}
                         </span>
                     }
