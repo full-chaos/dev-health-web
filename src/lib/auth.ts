@@ -1120,7 +1120,7 @@ async function openSessionHandoff(
     if (
         (kind === "activeOrg" || kind === "onboardComplete") &&
         lineage &&
-        (await isHandoffSuperseded(lineage, gen))
+        (await isHandoffSuperseded(lineage, gen, sessionIdOf(pair)))
     ) {
         return refuse("superseded_generation");
     }

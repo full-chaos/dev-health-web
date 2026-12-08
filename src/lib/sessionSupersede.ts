@@ -169,14 +169,16 @@ async function generationState(
 /**
  * Whether a sealed handoff of `lineage` / `gen` is older than the lineage's live record: a later handoff
  * of the lineage stored another gen, so applying it would write the older session over the newer one. A
- * handoff with no gen is never refused: its store failed or answered late, so a live record may be its own.
- * Unknown (no Valkey, error, slow: one warning) is false.
+ * handoff with no gen is not judged by the record (its store failed or answered late, so a live record may be
+ * its own) but by the sid mark of the session it installs: marked = a later handoff replaced it. Unknown (no
+ * Valkey, error, slow: one warning) is false.
  */
 export async function isHandoffSuperseded(
     lineage: string,
     gen: string | undefined,
+    sid: string | undefined,
 ): Promise<boolean> {
-    if (!gen) return false;
+    if (!gen) return isSessionSuperseded(sid);
     const current = await liveGeneration("handoff_check", lineage);
     return typeof current === "string" && current !== gen;
 }
