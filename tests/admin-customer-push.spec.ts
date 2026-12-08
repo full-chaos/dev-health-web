@@ -310,7 +310,7 @@ test.describe("Credential creation — one-time token display (D9)", () => {
         page,
     }, testInfo) => {
         // CHAOS-14933: 2 page loads + 1 action; the warm credentials list load took 19.9 s on CI (run 47937548064).
-        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
+        test.setTimeout(1_000);
         tokenName = `e2e runner token ${testInfo.retry}-${randomUUID().slice(0, 8)}`;
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
