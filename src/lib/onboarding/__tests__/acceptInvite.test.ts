@@ -181,6 +181,68 @@ describe("acceptInvite server action", () => {
         expect(fake.store.size).toBe(0);
     });
 
+    // CHAOS-15077: the token answers are read through the action, and what it hands the browser is the outcome.
+    it("an EdDSA pair with a service token is sealed with the verified session fields", async () => {
+        const exp = inSeconds(1800);
+        const service = mint({ aud: "auth-service", exp });
+        backend(200, { ...ACCEPTED, access_token: mint({ exp }), session_access_token: service });
+
+        expect(await accept()).toEqual({
+            ok: true,
+            orgId: "org-e2e-invited",
+            sessionHandoff: "sealed-handoff",
+        });
+        expect(sealSessionHandoff).toHaveBeenCalledWith(
+            "activeOrg",
+            expect.objectContaining({
+                sid: SID,
+                access_exp: exp,
+                session_access_token: service,
+                session_exp: exp,
+            }),
+            "user-1",
+            expect.objectContaining({ lineage: expect.any(String) }),
+        );
+        expect(
+            [...fake.store.keys()].filter((key) => key.startsWith("web:session-superseded:")),
+        ).toEqual([supersededKey(SID)]);
+    });
+
+    it("an HS256 access token is refused: no handoff, no session change", async () => {
+        const hs256 = `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")}.${Buffer.from("{}").toString("base64url")}.c2ln`;
+        backend(200, { ...ACCEPTED, access_token: hs256 });
+
+        expect(await accept()).toEqual({ ok: false, reason: "failed" });
+        expect(sealSessionHandoff).not.toHaveBeenCalled();
+        expect(fake.store.size).toBe(0);
+        expect(logged.some((args) => (args as [{ read?: string }])[0].read === "refused")).toBe(
+            true,
+        );
+    });
+
+    it.each([
+        ["expires 1 s before the access token", { exp: -1 }],
+        ["names another session", { sid: "ses_BBBBBBBBBBBBBBBBBBBBBB" }],
+    ])("a service token that %s is refused: no handoff, no session change", async (_name, over) => {
+        const exp = inSeconds(1800);
+        backend(200, {
+            ...ACCEPTED,
+            access_token: mint({ exp }),
+            session_access_token: mint({
+                aud: "auth-service",
+                exp: exp + ("exp" in over ? over.exp : 0),
+                ...("sid" in over ? { sid: over.sid } : {}),
+            }),
+        });
+
+        expect(await accept()).toEqual({ ok: false, reason: "failed" });
+        expect(sealSessionHandoff).not.toHaveBeenCalled();
+        expect(fake.store.size).toBe(0);
+        expect(logged.some((args) => (args as [{ read?: string }])[0].read === "refused")).toBe(
+            true,
+        );
+    });
+
     it("never logs the token", async () => {
         backend(200, ACCEPTED);
         await accept();

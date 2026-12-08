@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ops mock access tokens", () => {
-    it.each(["admin", "member", "refreshed"] as const)(
+    it.each(["admin", "member", "refreshed", "invited"] as const)(
         "the %s token and its session token verify against the mock key set",
         async (who) => {
             const pair = mockPair(who);
@@ -47,8 +47,9 @@ describe("ops mock access tokens", () => {
                 mockAccessToken("admin"),
                 mockAccessToken("member"),
                 mockAccessToken("refreshed"),
+                mockAccessToken("invited"),
             ]).size,
-        ).toBe(3);
+        ).toBe(4);
     });
 
     it("the key set is the one that signs: a token of another key does not verify", async () => {

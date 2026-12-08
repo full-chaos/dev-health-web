@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 
 // The access tokens the ops mock answers with. EdDSA is the only access-token class: a mock token is
 // a real access-token.v1 token (alg EdDSA, typ at+jwt) signed with the TEST-ONLY key below, and the
@@ -12,12 +12,14 @@ const privateKey = createPrivateKey({
     type: "pkcs8",
 });
 
+const publicKey = createPublicKey(privateKey);
+
 /** The issuer the e2e web server pins. The e2e preload sends its reads to the mock origin. */
 export const MOCK_ISSUER = "https://auth.e2e.test";
 export const MOCK_KID = "mock-kid-1";
 const LIFETIME_SECONDS = 3600;
 
-export type MockWho = "admin" | "member" | "refreshed";
+export type MockWho = "admin" | "member" | "refreshed" | "invited";
 
 const PRINCIPALS: Record<MockWho, { sub: string; sid: string }> = {
     admin: { sub: "prn_MockAdminAAAAAAAAAAAAAA", sid: "ses_MockAdminSessionAAAAAAAAAAAA" },
@@ -26,7 +28,11 @@ const PRINCIPALS: Record<MockWho, { sub: string; sid: string }> = {
         sub: "prn_MockRefreshedAAAAAAAAAAA",
         sid: "ses_MockRefreshedSessionAAAAAAAAA",
     },
+    invited: { sub: "prn_MockInvitedAAAAAAAAAAAA", sid: "ses_MockInvitedSessionAAAAAAAAAA" },
 };
+
+/** The session id of the pair the orgless sign-in fixtures answer with. */
+export const MOCK_ORGLESS_SID = PRINCIPALS.admin.sid;
 
 const b64u = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
 
@@ -95,6 +101,34 @@ export function mockExpiringPair(nowSeconds: number = Math.floor(Date.now() / 10
         access_token: mockAccessToken("admin", { now: nowSeconds, lifetime: 301 }),
         session_access_token: mockSessionToken("admin", { now: nowSeconds, lifetime: 301 }),
     };
+}
+
+/**
+ * Reads the bearer of a request the way a backend would: the signature, key id, audience and expiry
+ * must hold. Answers the session id it carries, or undefined for a missing or unverifiable bearer.
+ */
+export function mockBearerSid(authorization: string | null): string | undefined {
+    const match = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(authorization ?? "");
+    if (match === null) return undefined;
+    try {
+        const header = JSON.parse(Buffer.from(match[1], "base64url").toString()) as {
+            alg?: unknown;
+            kid?: unknown;
+        };
+        const payload = JSON.parse(Buffer.from(match[2], "base64url").toString()) as {
+            aud?: unknown;
+            exp?: unknown;
+            sid?: unknown;
+        };
+        if (header.alg !== "EdDSA" || header.kid !== MOCK_KID) return undefined;
+        if (payload.aud !== "dev-health-api") return undefined;
+        if (typeof payload.exp !== "number" || payload.exp <= Date.now() / 1000) return undefined;
+        const signed = Buffer.from(`${match[1]}.${match[2]}`);
+        const ok = verify(null, signed, publicKey, Buffer.from(match[3], "base64url"));
+        return ok && typeof payload.sid === "string" ? payload.sid : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 export function mockJwks(): { keys: Record<string, unknown>[] } {
