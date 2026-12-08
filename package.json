@@ -55,7 +55,7 @@
         "test:ci": "bash ci/run_tests.sh ci"
     },
     "dependencies": {
-        "@full-chaos/ask-dev": "github:full-chaos/ask-dev#c2559f74038aa04951183deb3f7dd6d66167a823",
+        "@full-chaos/ask-dev": "github:full-chaos/ask-dev#1ac10a3d8939d26aacaa27364f2232dbf1408665",
         "@sentry/nextjs": "^11.23.0",
         "@tailwindcss/typography": "^0.5.20",
         "@urql/core": "^6",
