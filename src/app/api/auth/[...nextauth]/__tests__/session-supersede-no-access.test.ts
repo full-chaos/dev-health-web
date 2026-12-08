@@ -752,6 +752,46 @@ describe("CHAOS-15079 review r2 (PR #2168): a failed or late generation write", 
         },
     );
 
+    it("r2 retried older no-generation handoff after a newer handoff stored a gen is refused", async () => {
+        backend.mockImplementation(
+            eddsaFetch({
+                "/api/v1/auth/change-password": pairAnswer(SID_1, "org-O", inSeconds(1800)),
+                "/api/v1/auth/switch-org": pairAnswer(SID_2, "org-B", inSeconds(1800)),
+            }),
+        );
+        const c0 = await signedInCookie();
+        // H1: change-password while the generation SET fails (gen unset, pair session S1), applied.
+        valkey.failGenSet = true;
+        const h1 = await handoff(c0, changePassword, "/api/auth/change-password", {
+            current_password: "a",
+            new_password: "b",
+        });
+        valkey.failGenSet = false;
+        const c1 = (await apply(c0, h1))!;
+        const t1 = await open(c1);
+        expect(
+            t1.sid === SID_1 && t1.lineage === LINEAGE && t1.gen === undefined,
+            "control: C1 = L, gen unset, sid S1",
+        ).toBe(true);
+        // A switch-org from S1 stores G2 and marks S1; the browser applies H2.
+        const h2 = await handoff(c1, switchOrg, "/api/auth/switch-org", { org_id: "org-B" });
+        const g2 = valkey.store.get(genKey(LINEAGE))?.value;
+        const c2 = (await apply(c1, h2))!;
+        const t2 = await open(c2);
+        expect(
+            typeof g2 === "string" && t2.gen === g2 && t2.sid === SID_2,
+            "control: C2 = L/G2 sid S2, G2 live",
+        ).toBe(true);
+        expect(valkey.store.has(markedKey(SID_1)), "control: S1 is marked").toBe(true);
+        // The retry of H1 (sessionHandoffApply.ts) with the G2 cookie.
+        const written = await apply(c2, h1);
+        const w = written ? await open(written) : undefined;
+        expect(
+            w === undefined || (w.sid === SID_2 && w.gen === g2) ? "refused" : "applied",
+            "the retried no-generation H1 (its session S1 marked replaced) was applied over the live G2 session",
+        ).toBe("refused");
+    });
+
     it("r2 point B: a generation SET that commits after the call deadline does not refuse the user's own first handoff", async () => {
         backend.mockImplementation(
             eddsaFetch({ "/api/v1/auth/switch-org": pairAnswer(SID_1, "org-B", inSeconds(1800)) }),
