@@ -105,22 +105,24 @@ export function ReadWithContextCard({
     return (
         <Section title="Read this with context" data-testid="read-with-context">
             <p className="text-label-caps uppercase text-(--ink-muted)">Evidence quality</p>
-            {confidence ? (
+            {confidence || meanSource?.quality_mean != null ? (
                 <div className="mt-2" data-testid="context-quality">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span
-                            className={`rounded-full px-2 py-0.5 text-xs uppercase ${confidenceToneClass(
-                                confidence.level,
-                            )}`}
-                        >
-                            {confidence.level ?? "unknown"}
-                        </span>
-                        {confidence.level === "low" && (
-                            <span className="rounded-full border border-(--card-stroke) px-2 py-0.5 text-xs text-(--ink-muted)">
-                                Confidence caveat
+                    {confidence && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span
+                                className={`rounded-full px-2 py-0.5 text-xs uppercase ${confidenceToneClass(
+                                    confidence.level,
+                                )}`}
+                            >
+                                {confidence.level ?? "unknown"}
                             </span>
-                        )}
-                    </div>
+                            {confidence.level === "low" && (
+                                <span className="rounded-full border border-(--card-stroke) px-2 py-0.5 text-xs text-(--ink-muted)">
+                                    Confidence caveat
+                                </span>
+                            )}
+                        </div>
+                    )}
                     {meanSource?.quality_mean != null && (
                         <p className="mt-2 text-xs text-(--ink-muted)">
                             Mean evidence quality:{" "}
@@ -134,7 +136,7 @@ export function ReadWithContextCard({
                                 })}%`}
                         </p>
                     )}
-                    {confidence.level === "low" && (
+                    {confidence?.level === "low" && (
                         <p className="mt-2 text-sm text-(--ink-muted)">
                             Evidence quality appears low for some classifications. Inspect the
                             underlying work before relying on this view for an allocation decision.
