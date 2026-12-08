@@ -16,6 +16,7 @@ import {
     expect,
     test,
     type APIRequestContext,
+    type APIResponse,
     type Locator,
     type Page,
     type Request,
@@ -24,6 +25,21 @@ import {
 // Backend URL resolution — mirrors impersonation.spec.ts convention
 export const liveBackendUrl =
     process.env.PLAYWRIGHT_LIVE_BACKEND_URL ?? process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
+
+/** Reject the first redirect before callers can interpret its status or body. */
+function refuseRedirect(res: APIResponse, step: string): void {
+    const status = res.status();
+    if (status < 300 || status >= 400) return;
+
+    const location = res.headers().location;
+    let safeLocation = "<missing>";
+    if (location) {
+        const destination = URL.parse(location, "http://redirect.invalid");
+        // Only allowlisted static paths are safe to print. Credentials can appear in any URL component.
+        safeLocation = destination?.pathname === "/auth/signin" ? "/auth/signin" : "<redacted>";
+    }
+    throw new Error(`${step} answered ${status}. Location: ${safeLocation}`);
+}
 
 /** Generate a unique test email to avoid collisions across parallel runs. */
 export function testEmail(prefix = "test"): string {
@@ -65,9 +81,11 @@ export async function registerUser(
     fullName = "Test User",
 ): Promise<Record<string, unknown>> {
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+        maxRedirects: 0,
         data: { email, password, full_name: fullName },
         headers: { Origin: liveBackendUrl },
     });
+    refuseRedirect(res, "registerUser");
     expectRegisterAccepted(res);
     return (await res.json()) as Record<string, unknown>;
 }
@@ -79,8 +97,10 @@ export async function loginUser(
     password: string,
 ): Promise<Record<string, unknown>> {
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/login`, {
+        maxRedirects: 0,
         data: { email, password },
     });
+    refuseRedirect(res, "loginUser");
     return (await res.json()) as Record<string, unknown>;
 }
 
@@ -107,16 +127,20 @@ export async function dropAutoOrg(
     const userId = lookup.id;
     expect(userId, `${email} is not in the admin user list`).not.toBe("");
     const orgsRes = await request.get(`${liveBackendUrl}/api/v1/admin/orgs?limit=100`, {
+        maxRedirects: 0,
         headers: authHeaders(superToken),
     });
+    refuseRedirect(orgsRes, "dropAutoOrg list");
     expect(orgsRes.status(), `listing organizations answered ${orgsRes.status()}`).toBe(200);
     const orgs = (await orgsRes.json()) as Array<{ id?: string }>;
     const memberships: Array<{ orgId: string; role: string }> = [];
     for (const org of orgs) {
         if (!org.id) continue;
         const res = await request.get(`${liveBackendUrl}/api/v1/admin/orgs/${org.id}/members`, {
+            maxRedirects: 0,
             headers: authHeaders(superToken),
         });
+        refuseRedirect(res, "dropAutoOrg members");
         expect(res.status(), `listing members of ${org.id} answered ${res.status()}`).toBe(200);
         const members = (await res.json()) as Array<{ user_id?: string; role?: string }>;
         for (const member of members) {
@@ -138,9 +162,11 @@ export async function dropAutoOrg(
     const res = await request.delete(
         `${liveBackendUrl}/api/v1/admin/orgs/${memberships[0].orgId}`,
         {
+            maxRedirects: 0,
             headers: authHeaders(superToken),
         },
     );
+    refuseRedirect(res, "dropAutoOrg delete");
     expect(res.status(), `deleting the auto-created organization answered ${res.status()}`).toBe(
         200,
     );
@@ -157,9 +183,11 @@ export async function onboardOrg(
     orgName: string,
 ): Promise<Record<string, unknown>> {
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
+        maxRedirects: 0,
         headers: authHeaders(token),
         data: { action: "create_org", org_name: orgName },
     });
+    refuseRedirect(res, "onboardOrg");
     return (await res.json()) as Record<string, unknown>;
 }
 
@@ -183,7 +211,8 @@ function sessionEmail(session: unknown): string | undefined {
 /** Sign the seeded canonical user in through the real Auth.js browser flow. */
 export async function signInCanonicalUser(page: Page): Promise<void> {
     await page.goto("/auth/signin");
-    const initialSessionResponse = await page.request.get("/api/auth/session");
+    const initialSessionResponse = await page.request.get("/api/auth/session", { maxRedirects: 0 });
+    refuseRedirect(initialSessionResponse, "signInCanonicalUser initial session");
     expect(initialSessionResponse.ok()).toBe(true);
 
     await page.getByLabel("Email").fill(superuserEmail);
@@ -200,7 +229,8 @@ export async function signInCanonicalUser(page: Page): Promise<void> {
 
     await expect
         .poll(async () => {
-            const response = await page.request.get("/api/auth/session");
+            const response = await page.request.get("/api/auth/session", { maxRedirects: 0 });
+            refuseRedirect(response, "signInCanonicalUser polled session");
             if (!response.ok()) return undefined;
             return sessionEmail(await response.json());
         })
@@ -212,8 +242,10 @@ export async function signInCanonicalUser(page: Page): Promise<void> {
 /** Authenticate as superuser and return the access token, or null on failure. */
 export async function getSuperuserToken(request: APIRequestContext): Promise<string | null> {
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/login`, {
+        maxRedirects: 0,
         data: { email: superuserEmail, password: superuserPassword },
     });
+    refuseRedirect(res, "getSuperuserToken");
     if (!res.ok()) return null;
     const data = (await res.json()) as { access_token?: string };
     return data.access_token ?? null;
@@ -239,8 +271,9 @@ export async function adminUserLookup(
 ): Promise<{ status: number; id: string }> {
     const res = await request.get(
         `${liveBackendUrl}/api/v1/admin/users?q=${encodeURIComponent(email)}&limit=5`,
-        { headers: authHeaders(superuserToken) },
+        { maxRedirects: 0, headers: authHeaders(superuserToken) },
     );
+    refuseRedirect(res, "adminUserLookup");
     if (!res.ok()) return { status: res.status(), id: "" };
     const body = (await res.json()) as unknown;
     const rows = (
@@ -368,8 +401,6 @@ function tokenOf(body: unknown): string {
     return typeof value === "string" ? value : "";
 }
 
-type SetupResponse = Awaited<ReturnType<APIRequestContext["post"]>>;
-
 /**
  * Sends one setup request. A request that throws (a refused connection, a timeout) is a step too:
  * it is recorded by its error's name only (its message can hold the URL, which holds the email),
@@ -378,15 +409,18 @@ type SetupResponse = Awaited<ReturnType<APIRequestContext["post"]>>;
 async function attempt(
     steps: string[],
     name: string,
-    send: () => Promise<SetupResponse>,
-): Promise<SetupResponse | undefined> {
+    send: () => Promise<APIResponse>,
+): Promise<APIResponse | undefined> {
+    let res: APIResponse;
     try {
-        return await send();
+        res = await send();
     } catch (error) {
         const kind = error instanceof Error && THROWN_NAMES.has(error.name) ? error.name : "Error";
         steps.push(`${name} threw ${kind}`);
         return undefined;
     }
+    refuseRedirect(res, `setupUser ${name}`);
+    return res;
 }
 
 /**
@@ -411,6 +445,7 @@ export async function setupUser(
 
     const register = await attempt(steps, "register", () =>
         request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+            maxRedirects: 0,
             data: { email: user.email, password: user.password, full_name: user.fullName },
             headers: { Origin: liveBackendUrl },
         }),
@@ -422,6 +457,7 @@ export async function setupUser(
     // Verify the user's email so login returns tokens.
     const suLogin = await attempt(steps, "superuser-login", () =>
         request.post(`${liveBackendUrl}/api/v1/auth/login`, {
+            maxRedirects: 0,
             data: { email: superuserEmail, password: superuserPassword },
         }),
     );
@@ -437,7 +473,7 @@ export async function setupUser(
         const lookup = await attempt(steps, "user-lookup", () =>
             request.get(
                 `${liveBackendUrl}/api/v1/admin/users?q=${encodeURIComponent(user.email)}&limit=5`,
-                { headers: authHeaders(suToken) },
+                { maxRedirects: 0, headers: authHeaders(suToken) },
             ),
         );
         if (lookup === undefined) return none();
@@ -477,6 +513,7 @@ export async function setupUser(
     const login = async (name: string): Promise<string | undefined> => {
         const res = await attempt(steps, name, () =>
             request.post(`${liveBackendUrl}/api/v1/auth/login`, {
+                maxRedirects: 0,
                 data: { email: user.email, password: user.password },
             }),
         );
@@ -504,6 +541,7 @@ export async function setupUser(
     const orgName = user.orgName;
     const onboard = await attempt(steps, "onboard", () =>
         request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
+            maxRedirects: 0,
             headers: authHeaders(first),
             data: { action: "create_org", org_name: orgName },
         }),
@@ -533,9 +571,11 @@ export async function provisionUser(
 ): Promise<string> {
     const email = testEmail(prefix);
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+        maxRedirects: 0,
         data: { email, password: "TestPass123!", full_name: "Provisioned User" },
         headers: { Origin: liveBackendUrl },
     });
+    refuseRedirect(res, "provisionUser");
     if (registerStatusFault(res.status()) !== "") return "";
     const userId = await userIdByEmail(request, email, superuserToken);
     if (!userId) return "";
