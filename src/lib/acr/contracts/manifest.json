@@ -1,9 +1,9 @@
 {
-  "source_commit": "ff4ae5908c73c740da7e57fce384ec1871f67493",
+  "source_commit": "d69893eb8781cdfe277e028edc460f0cb046c8f1",
   "files": [
     {
       "path": "openapi/acr-v1.json",
-      "sha256": "de7ee1bbcc77c5f7661af19295236a615b3c45d94f8acd71f64e001ced472004"
+      "sha256": "3ba0159940363b230d212e543c765c34df83b88c0e8807e4a26642f6031fe641"
     },
     {
       "path": "schemas/capabilities.v1.schema.json",
@@ -35,7 +35,7 @@
     },
     {
       "path": "examples/context_packet.v1.json",
-      "sha256": "ef9786d6ebc66ce7cdd9bae2de885cc5379e33f79d50c4a47da458f80bac91ec"
+      "sha256": "b5e6c2ef73e2ec03ef80e9cb53073a6c511810730427353e2cb4d4ff0f766a72"
     },
     {
       "path": "examples/expanded_evidence.v1.json",
@@ -59,11 +59,11 @@
     },
     {
       "path": "schemas/context_fabric_common.v1.schema.json",
-      "sha256": "0c40bba53fe495621280e2333057ee7a57567c17545c947a5bef29d8bf07606d"
+      "sha256": "e013eb2b83d8fcdcb420893629304de075c026c1bc6d73f2130e0681233e2992"
     },
     {
       "path": "schemas/context_fabric_answer_projection.v1.schema.json",
-      "sha256": "8b7f7dd1ae01060dfd4d5993207817d344353567ffbc3e74e845016e126e4687"
+      "sha256": "f8da10d4be2d0b13fd4e4b57c36a28c04fc8b96165c3f54fc8740c85df0511d5"
     },
     {
       "path": "schemas/context_fabric_canonical_id_vectors.v1.schema.json",
@@ -187,7 +187,7 @@
     },
     {
       "path": "schemas/mcp_read_facts_request.v1.schema.json",
-      "sha256": "505165bc4b98eb29846f42f12cb3be82082e7772c556f1216798d035a4a958db"
+      "sha256": "2239893e4be74488358edb4ba3ec1e147117dd71208005b12b691e3f998d3a48"
     },
     {
       "path": "schemas/mcp_read_facts_response.v1.schema.json",
@@ -195,11 +195,11 @@
     },
     {
       "path": "schemas/mcp_read_relationships_request.v1.schema.json",
-      "sha256": "7b5540a28a660a1f34bb461021714e1e5b6f7cb7a222824938e6e68dd014724c"
+      "sha256": "675139ac013c206303f9b8632a610537061f5fc4564b318bdd3fae38840cea14"
     },
     {
       "path": "schemas/mcp_read_relationships_response.v1.schema.json",
-      "sha256": "bf0291ba76dc9498ce33de03abde06cb15dddeaf04ce6edfba133ebacba72b9a"
+      "sha256": "462f72c9c1401d1e90e0fe7ac952128babff0cc1b10d6d7f2c876046bf0c26aa"
     },
     {
       "path": "schemas/oauth_device_error.v1.schema.json",
