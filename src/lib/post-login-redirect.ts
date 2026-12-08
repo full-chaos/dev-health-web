@@ -22,6 +22,14 @@ export function safePostLoginRedirect(value: string | null | undefined): string 
     return target;
 }
 
+/**
+ * CHAOS-14917: the invite link, which a user who still needs onboarding must reach (accepting it is
+ * how they get an org). Takes only a value already passed through safePostLoginRedirect.
+ */
+export function isInviteAcceptTarget(target: string | undefined): boolean {
+    return target !== undefined && target.split(/[?#]/, 1)[0] === "/accept-invite";
+}
+
 export function appendCallbackUrl(href: string, callbackUrl: string | undefined): string {
     if (!callbackUrl) return href;
     const url = new URL(href, "http://localhost");

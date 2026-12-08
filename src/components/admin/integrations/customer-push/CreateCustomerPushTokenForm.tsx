@@ -3,8 +3,9 @@
 import { useState, useTransition } from "react";
 import { createCustomerPushToken } from "@/lib/admin/server";
 import { TokenRevealPanel } from "./TokenRevealPanel";
+import { CREATE_REVEAL_OWNER, useTokenReveal } from "./TokenRevealProvider";
 import { CTA_LABELS } from "@/lib/design/cta";
-import type { CustomerPushScope, CustomerPushTokenCreateResponse } from "@/lib/admin/types";
+import type { CustomerPushScope } from "@/lib/admin/types";
 import { Notice } from "@/components/ui/Notice";
 
 type CreateCustomerPushTokenFormProps = {
@@ -38,7 +39,9 @@ export function CreateCustomerPushTokenForm({
         "ingest:status",
     ]);
     const [error, setError] = useState<string | null>(null);
-    const [created, setCreated] = useState<CustomerPushTokenCreateResponse | null>(null);
+    // CHAOS-15098: the reveal lives in the source layout's provider, so a remount of this form keeps it.
+    const { visit, revealFor, show, dismiss } = useTokenReveal();
+    const created = revealFor(CREATE_REVEAL_OWNER);
 
     const toggleScope = (scope: CustomerPushScope) => {
         setScopes((prev) =>
@@ -49,6 +52,8 @@ export function CreateCustomerPushTokenForm({
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setError(null);
+        // The visit this create starts in: its answer shows a reveal only while this visit lasts.
+        const startedIn = visit;
 
         startTransition(async () => {
             // No source_id in the body — the backend derives it from the
@@ -66,7 +71,7 @@ export function CreateCustomerPushTokenForm({
             }
 
             if (result.data) {
-                setCreated(result.data);
+                show(CREATE_REVEAL_OWNER, result.data, startedIn);
             }
         });
     };
@@ -78,7 +83,7 @@ export function CreateCustomerPushTokenForm({
                 name={created.name}
                 scopes={created.scopes}
                 examplesHref={examplesHref}
-                onDismiss={() => setCreated(null)}
+                onDismiss={() => dismiss(CREATE_REVEAL_OWNER)}
             />
         );
     }

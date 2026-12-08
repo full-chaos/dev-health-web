@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { rotateCustomerPushToken, revokeCustomerPushToken } from "@/lib/admin/server";
 import { TokenRevealPanel } from "./TokenRevealPanel";
+import { useTokenReveal } from "./TokenRevealProvider";
 import { CredentialKindBadge } from "../CredentialKindBadge";
 import { CTA_LABELS } from "@/lib/design/cta";
 import {
@@ -12,7 +13,7 @@ import {
     TOKEN_STATUS_LABELS,
     type CustomerPushTokenStatus,
 } from "@/lib/customer-push/token-status";
-import type { CustomerPushToken, CustomerPushTokenCreateResponse } from "@/lib/admin/types";
+import type { CustomerPushToken } from "@/lib/admin/types";
 
 type CustomerPushTokenListProps = {
     tokens: CustomerPushToken[];
@@ -46,19 +47,23 @@ function TokenRow({ token, examplesHref }: { token: CustomerPushToken; examplesH
     const [isRotating, startRotating] = useTransition();
     const [isRevoking, startRevoking] = useTransition();
     const [showRevokeConfirm, setShowRevokeConfirm] = useState(false);
-    const [rotated, setRotated] = useState<CustomerPushTokenCreateResponse | null>(null);
+    // CHAOS-15098: the reveal lives in the source layout's provider, so a remount of this row keeps it.
+    const { visit, revealFor, show, dismiss } = useTokenReveal();
+    const rotated = revealFor(token.id);
     const [revoked, setRevoked] = useState(false);
 
     const status = revoked ? "revoked" : deriveTokenStatus(token);
     const isBusy = isRotating || isRevoking;
 
     const handleRotate = () => {
+        // The visit this rotate starts in: its answer shows a reveal only while this visit lasts.
+        const startedIn = visit;
         startRotating(async () => {
             const result = await rotateCustomerPushToken(token.id);
             if (result.error) {
                 toast.error(result.error);
             } else if (result.data) {
-                setRotated(result.data);
+                show(token.id, result.data, startedIn);
                 toast.success("Token rotated");
             }
         });
@@ -84,7 +89,7 @@ function TokenRow({ token, examplesHref }: { token: CustomerPushToken; examplesH
                 name={rotated.name}
                 scopes={rotated.scopes}
                 examplesHref={examplesHref}
-                onDismiss={() => setRotated(null)}
+                onDismiss={() => dismiss(token.id)}
             />
         );
     }

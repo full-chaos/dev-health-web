@@ -76,7 +76,13 @@ describe("onboarding server actions (CHAOS-12088)", () => {
                 action: "create_org",
                 org_name: "Acme",
             });
-            expect(sealSessionHandoff).toHaveBeenCalledWith("onboardComplete", ONBOARDED, "user-1");
+            expect(sealSessionHandoff).toHaveBeenCalledWith(
+                "onboardComplete",
+                ONBOARDED,
+                "user-1",
+                // CHAOS-15079: the generation the session continues with (its cells: supersede-mark.test.ts).
+                expect.objectContaining({ lineage: expect.any(String) }),
+            );
         });
 
         it("sends no org_name for a blank name", async () => {

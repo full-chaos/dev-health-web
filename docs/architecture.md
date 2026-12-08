@@ -171,13 +171,14 @@ for the hosted ACR-specific boundary.
 
 ### `(auth)` — Public Auth Flows
 
-| Route                                                           | Page                    | Description                           |
-| :-------------------------------------------------------------- | :---------------------- | :------------------------------------ |
-| `/auth/signin`                                                  | `auth/signin/page.tsx`  | Sign-in form                          |
-| `/auth/signup`                                                  | `auth/signup/page.tsx`  | Sign-up / registration form           |
-| `/auth/onboard`                                                 | `auth/onboard/page.tsx` | Post-registration onboarding          |
-| `/auth/error`                                                   | `auth/error/page.tsx`   | Auth error display                    |
-| `/auth/verify`, `/auth/forgot-password`, `/auth/reset-password` | `auth/*/page.tsx`       | Email verification and password reset |
+| Route                                                           | Page                     | Description                            |
+| :-------------------------------------------------------------- | :----------------------- | :------------------------------------- |
+| `/auth/signin`                                                  | `auth/signin/page.tsx`   | Sign-in form                           |
+| `/auth/signup`                                                  | `auth/signup/page.tsx`   | Sign-up / registration form            |
+| `/auth/onboard`                                                 | `auth/onboard/page.tsx`  | Post-registration onboarding           |
+| `/accept-invite`                                                | `accept-invite/page.tsx` | Accept an organization invite (public) |
+| `/auth/error`                                                   | `auth/error/page.tsx`    | Auth error display                     |
+| `/auth/verify`, `/auth/forgot-password`, `/auth/reset-password` | `auth/*/page.tsx`        | Email verification and password reset  |
 
 ### `(marketing)` — Public Marketing
 

@@ -214,6 +214,85 @@ describe("LoginForm", () => {
         });
     });
 
+    // CHAOS-14917: the invitee usually has no org yet; the invite link is how they get one.
+    test("goes to the accept-invite callback when onboarding is needed", async () => {
+        mockSignIn.mockResolvedValue({
+            error: undefined,
+            code: undefined,
+            status: 200,
+            ok: true,
+            url: null,
+        });
+        mockGetSession.mockResolvedValue({ user: { needs_onboarding: true } });
+        renderWithToaster(<LoginForm callbackUrl="/accept-invite?token=e2e-invite-ok" />);
+
+        await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+        await userEvent.type(screen.getByLabelText(/password/i), "password");
+        await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+        await waitFor(() => {
+            expect(locationAssign).toHaveBeenCalledWith("/accept-invite?token=e2e-invite-ok");
+        });
+    });
+
+    // CHAOS-14917 r1: only a same-origin invite path skips onboarding.
+    test.each([
+        "https://evil.example/accept-invite?token=e2e-invite-ok",
+        "//evil.example/accept-invite?token=e2e-invite-ok",
+        "/\\evil.example/accept-invite?token=e2e-invite-ok",
+        "/accept-invite?token=e2e\r\ninvite",
+        "/accept-invite-x?token=e2e-invite-ok",
+    ])(
+        "an unsafe or look-alike invite callback %s does not skip onboarding",
+        async (callbackUrl) => {
+            mockSignIn.mockResolvedValue({
+                error: undefined,
+                code: undefined,
+                status: 200,
+                ok: true,
+                url: null,
+            });
+            mockGetSession.mockResolvedValue({ user: { needs_onboarding: true } });
+            renderWithToaster(<LoginForm callbackUrl={callbackUrl} />);
+
+            await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+            await userEvent.type(screen.getByLabelText(/password/i), "password");
+            await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+            await waitFor(() => {
+                expect(locationAssign).toHaveBeenCalledWith("/auth/onboard");
+            });
+            expect(locationAssign.mock.calls).toEqual([["/auth/onboard"]]);
+        },
+    );
+
+    // CHAOS-15077: an unsafe callback is never the destination, whoever signs in.
+    test.each([
+        "https://evil.example/accept-invite?token=e2e-invite-ok",
+        "//evil.example/accept-invite?token=e2e-invite-ok",
+        "/\\evil.example/accept-invite?token=e2e-invite-ok",
+        "/accept-invite?token=e2e\r\ninvite",
+    ])("an unsafe callback %j is not followed after sign-in", async (callbackUrl) => {
+        mockSignIn.mockResolvedValue({
+            error: undefined,
+            code: undefined,
+            status: 200,
+            ok: true,
+            url: null,
+        });
+        mockGetSession.mockResolvedValue({ user: { needs_onboarding: false } });
+        renderWithToaster(<LoginForm callbackUrl={callbackUrl} />);
+
+        await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+        await userEvent.type(screen.getByLabelText(/password/i), "password");
+        await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+        await waitFor(() => {
+            expect(locationAssign).toHaveBeenCalledWith("/dashboard");
+        });
+        expect(locationAssign.mock.calls).toEqual([["/dashboard"]]);
+    });
+
     test("preserves team trial intent when redirecting to onboarding", async () => {
         mockSignIn.mockResolvedValue({
             error: undefined,

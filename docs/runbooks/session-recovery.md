@@ -18,7 +18,8 @@ See the [authentication design and forced sign-out bound](../auth-system.md#auth
 1. Confirm that auth-service is available again.
 2. Ask the user to retry a protected page in the same browser. Do not clear cookies or start a new
    sign-in to recover from a transient outage.
-3. Allow for validation retry backoff. A pending retry can wait up to 15 min.
+3. Allow for validation retry backoff. A pending retry can wait up to 15 min. A signed-out cookie stays refused
+   for that whole time: the sign-out mark lives 7 days + 60 s, the refresh token's idle life (CHAOS-14948).
 4. If the session needs token refresh during the outage, web can show a retry page. Retry after the
    service recovers. A transient refresh failure keeps the refresh credential for a later attempt.
 5. To test recovery, run the drill from the repository root. Run `s1` first to create the control

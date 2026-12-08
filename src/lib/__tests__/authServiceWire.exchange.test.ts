@@ -22,7 +22,7 @@ const eddsa: WireConfig = {
     backendUrl: "http://auth.test",
 };
 const logged = () => vi.mocked(logSessionBranch).mock.calls.map(([f]) => f);
-const OPERATIONS = ["switch_org", "change_password", "social_login"] as const;
+const OPERATIONS = ["switch_org", "change_password", "social_login", "accept_invite"] as const;
 
 beforeEach(() => {
     vi.mocked(logSessionBranch).mockClear();

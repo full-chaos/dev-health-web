@@ -1,6 +1,6 @@
 /**
  * CHAOS-14892: a complete sign-out (Ops logout answered 200) marks the ended session: a Valkey key of the
- * sha256 of the access token's sid claim, 120 s, so a copy of the cookie replayed later names no user. A
+ * sha256 of the access token's sid claim, ENDED_TTL_SECONDS, so a copy of the cookie replayed later names no user. A
  * refused or failed logout marks nothing. No key or log line holds the raw sid.
  */
 import { createHash } from "node:crypto";
@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { encode } from "next-auth/jwt";
 
 import { processMemo } from "@/lib/processMemo";
+import { ENDED_TTL_SECONDS } from "@/lib/sessionEnded";
 import { inSeconds, mint } from "@/test/eddsaAnswer";
 import { supersedeValkey } from "@/test/supersedeValkey";
 
@@ -77,11 +78,11 @@ async function revoke(accessToken = mint({ sid: SID, exp: inSeconds(1800) })): P
 }
 
 describe("POST /api/auth/revoke-session marks the ended session (CHAOS-14892)", () => {
-    it("a logout Ops answered 200 marks the sid claim's hash for 120 s", async () => {
+    it("a logout Ops answered 200 marks the sid claim's hash for ENDED_TTL_SECONDS", async () => {
         fetchMock.mockResolvedValue(Response.json({ message: "Logout successful" }));
         expect((await revoke()).status).toBe(204);
         expect([...fake.store.keys()]).toEqual([endedKey]);
-        expect(fake.store.get(endedKey)?.seconds).toBe(120);
+        expect(fake.store.get(endedKey)?.seconds).toBe(ENDED_TTL_SECONDS);
         expect([...fake.store.keys()].join() + JSON.stringify(logs)).not.toContain(SID);
     });
 

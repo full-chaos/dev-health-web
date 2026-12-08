@@ -2,13 +2,11 @@ import { randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 
 // Seeded in tests/mocks/handlers.ts MOCK_CUSTOMER_PUSH_SOURCES/_TOKENS/_BATCHES.
 const SEEDED_SOURCE_ID = "cps-github-1";
 const SEEDED_SOURCE_INSTANCE = "meridian/api";
-const SEEDED_TOKEN_NAME = "CI runner";
-const SEEDED_TOKEN_ID = "cpt-1";
 const COMPLETED_BATCH_ID = "batch-completed-1";
 const PARTIAL_BATCH_ID = "batch-partial-1";
 
@@ -36,6 +34,95 @@ const WARM_ROUTES = [
     `${SOURCE_BASE}/examples`,
     `${SOURCE_BASE}/validate`,
 ];
+
+const ACTION_HOLD_MS = 6_000;
+const CREDENTIALS_PATH = `${SOURCE_BASE}/credentials`;
+
+type ActionRequest = {
+    method(): string;
+    headerValue(name: string): Promise<string | null>;
+    postData(): string | null;
+};
+
+/** A server action request: a POST that carries the Next-Action header (read from the raw headers). */
+async function isServerAction(request: ActionRequest): Promise<boolean> {
+    return request.method() === "POST" && (await request.headerValue("next-action")) !== null;
+}
+
+/**
+ * The server action request a click starts: a server action POST whose body carries `marker` (the clicked row's credential
+ * id, or the submitted token name for a create) as a JSON string, as the action arguments are encoded. No other action
+ * matches, e.g. the shell's billing getSubscription() POST (src/components/billing/TrialBanner.tsx:15-22), whose body
+ * carries no credential id or token name.
+ */
+async function isActionFor(request: ActionRequest, marker: string): Promise<boolean> {
+    return (
+        (await isServerAction(request)) &&
+        (request.postData() ?? "").includes(JSON.stringify(marker))
+    );
+}
+
+/**
+ * Routes only the server action POSTs of the credentials list page: that URL with no query is the only one routed (RSC
+ * refetches carry ?_rsc= and are not), and any other request to it falls through untouched.
+ */
+async function routeCredentialsActions(
+    page: Page,
+    onAction: (route: Route) => Promise<void>,
+): Promise<void> {
+    await page.route(
+        (url) => url.pathname === CREDENTIALS_PATH && url.search === "",
+        async (route) => {
+            if (await isServerAction(route.request())) {
+                await onAction(route);
+                return;
+            }
+            await route.fallback();
+        },
+    );
+}
+
+/**
+ * Holds ACTION_HOLD_MS in the browser, then sends on, only the credentials-list action POSTs whose body carries one of
+ * `markers` (isActionFor); any other action falls through. Returns the markers of the requests it held.
+ */
+async function holdActionAnswers(page: Page, markers: string[]): Promise<string[]> {
+    const held: string[] = [];
+    await routeCredentialsActions(page, async (route) => {
+        const body = route.request().postData() ?? "";
+        const marker = markers.find((candidate) => body.includes(JSON.stringify(candidate)));
+        if (marker === undefined) {
+            await route.fallback();
+            return;
+        }
+        held.push(marker);
+        await new Promise((resolve) => setTimeout(resolve, ACTION_HOLD_MS));
+        await route.continue();
+    });
+    return held;
+}
+
+/**
+ * Clicks a control that runs a server action and waits for that action's answer (CHAOS-15096): only the POST this click
+ * starts counts (isActionFor `marker`, armed before the click), and a non-2xx answer fails the test. The checks after it
+ * keep their own strict timeouts.
+ */
+async function clickAndAwaitAction(page: Page, control: Locator, marker: string): Promise<void> {
+    const answer = page.waitForResponse((response) => isActionFor(response.request(), marker));
+    await control.click();
+    const response = await answer;
+    expect(response.ok(), `the server action answered ${response.status()}`).toBe(true);
+}
+
+/**
+ * Waits until the clicked row or form shows its own end state: `endState` is a locator that matches only once the
+ * action's transition is over on the client (Next resolves the action result before it commits the server's
+ * re-render). It is never an absent element. Bounded by the test timeout only; the strict checks after it keep their
+ * default 5 s, counted from this end state.
+ */
+async function settled(endState: Locator): Promise<void> {
+    await expect(endState.first()).toBeVisible({ timeout: 0 });
+}
 
 // The URL router.push sets after a create: the overview of the new source. The form URL
 // .../customer-push/new must not match, or the wait ends before the create action answers.
@@ -117,7 +204,11 @@ test.describe("Create customer-push source", () => {
 
         await page.locator("#customer-push-display-name").fill("Linear e2e team");
         await page.locator("#customer-push-instance").fill(teamKey);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            teamKey,
+        );
 
         // waitForURL (30s nav timeout) before asserting: the redirect
         // target route cold-compiles under next dev on the CI runner and
@@ -137,7 +228,15 @@ test.describe("Create customer-push source", () => {
 
         await page.locator("#customer-push-display-name").fill("Duplicate source");
         await page.locator("#customer-push-instance").fill(SEEDED_SOURCE_INSTANCE);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            SEEDED_SOURCE_INSTANCE,
+        );
+        // End state: the form's submit button idle again ("Create customer-push source", not "Creating...").
+        await settled(
+            page.getByRole("button", { name: "Create customer-push source", exact: true }),
+        );
 
         await expect(page.getByText("One-active-owner conflict")).toBeVisible();
         await expect(page.getByText(/already registered for system='github'/)).toBeVisible();
@@ -211,7 +310,16 @@ test.describe("Credential creation — one-time token display (D9)", () => {
         );
 
         await page.locator("#customer-push-token-name").fill(tokenName);
-        await page.getByRole("button", { name: "Create credential" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create credential" }),
+            tokenName,
+        );
+        await settled(
+            page
+                .getByText(`${tokenName} — token created`)
+                .or(page.getByRole("button", { name: "Create credential", exact: true })),
+        );
 
         await expect(page.getByText(`${tokenName} — token created`)).toBeVisible();
         const tokenCode = page.locator("code");
@@ -254,6 +362,12 @@ test.describe("Credential management — rotate/revoke", () => {
         return name;
     };
 
+    const rotateTokenName = (retry: number): string => {
+        const name = `rotate-e2e-token ${retry}-${randomUUID().slice(0, 8)}`;
+        createdTokenNames.push(name);
+        return name;
+    };
+
     test.afterEach(async ({ page }) => {
         const names = createdTokenNames;
         createdTokenNames = [];
@@ -280,7 +394,18 @@ test.describe("Credential management — rotate/revoke", () => {
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials/new`,
         );
         await page.locator("#customer-push-token-name").fill(name);
-        await page.getByRole("button", { name: "Create credential" }).click();
+        // The create has no row id yet: its request is matched on the submitted token name.
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create credential" }),
+            name,
+        );
+        // End state: this token's reveal, or the submit button idle again ("Create credential", not "Creating...").
+        await settled(
+            page
+                .getByText(`${name} — token created`)
+                .or(page.getByRole("button", { name: "Create credential", exact: true })),
+        );
         await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await page.getByRole("button", { name: "Done" }).click();
     }
@@ -292,42 +417,86 @@ test.describe("Credential management — rotate/revoke", () => {
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
         );
         const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        const rowId = (await row.getAttribute("data-testid")) ?? "";
+        const keyedRow = page.getByTestId(rowId);
         await row.getByRole("button", { name: "Revoke" }).click();
         await expect(page.getByRole("heading", { name: "Revoke credential" })).toBeVisible();
-        await row.getByRole("button", { name: "Revoke" }).last().click();
+        await clickAndAwaitAction(
+            page,
+            row.getByRole("button", { name: "Revoke" }).last(),
+            rowId.replace(/^token-row-/, ""),
+        );
+        // End state of this row: "Revoked", or an enabled Revoke button again (the action ended without a revoke). While the
+        // action runs, both of its Revoke buttons are disabled (the confirm reads "Revoking...").
+        await settled(
+            keyedRow
+                .getByText("Revoked", { exact: true })
+                .or(keyedRow.locator("button:not([disabled])", { hasText: /^Revoke$/ })),
+        );
 
         await expect(row.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(row.getByRole("button", { name: "Rotate" })).toBeDisabled();
         await expect(row.getByRole("button", { name: "Revoke" }).first()).toBeDisabled();
     }
-    test("rotate shows a new one-time token; revoke disables the row", async ({ page }) => {
+
+    // Rotates the token named `name` from the credentials list: the one-time panel shows the new token, and the old row
+    // (its own data-testid) is revoked (a hard cutover).
+    async function rotateRow(page: Page, name: string): Promise<void> {
         await page.goto(
             `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
         );
+        const row = page.locator('[data-testid^="token-row-"]', { hasText: name });
+        const rowId = (await row.getAttribute("data-testid")) ?? "";
+        const keyedRow = page.getByTestId(rowId);
+        await clickAndAwaitAction(
+            page,
+            keyedRow.getByRole("button", { name: "Rotate" }),
+            rowId.replace(/^token-row-/, ""),
+        );
+        // End state: this token's reveal (it replaces the row), or the row back with its idle "Rotate" label (not
+        // "Rotating...": the action ended without a reveal).
+        await settled(
+            page
+                .getByText(`${name} — token created`)
+                .or(keyedRow.getByRole("button", { name: "Rotate", exact: true })),
+        );
 
-        // Scope to the seeded token's row via data-testid — other tests in
-        // this file create additional tokens against the same seeded source,
-        // so an unscoped "Rotate"/"Revoke" button lookup is ambiguous.
-        const row = page.getByTestId(`token-row-${SEEDED_TOKEN_ID}`);
-        await row.getByRole("button", { name: "Rotate" }).click();
-
-        await expect(page.getByText(`${SEEDED_TOKEN_NAME} — token created`)).toBeVisible();
+        await expect(page.getByText(`${name} — token created`)).toBeVisible();
         await expect(page.locator("code")).toContainText("fcpush_");
         await page.getByRole("button", { name: "Done" }).click();
+        // After Done the old row renders again; its end state is its idle "Rotate" label (the rotate transition, which
+        // carries the re-rendered list, is over).
+        await settled(keyedRow.getByRole("button", { name: "Rotate", exact: true }));
 
-        // Rotate is a hard cutover — the old row (seeded token id) is now
-        // revoked; the new token has a fresh id we don't know statically, so
-        // assert on the visible "Revoked" status text scoped to the old row.
-        const oldRow = page.getByTestId(`token-row-${SEEDED_TOKEN_ID}`);
+        const oldRow = page.getByTestId(rowId);
         await expect(oldRow.getByText("Revoked", { exact: true })).toBeVisible();
         await expect(oldRow.getByRole("button", { name: "Rotate" })).toBeDisabled();
+    }
+
+    // CHAOS-15096: its own token per call, never the seed cpt-1. The mock keeps the rotated (revoked) seed for the whole run,
+    // so a retry on the seed meets a disabled Rotate.
+    async function rotateFlow(page: Page, testInfo: TestInfo): Promise<void> {
+        const name = rotateTokenName(testInfo.retry);
+        await createTokenViaForm(page, name);
+        await rotateRow(page, name);
+    }
+
+    // CHAOS-15096: a cell that runs 2-3 server actions (create + rotate / revoke) gets 60 s, not the 30 s default. First-try
+    // passes measured 9.2-17.4 s (Tests 47762272098: rotate 9.2 s, revoke-confirm 10.6 s, own-row 13.0 s on retry; 47703564917
+    // attempt 1: own-row 17.4 s); the own-row cell's attempt 1 in 47762272098 hit 30 s during a CI server stall (CHAOS-14933).
+    const MULTI_ACTION_TIMEOUT_MS = 60_000;
+
+    test("rotate shows a new one-time token; revoke disables the row", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
+        await rotateFlow(page, testInfo);
     });
 
     test("revoke via confirm dialog disables the row", async ({ page }, testInfo) => {
-        // Create a fresh token for this test — the seeded token may already
-        // be revoked by the "rotate" test above (shared MSW mock state
-        // across tests in this file), which would make its Revoke button
-        // permanently disabled and hang this test's click.
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
+        // Create a fresh token for this test: the mock keeps rows for the whole run, so a seeded row may already be
+        // revoked (its Revoke button disabled).
         const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
@@ -336,11 +505,52 @@ test.describe("Credential management — rotate/revoke", () => {
     test("the revoke flow finds only its own row when an earlier attempt left one", async ({
         page,
     }, testInfo) => {
+        test.setTimeout(MULTI_ACTION_TIMEOUT_MS);
         // The mock keeps rows across retries: an earlier attempt that failed after its create left a row.
         await createTokenViaForm(page, revokeConfirmTokenName(testInfo.retry));
         const name = revokeConfirmTokenName(testInfo.retry);
         await createTokenViaForm(page, name);
         await revokeViaConfirmDialog(page, name);
+    });
+
+    // CHAOS-15096 (C): CI retries a failed cell against the same run-long mock. A flow that passes once must pass again in
+    // the same run: two runs of the rotate flow in one test stand for attempt 1 and its retry.
+    test("R1 retry-safe: the rotate flow passes twice in one run (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60_000);
+        await rotateFlow(page, testInfo);
+        await rotateFlow(page, testInfo);
+    });
+
+    // CHAOS-15096 (B): on a CPU-bound CI runner a server action can answer after more than the 5 s expect timeout
+    // (CHAOS-14933). The browser holds every server action answer ACTION_HOLD_MS (over 5 s); rotate and revoke must still pass,
+    // and their checks after the answer stay as strict as before.
+    test("R2 slow answer: rotate and revoke pass when the action answers after 6 s (CHAOS-15096)", async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(90_000);
+        const rotateName = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, rotateName);
+        const revokeName = revokeConfirmTokenName(testInfo.retry);
+        await createTokenViaForm(page, revokeName);
+        await page.goto(
+            `/org/admin/integrations/github/customer-push/${SEEDED_SOURCE_ID}/credentials`,
+        );
+        const idOf = async (name: string): Promise<string> =>
+            (
+                (await page
+                    .locator('[data-testid^="token-row-"]', { hasText: name })
+                    .getAttribute("data-testid")) ?? ""
+            ).replace(/^token-row-/, "");
+        const rotateId = await idOf(rotateName);
+        const revokeId = await idOf(revokeName);
+        const held = await holdActionAnswers(page, [rotateId, revokeId]);
+        await rotateRow(page, rotateName);
+        await revokeViaConfirmDialog(page, revokeName);
+        expect([...held].sort(), "both target action requests were held").toEqual(
+            [rotateId, revokeId].sort(),
+        );
     });
 });
 
@@ -368,6 +578,18 @@ test.describe("Runner setup examples", () => {
 });
 
 test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => {
+    // Clicks Validate payload and waits for that validate action (its body carries `marker`: the source id, or the
+    // payload's idempotencyKey), then for the panel's end state: the button idle again ("Validate payload", not
+    // "Validating...").
+    async function validateViaPanel(page: Page, marker: string): Promise<void> {
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Validate payload" }),
+            marker,
+        );
+        await settled(page.getByRole("button", { name: "Validate payload", exact: true }));
+    }
+
     // Round-trip restored: the admin validate proxy landed with ops
     // CHAOS-2695, so VALIDATE_PROXY_AVAILABLE is flipped on and the panel
     // submits for real (against the MSW mock in e2e, the live endpoint in
@@ -382,7 +604,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
 
         await page.getByRole("button", { name: "Use sample" }).click();
         await expect(page.getByPlaceholder(/schemaVersion/)).toHaveValue(/external-ingest.v1/);
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, SEEDED_SOURCE_ID);
 
         await expect(page.getByText(/Payload is valid/)).toBeVisible();
 
@@ -415,7 +637,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
             ],
         };
         await page.getByPlaceholder(/schemaVersion/).fill(JSON.stringify(payload));
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, payload.idempotencyKey);
 
         await expect(page.getByText(/1 record rejected/)).toBeVisible();
         await expect(page.getByText("missing_required_field")).toBeVisible();
@@ -442,7 +664,7 @@ test.describe("Validate payload — validate-only in v1 (CC25 overrule)", () => 
             ],
         };
         await page.getByPlaceholder(/schemaVersion/).fill(JSON.stringify(payload));
-        await page.getByRole("button", { name: "Validate payload" }).click();
+        await validateViaPanel(page, payload.idempotencyKey);
 
         await expect(page.getByText("invalid_envelope")).toBeVisible();
         await expect(page.getByText(/Validation request failed/)).toHaveCount(0);
@@ -461,7 +683,11 @@ test.describe("Ingest status — batch list + drilldown", () => {
             // Per-retry key: see the happy-path test's comment (mock store
             // survives retries; a leftover row 409s the re-create).
             .fill(testInfo.retry === 0 ? "E2EJ" : `E2EJ-R${testInfo.retry}`);
-        await page.getByRole("button", { name: "Create customer-push source" }).click();
+        await clickAndAwaitAction(
+            page,
+            page.getByRole("button", { name: "Create customer-push source" }),
+            testInfo.retry === 0 ? "E2EJ" : `E2EJ-R${testInfo.retry}`,
+        );
         // Wait for (and verify) the actual redirect target rather than
         // reading page.url() after a generic visibility assertion — pins
         // down the provider segment so a misrouted redirect fails loudly

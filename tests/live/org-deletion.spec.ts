@@ -11,6 +11,7 @@ import {
     userIdByEmail,
     verifyUserViaStack,
 } from "./helpers";
+import { isOffboardRefusal, OFFBOARD_REFUSALS, replacementTokenFault } from "./answerChecks";
 
 /**
  * Live e2e for organization deletion / offboarding (CHAOS-2020).
@@ -28,11 +29,14 @@ test.describe("organization deletion / offboarding @guided", () => {
     const email = testEmail("offboard");
     const password = "TestPass123!";
     let userToken = "";
+    let memberToken = "";
+    let deleted = false;
     let superToken = "";
     let orgId = "";
 
     test.beforeAll(async ({ request }) => {
         const regRes = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+            maxRedirects: 0,
             data: { email, password, full_name: "Offboard User" },
             headers: { Origin: liveBackendUrl },
         });
@@ -49,12 +53,15 @@ test.describe("organization deletion / offboarding @guided", () => {
 
         if (userToken) {
             const onboard = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
+                maxRedirects: 0,
                 headers: authHeaders(userToken),
                 data: { action: "create_org", org_name: "Offboard Corp" },
             });
             if (onboard.ok()) {
                 const data = (await onboard.json()) as Record<string, unknown>;
                 orgId = ((data.org_id ?? data.organization_id) as string) ?? "";
+                // Onboarding ends the login session: the member's org calls use the answer's token.
+                memberToken = typeof data.access_token === "string" ? data.access_token : "";
             }
         }
     });
@@ -67,9 +74,7 @@ test.describe("organization deletion / offboarding @guided", () => {
 
         const res = await request.delete(
             `${liveBackendUrl}/api/v1/admin/orgs/${orgId}?dry_run=true`,
-            {
-                headers: authHeaders(superToken),
-            },
+            { maxRedirects: 0, headers: authHeaders(superToken) },
         );
         expect(res.status()).toBe(200);
 
@@ -86,7 +91,7 @@ test.describe("organization deletion / offboarding @guided", () => {
         // Dry-run must NOT delete: a second dry-run still sees the organization.
         const again = await request.delete(
             `${liveBackendUrl}/api/v1/admin/orgs/${orgId}?dry_run=true`,
-            { headers: authHeaders(superToken) },
+            { maxRedirects: 0, headers: authHeaders(superToken) },
         );
         const againPlan = (await again.json()) as {
             postgres: { tables: Record<string, number> };
@@ -100,17 +105,30 @@ test.describe("organization deletion / offboarding @guided", () => {
             return;
         }
 
+        // Before the delete the member token reads the org, so the later refusal is the delete's.
+        expect(
+            replacementTokenFault(memberToken, userToken),
+            "the member token (the onboard answer's, not the login's)",
+        ).toBe("");
+        const before = await request.get(`${liveBackendUrl}/api/v1/orgs/me`, {
+            maxRedirects: 0,
+            headers: { ...authHeaders(memberToken), "X-Org-Id": orgId },
+        });
+        expect(before.status(), "GET /orgs/me with the member token before the delete").toBe(200);
+
         const res = await request.delete(`${liveBackendUrl}/api/v1/admin/orgs/${orgId}`, {
+            maxRedirects: 0,
             headers: authHeaders(superToken),
         });
         expect(res.status()).toBe(200);
         const result = (await res.json()) as { dry_run: boolean };
         expect(result.dry_run).toBe(false);
+        deleted = true;
 
         // The organization is gone from active systems.
         const after = await request.delete(
             `${liveBackendUrl}/api/v1/admin/orgs/${orgId}?dry_run=true`,
-            { headers: authHeaders(superToken) },
+            { maxRedirects: 0, headers: authHeaders(superToken) },
         );
         const afterPlan = (await after.json()) as {
             postgres: { tables: Record<string, number> };
@@ -119,16 +137,22 @@ test.describe("organization deletion / offboarding @guided", () => {
     });
 
     test("offboarded user's org access is invalidated", async ({ request }) => {
-        if (!userToken || !orgId) {
+        if (!memberToken || !orgId) {
             envFault("Backend unavailable or org not provisioned");
             return;
         }
 
+        expect(deleted, "the real-delete cell completed the delete").toBe(true);
+
         // The user's membership was removed; org-scoped access must no longer resolve.
         const me = await request.get(`${liveBackendUrl}/api/v1/orgs/me`, {
-            headers: { ...authHeaders(userToken), "X-Org-Id": orgId },
+            maxRedirects: 0,
+            headers: { ...authHeaders(memberToken), "X-Org-Id": orgId },
         });
-        expect(me.ok()).toBe(false);
+        expect(
+            isOffboardRefusal(me.status()),
+            `GET /orgs/me after the delete answered ${me.status()}, want one of ${OFFBOARD_REFUSALS.join(", ")}`,
+        ).toBe(true);
 
         // Re-login: the user no longer belongs to any org → needs onboarding again.
         const relogin = (await loginUser(request, email, password)) as {

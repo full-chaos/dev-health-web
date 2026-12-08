@@ -13,6 +13,7 @@ import { encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
 import { processMemo } from "@/lib/processMemo";
+import { ENDED_TTL_SECONDS } from "@/lib/sessionEnded";
 import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
 
 const SECRET = "chaos-14947-server-read-test-secret";
@@ -146,7 +147,7 @@ async function serverRead(c: string) {
     request.cookie = c;
     return auth();
 }
-const markEnded = () => valkey.store.set(endedKey(SID), Date.now() + 120_000);
+const markEnded = () => valkey.store.set(endedKey(SID), Date.now() + ENDED_TTL_SECONDS * 1000);
 const unavailableWarns = () =>
     warnCalls.filter((args) => args[1] === "session sign-out record unavailable");
 const countOf = (args: unknown[]) =>

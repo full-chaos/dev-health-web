@@ -180,8 +180,8 @@ and the `supersede-mark.test.ts` cells of switch-org, change-password and onboar
 **A cookie replayed after a complete sign-out names no user (CHAOS-14892).** Sign-out revokes the
 Ops session and clears this browser's cookie, but a copy of the JWT cookie stays valid to its own
 expiry. So the revoke route (`/api/auth/revoke-session`), after the Ops logout answered 200, marks the
-ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX 120`
-(`src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
+ended session: a Valkey key `web:session-ended:` + sha256 of the access token's `sid` claim, `EX` `ENDED_TTL_SECONDS`
+(7 days + 60 s: the copy's refresh token idle life, ops at the prod pin d27b038f9293 `internal/auth/sessionrule/sessionrule.go:22`, plus 60 s; it is never less than the 15 min validation backoff cap plus one 60 s validation interval; `src/lib/sessionTiming.ts`; `src/lib/sessionEnded.ts`; never the raw id, and apart from the 14884 supersede hold). Every session
 read (`GET /api/auth/session`, the proxy read, and a server read: `auth()` with no request, `requireSession`
 and the RSC guards, CHAOS-14947) and every update (`POST /api/auth/session`, the
 public `update()` call, which an old cookie with its csrf token can reach) checks it; a marked session
@@ -197,9 +197,12 @@ answers with its own session, never the held copy's delegated token. One gate se
 bearer: only while the administrator's own bearer is live and the session has no error; a status read that refuses the
 administrator bearer (401) ends an impersonating session as a validation refusal does, and a status read refused by policy
 (403) ends only the delegation and keeps the administrator session. The cookie stays because the org switch's confirm (CHAOS-14882) must be able to
-apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. A supersede-held read answers with its own token unless both copies pass the gate, and the administrator bearer is live only until the earlier of its signed exp and the stored expiry (the impersonation step's refresh lead reads the same expiry, with the token's own refresh skew); a held read keeps both copies and picks one with the same single clock reading at the serve that the gate uses (the gate never reads a time before the serve). The 120 s bound: a replayed cookie was last
-validated at or before the sign-out, so its validation runs within 60 s, plus the 60 s per-process
-memo. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
+apply its handoff over a session that a stale read refused. A transient refresh error (5xx, network, 429) keeps the user. A supersede-held read answers with its own token unless both copies pass the gate, and the administrator bearer is live only until the earlier of its signed exp and the stored expiry (the impersonation step's refresh lead reads the same expiry, with the token's own refresh skew); a held read keeps both copies and picks one with the same single clock reading at the serve that the gate uses (the gate never reads a time before the serve). The bound (CHAOS-14948): the mark lives longer than anything that can still serve a copy. A replayed cookie was
+last validated at or before the sign-out; its next due check comes within the validation interval (60 s, plus
+the 60 s per-process memo), or, while validation backs off after transient answers, by the backoff cap (15 min,
+the jitter never passes it). After the copy's access token dies, a transient refresh answer (5xx, 429, a call
+failure) keeps its refresh token and names the user, so the mark lasts the refresh token's idle life (7 days, which
+cannot roll after a sign-out) plus 60 s. Until a refusal, the mark refuses the copy. Only the signed-out session is marked: another device's cookie (a sign-out everywhere ended its
 session too) ends through that validation, so it is served for at most 60 s after its last check. The
 sid is the claim of the access token in the server-sealed cookie (decoded, as for the 14884 hold); no
 access token or no claim marks nothing, with one warning. Known gap: with Valkey down (no client, an
@@ -487,7 +490,13 @@ sequenceDiagram
 
 #### Invite Lifecycle (Create -> Accept)
 
-Admin creates an invite; invited user accepts it to join the organization.
+Admin creates an invite; invited user accepts it to join the organization. The email links the
+web page `/accept-invite?token=…` (CHAOS-14917). The page is public, so a signed-out invitee sees
+sign-in and sign-up links that carry the invite back as `callbackUrl`; a user who still needs
+onboarding goes to that callback, not to `/auth/onboard`. The page calls nothing when it loads. On
+"Accept invite" the `acceptInvite` server action (`src/lib/onboarding/acceptInvite.ts`) sends the
+token with the session token, seals the new org's token pair as an `activeOrg` handoff, marks the
+old session superseded, and the page applies the handoff and opens `/dashboard`.
 
 ```mermaid
 sequenceDiagram
@@ -496,23 +505,49 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant E as Email Service
     participant U as Invited User
+    participant P as Web /accept-invite + acceptInvite (server action)
     participant AI as Backend /accept-invite
 
     A->>API: POST create invite {email, role}
     API->>DB: INSERT Invite
     API->>E: Send invite email
     API-->>A: 201 Invite created
-    U->>AI: POST /accept-invite {token} + Bearer JWT
+    U->>P: open link, sign in, click "Accept invite"
+    P->>AI: POST /api/v1/auth/accept-invite {token} + Bearer
     AI->>DB: validate_org_invite(token)
     AI->>DB: INSERT Membership
-    AI-->>U: AcceptInviteResponse {tokens, org_id, role}
+    AI-->>P: {tokens, org_id, role}
+    P-->>U: sealed activeOrg handoff -> session update -> /dashboard
 ```
 
-| Test Layer   | File                                 | What is verified                                                                                                                     |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Backend unit | `tests/api/auth/test_invite_flow.py` | Admin can create (member cannot), accept creates membership, expired token rejected, duplicate invite rejected, already-member error |
+The server action is the only way to accept on the web host: the proxy answers 404 to go-api's
+`/api/v1/auth/accept-invite` in every spelling that routes to it (case, repeated or trailing
+slashes, percent escapes, dot segments, sub-paths), so another site cannot make a signed-in browser
+accept an invite. Every auth exit of the flow keeps the invite as `callbackUrl`: the card links,
+the header's Sign In and Get started, sign-in with onboarding still to do, and the sign-in redirect of
+a refused OAuth callback. Only a same-origin `/accept-invite` path that passes
+`safePostLoginRedirect` is carried. The invite page, and a sign-in or sign-up URL whose callback is
+the invite, answer `Referrer-Policy: no-referrer`.
 
-**Gap:** No frontend E2E tests for invite creation or acceptance UI.
+The page shows one fixed text per refusal. The backend answers an expired, used or revoked invite
+with the same 400 "Invalid or expired invite", so all three show the expired text.
+
+| Backend answer                                      | Page text                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| 400 "Invalid or expired invite"                     | This invite expired. Ask for a new one.                                  |
+| 400 "User is already a member of this organization" | This invite was already used.                                            |
+| 403 `invite_email_mismatch`                         | This invite is for a different email address. Sign in with that address. |
+| 403 `invite_email_unverified`                       | Verify your email address, then open the invite link again.              |
+| 404, 422, or no token in the link                   | This invite link does not work. Ask for a new one.                       |
+| 401 (no session, or the session ended)              | Sign in or create an account to accept this invite.                      |
+| Any other answer, or no answer                      | We could not accept the invite. Try again.                               |
+
+| Test Layer    | File                                                                                                                                                                   | What is verified                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend unit  | `tests/api/auth/test_invite_flow.py`                                                                                                                                   | Admin can create (member cannot), accept creates membership, expired token rejected, duplicate invite rejected, already-member error |
+| Frontend unit | `src/app/(auth)/accept-invite/__tests__/page.test.tsx`, `src/components/auth/__tests__/AcceptInviteForm.test.tsx`, `src/lib/onboarding/__tests__/acceptInvite.test.ts` | Page states, no backend call on load, click-to-accept, refusal texts, sealed handoff, superseded mark                                |
+
+**Gap:** No frontend E2E test for invite acceptance.
 
 ### Impersonation
 
@@ -769,7 +804,7 @@ sequenceDiagram
 | ------------------------- | ------------------------------------------------------------------- | -------- |
 | Password Reset            | No frontend E2E tests for /forgot-password or /reset-password pages | Medium   |
 | Email Verification        | No frontend E2E test for clicking verification link                 | Low      |
-| Invite Accept             | No frontend E2E tests for invite creation or acceptance UI          | Medium   |
+| Invite Accept             | No frontend E2E test for invite acceptance (unit tests only)        | Medium   |
 | Session Expiry            | No tests for re-authentication after expired session                | Low      |
 | Onboarding (join_org)     | No frontend E2E test for join via invite code                       | Medium   |
 | Billing -> Feature Unlock | No integration test for upgrade -> pay -> feature unlocked          | Low      |

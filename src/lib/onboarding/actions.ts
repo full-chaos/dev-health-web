@@ -8,7 +8,7 @@ import { readExchangeAnswer, wireConfigFromEnv } from "@/lib/authServiceWire";
 import { logger } from "@/lib/logger";
 import { getBackendUrl } from "@/lib/origin";
 import { deadlineFetch } from "@/lib/serverDeadline";
-import { markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
+import { advanceGeneration, markSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
 
 /**
  * CHAOS-12088: the onboarding writes run here, on the server, with the session's Ops token. Page
@@ -109,6 +109,8 @@ export async function createWorkspace(orgName: string): Promise<CreateWorkspaceR
         );
         return { ok: false, status: 502 };
     }
+    // CHAOS-15079: the new generation is stored before the browser gets the handoff that carries it.
+    const generation = await advanceGeneration((await auth())?.session_lineage);
     let sessionHandoff: string;
     try {
         sessionHandoff = await sealSessionHandoff(
@@ -122,6 +124,7 @@ export async function createWorkspace(orgName: string): Promise<CreateWorkspaceR
                 expires_in: typeof data.expires_in === "number" ? data.expires_in : undefined,
             },
             caller.userId,
+            generation,
         );
     } catch (error) {
         // The workspace exists. The next page read routes by the backend's onboarding state.

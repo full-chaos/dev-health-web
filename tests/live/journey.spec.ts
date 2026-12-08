@@ -26,6 +26,7 @@ import {
     verifyUserViaStack,
     type SetupUser,
 } from "./helpers";
+import { replacementTokenFault } from "./answerChecks";
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -51,6 +52,7 @@ async function listCredentialIds(
     token: string,
 ): Promise<readonly string[]> {
     const res = await request.get(`${liveBackendUrl}/api/v1/admin/credentials`, {
+        maxRedirects: 0,
         headers: authHeaders(token),
     });
     expect(res.status(), "listing credentials failed, so existence cannot be established").toBe(
@@ -70,6 +72,7 @@ async function listCredentialIds(
 test("POST /register \u2192 accepted (202)", async ({ request }) => {
     const email = testEmail("reg");
     const res = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+        maxRedirects: 0,
         data: { email, password: "TestPass123!", full_name: "Reg User" },
         headers: { Origin: liveBackendUrl },
     });
@@ -83,6 +86,7 @@ test("POST /register \u2192 accepted (202)", async ({ request }) => {
     expect(data.org_id).toBeUndefined();
 
     const again = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+        maxRedirects: 0,
         data: { email, password: "TestPass123!", full_name: "Reg User" },
         headers: { Origin: liveBackendUrl },
     });
@@ -99,6 +103,7 @@ test("POST /login after fresh registration \u2192 needs_onboarding true @guided"
     );
     const email = testEmail("login");
     const regRes = await request.post(`${liveBackendUrl}/api/v1/auth/register`, {
+        maxRedirects: 0,
         data: { email, password: "TestPass123!", full_name: "Login User" },
         headers: { Origin: liveBackendUrl },
     });
@@ -135,6 +140,8 @@ test.describe("onboarding journey @guided", () => {
     const email = testEmail("onboard");
     const password = "TestPass123!";
     let token = "";
+    let onboardToken = "";
+    let reloginToken = "";
     let setup: SetupUser = { token: "", steps: [] };
 
     test.beforeAll(async ({ request }) => {
@@ -150,6 +157,7 @@ test.describe("onboarding journey @guided", () => {
         }
 
         const res = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
+            maxRedirects: 0,
             headers: authHeaders(token),
             data: { action: "create_org", org_name: "Journey Corp" },
         });
@@ -159,6 +167,31 @@ test.describe("onboarding journey @guided", () => {
         expect(typeof data.org_id === "string" || typeof data.organization_id === "string").toBe(
             true,
         );
+        expect(typeof data.access_token, "the onboard answer carries the new access token").toBe(
+            "string",
+        );
+        onboardToken = data.access_token as string;
+        expect(replacementTokenFault(onboardToken, token), "the onboard answer token").toBe("");
+    });
+
+    // Onboarding ends the caller's session: the old token is refused, the answer's token works.
+    test("old token after onboarding → 401, onboard answer token → 200", async ({ request }) => {
+        if (!token) {
+            envFault(setupFault(setup));
+            return;
+        }
+
+        expect(onboardToken, "the onboard cell supplied the new token").not.toBe("");
+        const old = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
+            maxRedirects: 0,
+            headers: authHeaders(token),
+        });
+        expect(old.status(), "GET /me with the pre-onboarding token").toBe(401);
+        const fresh = await request.get(`${liveBackendUrl}/api/v1/auth/me`, {
+            maxRedirects: 0,
+            headers: authHeaders(onboardToken),
+        });
+        expect(fresh.status(), "GET /me with the onboard answer token").toBe(200);
     });
 
     test("re-login after onboarding → needs_onboarding false", async ({ request }) => {
@@ -169,8 +202,14 @@ test.describe("onboarding journey @guided", () => {
 
         const data = (await loginUser(request, email, password)) as {
             needs_onboarding?: boolean;
+            access_token?: unknown;
         };
         expect(data.needs_onboarding).toBe(false);
+        expect(typeof data.access_token, "the re-login answer carries an access token").toBe(
+            "string",
+        );
+        reloginToken = data.access_token as string;
+        expect(replacementTokenFault(reloginToken, token), "the re-login token").toBe("");
     });
 
     test("second POST /onboard → 400 (already onboarded)", async ({ request }) => {
@@ -179,8 +218,10 @@ test.describe("onboarding journey @guided", () => {
             return;
         }
 
+        expect(reloginToken, "the re-login cell supplied its token").not.toBe("");
         const res = await request.post(`${liveBackendUrl}/api/v1/auth/onboard`, {
-            headers: authHeaders(token),
+            maxRedirects: 0,
+            headers: authHeaders(reloginToken),
             data: { action: "create_org", org_name: "Duplicate Corp" },
         });
         expect(res.status()).toBe(400);
@@ -218,6 +259,7 @@ test.describe("credentials journey", () => {
         }
 
         const res = await request.post(`${liveBackendUrl}/api/v1/admin/credentials`, {
+            maxRedirects: 0,
             headers: authHeaders(token),
             data: {
                 provider: "github",
@@ -257,6 +299,7 @@ test.describe("credentials journey", () => {
         }
 
         const res = await request.post(`${liveBackendUrl}/api/v1/admin/credentials/test`, {
+            maxRedirects: 0,
             headers: authHeaders(token),
             data: { provider: "github", credential_id: credentialId },
         });
@@ -339,6 +382,7 @@ test.describe("sync journey", () => {
 
         // Create a credential first for the sync config
         const credRes = await request.post(`${liveBackendUrl}/api/v1/admin/credentials`, {
+            maxRedirects: 0,
             headers: authHeaders(token),
             data: {
                 provider: "github",
@@ -351,6 +395,7 @@ test.describe("sync journey", () => {
         const credId = (credData.id ?? credData.credential_id ?? "") as string;
 
         const createRes = await request.post(`${liveBackendUrl}/api/v1/admin/sync-configs`, {
+            maxRedirects: 0,
             headers: authHeaders(token),
             data: {
                 name: "Journey Sync Config",
@@ -368,7 +413,7 @@ test.describe("sync journey", () => {
         // Trigger sync
         const triggerRes = await request.post(
             `${liveBackendUrl}/api/v1/admin/sync-configs/${syncConfigId}/trigger`,
-            { headers: authHeaders(token) },
+            { maxRedirects: 0, headers: authHeaders(token) },
         );
         expect(triggerRes.status()).toBe(202);
     });
@@ -381,7 +426,7 @@ test.describe("sync journey", () => {
 
         const res = await request.get(
             `${liveBackendUrl}/api/v1/admin/sync-configs/${syncConfigId}/jobs`,
-            { headers: authHeaders(token) },
+            { maxRedirects: 0, headers: authHeaders(token) },
         );
         expect(res.status()).toBe(200);
 

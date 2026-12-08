@@ -49,12 +49,19 @@ import {
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
-import { isSessionSuperseded, sessionIdOf } from "@/lib/sessionSupersede";
+import {
+    isHandoffSuperseded,
+    isSessionReplaced,
+    newSessionStamp,
+    sessionIdOf,
+    type HandoffGeneration,
+} from "@/lib/sessionSupersede";
 import {
     heldCopies,
     holdSessionWrite,
     keepHeldCopies,
     markSessionChanged,
+    recheckBeforeWrite,
     runSessionRead,
     sessionChangedInThisRead,
 } from "@/lib/sessionWriteScope";
@@ -253,7 +260,16 @@ function holdReplacedSessionWrite<A extends JwtStepArgs, R extends JWT | null>(
         const next = await step(args);
         // Only a session read that would write: outside a read scope (sign-in, update, auth()) this is false.
         if (!sessionChangedInThisRead()) return next;
-        if (!(await isSessionSuperseded(sessionIdOf(carried)))) return next;
+        // CHAOS-15079: by the session generation (it survives a dropped access token), and asked again at
+        // the write (runSessionRead) for a handoff that lands after this check.
+        const replaced = await isSessionReplaced(carried);
+        if (!replaced) {
+            // Unknown (Valkey down: one warning, fail-open) is not asked again.
+            if (replaced === false) {
+                recheckBeforeWrite(async () => (await isSessionReplaced(carried)) === true);
+            }
+            return next;
+        }
         holdSessionWrite();
         // A held read of a delegation keeps both copies; the session callback picks one at its serve moment (pickHeldCopy).
         if (next && isImpersonatingToken(carried)) {
@@ -506,6 +522,9 @@ const nextAuth = NextAuth({
                 });
                 token.last_validated = Date.now();
                 token.error = undefined;
+                // CHAOS-15079: a session starts in this browser: a new lineage and generation.
+                token.lineage = newSessionStamp();
+                token.gen = newSessionStamp();
             }
 
             // Social login: signIn ran the exchange and hands the accepted answer over (CHAOS-13756). A refused
@@ -547,6 +566,20 @@ const nextAuth = NextAuth({
                         ? read.accessExp * 1000
                         : Date.now() + (data.expires_in || 3600) * 1000;
                 token.last_validated = Date.now();
+                // CHAOS-15079: a session starts in this browser: a new lineage and generation.
+                token.lineage = newSessionStamp();
+                token.gen = newSessionStamp();
+            }
+
+            // CHAOS-15079: a pair handoff continues the lineage with the generation it was sealed with (none when
+            // its store failed: then nothing is held).
+            if (handoff?.kind === "onboardComplete" || handoff?.kind === "activeOrg") {
+                const sealed = handoff as { lineage?: unknown; gen?: unknown };
+                if (typeof sealed.lineage === "string" && sealed.lineage) {
+                    token.lineage = sealed.lineage;
+                    token.gen =
+                        typeof sealed.gen === "string" && sealed.gen ? sealed.gen : undefined;
+                }
             }
 
             if (handoff?.kind === "onboardComplete") {
@@ -833,6 +866,8 @@ const nextAuth = NextAuth({
                 session.user.is_superuser = (token.is_superuser as boolean) ?? false;
                 session.user.needs_onboarding = (token.needs_onboarding as boolean) ?? false;
                 session.user.is_new_user = token.is_new_user === true;
+                // In-process only (a handoff route continues it): the HTTP session answer drops it.
+                session.session_lineage = token.lineage as string | undefined;
                 // While a delegated token is set it is the session token (an expired one is refused
                 // by the backend: never a fall back to the administrator's). The administrator's
                 // own token goes aside for stop and status.
@@ -917,6 +952,8 @@ export async function sealSessionHandoff(
     kind: SessionHandoffKind,
     pair: OnboardPair | ActiveOrgPair | ImpersonationPair,
     userId: string,
+    // CHAOS-15079: the lineage and generation the session continues with (advanceSessionGeneration).
+    generation?: HandoffGeneration,
 ): Promise<string> {
     if (!authSecret) throw new Error("no auth secret to seal a session handoff");
     if (!userId) throw new Error("no user id to bind a session handoff to");
@@ -925,7 +962,14 @@ export async function sealSessionHandoff(
         salt: SESSION_HANDOFF_SALT,
         maxAge: SESSION_HANDOFF_MAX_AGE_SECONDS,
         // The seal time in ms makes a start handoff one-use (admitPairWrite).
-        token: { sub: userId, kind, pair, issued_ms: Date.now() },
+        token: {
+            sub: userId,
+            kind,
+            pair,
+            issued_ms: Date.now(),
+            ...(generation ? { lineage: generation.lineage } : {}),
+            ...(generation?.gen ? { gen: generation.gen } : {}),
+        },
     });
 }
 
@@ -1013,7 +1057,13 @@ function validServiceFields(pair: Record<string, unknown>): boolean {
 async function openSessionHandoff(
     value: unknown,
     userId: string | undefined,
-): Promise<{ kind: SessionHandoffKind; pair: unknown; issued_ms: unknown } | null> {
+): Promise<{
+    kind: SessionHandoffKind;
+    pair: unknown;
+    issued_ms: unknown;
+    lineage?: string;
+    gen?: string;
+} | null> {
     if (value === undefined) return null;
     const refuse = (reason: string) => {
         authLogger.warn({ reason, userId }, "session handoff refused");
@@ -1062,7 +1112,19 @@ async function openSessionHandoff(
         const handoffId = (pair as { handoff_id?: unknown }).handoff_id;
         if (typeof handoffId !== "string" || !handoffId) return refuse("no_handoff_id");
     }
-    return { kind, pair, issued_ms: payload.issued_ms };
+    const stamp = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+    const lineage = stamp(payload.lineage);
+    const gen = stamp(payload.gen);
+    // CHAOS-15079: a pair handoff older than its lineage's live generation (a retry after a later handoff)
+    // would write the older session over the newer one.
+    if (
+        (kind === "activeOrg" || kind === "onboardComplete") &&
+        lineage &&
+        (await isHandoffSuperseded(lineage, gen, sessionIdOf(pair)))
+    ) {
+        return refuse("superseded_generation");
+    }
+    return { kind, pair, issued_ms: payload.issued_ms, lineage, gen };
 }
 
 import type { Session } from "next-auth";
