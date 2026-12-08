@@ -9,9 +9,10 @@ import { Button, buttonClassName } from "@/components/shared/Button";
 import { Section } from "@/components/ui/Section";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { formatNumber } from "@/lib/formatters";
+import type { InvestmentMixAggregate } from "@/lib/investmentMix";
 import type { SankeyResponse } from "@/lib/types";
 import { asPct, combineCoverage } from "./AllocationCoverage";
-import { confidenceToneClass } from "./ConfidencePanel";
+import { confidenceToneClass, deriveConfidenceFromStats } from "./ConfidencePanel";
 import type { MixExplanationState } from "./types";
 
 type ReadWithContextCardProps = {
@@ -20,6 +21,8 @@ type ReadWithContextCardProps = {
     teamCategoryFlow: SankeyResponse | null | undefined;
     repoTeamFlow: SankeyResponse | null | undefined;
     isCoverageLoading: boolean;
+    /** Served org evidence-quality stats; they set the mean line when present. */
+    evidenceQualityStats?: InvestmentMixAggregate["evidence_quality_stats"];
     /** Href of the Confidence tab (carries the page's filters). */
     confidenceHref: string;
     /** The labelled AI explanation block. It opens in the shared drawer when the reader asks. */
@@ -79,6 +82,7 @@ export function ReadWithContextCard({
     teamCategoryFlow,
     repoTeamFlow,
     isCoverageLoading,
+    evidenceQualityStats,
     confidenceHref,
     children,
 }: ReadWithContextCardProps) {
@@ -89,6 +93,7 @@ export function ReadWithContextCard({
             ? mixExplanation.data
             : null;
     const confidence = explained?.confidence ?? null;
+    const meanSource = deriveConfidenceFromStats(evidenceQualityStats) ?? confidence;
     const coverage = combineCoverage(teamCategoryFlow, repoTeamFlow);
     const pct = (value: number | null) => (value === null ? "unavailable" : `${asPct(value)}%`);
     const drawer = useEvidenceDrawer();
@@ -100,36 +105,38 @@ export function ReadWithContextCard({
     return (
         <Section title="Read this with context" data-testid="read-with-context">
             <p className="text-label-caps uppercase text-(--ink-muted)">Evidence quality</p>
-            {confidence ? (
+            {confidence || meanSource?.quality_mean != null ? (
                 <div className="mt-2" data-testid="context-quality">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span
-                            className={`rounded-full px-2 py-0.5 text-xs uppercase ${confidenceToneClass(
-                                confidence.level,
-                            )}`}
-                        >
-                            {confidence.level ?? "unknown"}
-                        </span>
-                        {confidence.level === "low" && (
-                            <span className="rounded-full border border-(--card-stroke) px-2 py-0.5 text-xs text-(--ink-muted)">
-                                Confidence caveat
+                    {confidence && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span
+                                className={`rounded-full px-2 py-0.5 text-xs uppercase ${confidenceToneClass(
+                                    confidence.level,
+                                )}`}
+                            >
+                                {confidence.level ?? "unknown"}
                             </span>
-                        )}
-                    </div>
-                    {confidence.quality_mean != null && (
+                            {confidence.level === "low" && (
+                                <span className="rounded-full border border-(--card-stroke) px-2 py-0.5 text-xs text-(--ink-muted)">
+                                    Confidence caveat
+                                </span>
+                            )}
+                        </div>
+                    )}
+                    {meanSource?.quality_mean != null && (
                         <p className="mt-2 text-xs text-(--ink-muted)">
                             Mean evidence quality:{" "}
-                            {formatNumber(confidence.quality_mean * 100, {
+                            {formatNumber(meanSource.quality_mean * 100, {
                                 maximumFractionDigits: 0,
                             })}
                             %
-                            {confidence.quality_stddev != null &&
-                                ` ± ${formatNumber(confidence.quality_stddev * 100, {
+                            {meanSource.quality_stddev != null &&
+                                ` ± ${formatNumber(meanSource.quality_stddev * 100, {
                                     maximumFractionDigits: 0,
                                 })}%`}
                         </p>
                     )}
-                    {confidence.level === "low" && (
+                    {confidence?.level === "low" && (
                         <p className="mt-2 text-sm text-(--ink-muted)">
                             Evidence quality appears low for some classifications. Inspect the
                             underlying work before relying on this view for an allocation decision.

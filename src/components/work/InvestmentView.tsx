@@ -528,6 +528,7 @@ export function InvestmentView({
                     teamCategoryFlow={data.teamCategoryFlow}
                     repoTeamFlow={data.repoTeamFlow}
                     isCoverageLoading={data.isCoverageLoading}
+                    evidenceQualityStats={data.investmentMix?.evidence_quality_stats}
                     confidenceHref={withFilterParam(
                         "/investment?tab=confidence",
                         filters,
