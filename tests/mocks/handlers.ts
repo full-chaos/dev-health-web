@@ -9,7 +9,13 @@
 
 import { http, HttpResponse } from "msw";
 import { getEntitlementScenario } from "./entitlementScenario";
-import { mockBearerClaims, mockExpiringPair, mockPair, mockPrincipal } from "./mockTokens";
+import {
+    mockBearerClaims,
+    mockExpiringPair,
+    mockPair,
+    mockPrincipal,
+    type MockWho,
+} from "./mockTokens";
 import {
     getPagerDutySyncConfig,
     pagerDutyHandlers,
@@ -2720,6 +2726,14 @@ function baseRefreshToken(token: string): string {
         : token;
 }
 
+// A refresh answers the session principal of the credential: the invitee's own session, the orgless
+// sign-in's subject (so the invite still binds to it), and the shared refreshed one otherwise.
+function pairOwnerForRefreshToken(base: string): MockWho {
+    if (base === INVITED_REFRESH_TOKEN) return "invited";
+    if (base === "mock-newuser-refresh-token-e2e") return "orgless";
+    return "refreshed";
+}
+
 function rotatedRefreshToken(token: string): string {
     return `${REFRESHED_PREFIX}${baseRefreshToken(token).slice("mock-".length)}`;
 }
@@ -2841,9 +2855,7 @@ export const handlers = [
         const user = userForRefreshToken(token);
         if (user !== undefined) {
             return HttpResponse.json<TokenRefreshResponseBody>({
-                ...mockPair(
-                    baseRefreshToken(token) === INVITED_REFRESH_TOKEN ? "invited" : "refreshed",
-                ),
+                ...mockPair(pairOwnerForRefreshToken(baseRefreshToken(token))),
                 refresh_token: rotatedRefreshToken(token),
                 token_type: "bearer",
                 expires_in: 86400,

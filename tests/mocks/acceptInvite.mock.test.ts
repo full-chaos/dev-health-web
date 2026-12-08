@@ -168,6 +168,27 @@ describe("the accept-invite mock", () => {
         }
     });
 
+    it("accepts a fresh invite from the access token of a refresh, first and rotated credential", async () => {
+        let credential = (await orglessLogin()).refresh_token;
+        for (const round of ["first", "rotated"]) {
+            await fetch(RESET, { method: "POST" });
+            const refreshed = await fetch(`${OPS}/api/v1/auth/refresh`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ refresh_token: credential }),
+            });
+            expect(refreshed.status, round).toBe(200);
+            const pair = (await refreshed.json()) as Pair;
+            expect((await post(bearerOf(pair))).status, round).toBe(200);
+            expect(await readPair(pair), round).toMatchObject({
+                ok: true,
+                sub: mockPrincipal("orgless").sub,
+                session: { kind: "ok" },
+            });
+            credential = pair.refresh_token;
+        }
+    });
+
     it("is open again after the onboarding reset", async () => {
         const login = await orglessLogin();
         expect((await post(bearerOf(login))).status).toBe(200);
