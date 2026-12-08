@@ -148,31 +148,35 @@ async function liveGeneration(
 
 /**
  * Whether a cookie of `lineage` / `gen` belongs to a replaced generation: the lineage has a current gen
- * (set by a handoff less than SUPERSEDE_TTL_SECONDS ago) and it is another one. A cookie with no gen (its
- * handoff's generation store failed) is replaced by any live record (a later handoff of the lineage), else
- * judged by the sid mark. No Valkey, an error or a slow answer is unknown (undefined, one warning): fail-open.
+ * (set by a handoff less than SUPERSEDE_TTL_SECONDS ago) and it is another one. When the record does not
+ * decide (none, or the cookie's own gen), and for a cookie with no gen (its handoff's generation store failed
+ * or timed out, so a live record may be its own), the sid mark decides. No Valkey, an error or a slow answer
+ * is unknown (undefined, one warning): fail-open.
  */
 async function generationState(
     lineage: string,
     gen: unknown,
     sid: string | undefined,
 ): Promise<boolean | undefined> {
-    const current = await liveGeneration("generation_check", lineage);
-    if (current === undefined) return undefined;
-    if (typeof gen === "string" && gen) return current !== null && current !== gen;
-    if (current !== null) return true;
+    if (typeof gen === "string" && gen) {
+        const current = await liveGeneration("generation_check", lineage);
+        if (current === undefined) return undefined;
+        if (current !== null && current !== gen) return true;
+    }
     return supersededState(sid);
 }
 
 /**
  * Whether a sealed handoff of `lineage` / `gen` is older than the lineage's live record: a later handoff
  * of the lineage stored another gen, so applying it would write the older session over the newer one. A
- * handoff with no gen is older than any live record. Unknown (no Valkey, error, slow: one warning) is false.
+ * handoff with no gen is never refused: its store failed or answered late, so a live record may be its own.
+ * Unknown (no Valkey, error, slow: one warning) is false.
  */
 export async function isHandoffSuperseded(
     lineage: string,
     gen: string | undefined,
 ): Promise<boolean> {
+    if (!gen) return false;
     const current = await liveGeneration("handoff_check", lineage);
     return typeof current === "string" && current !== gen;
 }
@@ -180,7 +184,7 @@ export async function isHandoffSuperseded(
 /**
  * Whether a session token belongs to a replaced session: true, false, or undefined when Valkey could not
  * say (one warning; the caller does not hold). A token with a lineage is judged by its generation (the sid
- * mark only when it has no gen and its lineage no live record). A token without one (a cookie from before CHAOS-15079; removed by CHAOS-15109) keeps the sid mark, by
+ * mark when the record does not decide or the token has no gen). A token without one (a cookie from before CHAOS-15079; removed by CHAOS-15109) keeps the sid mark, by
  * the access token's sid, or, when a transient refresh failure dropped the access token, by the sid the
  * cookie kept.
  */
