@@ -38,6 +38,11 @@ overrides:
     # versions" field, not off whatever version number looks adjacent to the
     # one currently failing — that's exactly how this floor went stale.
     nanoid: ">=3.3.18 <4"
+    # vite: reached in the --prod tree through @sentry/nextjs (11.23.0); 8.0.3 is
+    # under GHSA-v2wj-q39q-566r / GHSA-p9ff-h696-f583 (patched 8.0.5) and
+    # GHSA-587h-7wmj-h5pm (patched 8.1.6), per their "Patched versions" fields.
+    # Held inside major 8 (vitest 4 declares vite ^6 || ^7 || ^8).
+    vite: ">=8.1.6 <9"
     # brace-expansion: reached via @sentry/nextjs > @sentry/bundler-plugin-core > glob >
     # minimatch; 10.68.0 is the newest release in the declared ^10 range (GHSA-mh99-v99m-4gvg).
     # Scoped to minimatch@10 deliberately: an unscoped floor also hits minimatch@3, whose
