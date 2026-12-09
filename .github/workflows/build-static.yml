@@ -187,14 +187,6 @@ jobs:
               with:
                   path: ${{ steps.pnpm-store.outputs.path }}
                   key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
-            - name: Run linting
-              if: env.SHOULD_BUILD == 'true'
-              run: pnpm lint
-
-            - name: Run unit tests
-              if: env.SHOULD_BUILD == 'true'
-              run: pnpm test:unit
-
             - name: Build application
               if: env.SHOULD_BUILD == 'true'
               env:

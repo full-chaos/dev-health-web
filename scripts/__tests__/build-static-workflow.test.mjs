@@ -26,3 +26,15 @@ describe("static build change filtering", () => {
         );
     });
 });
+
+describe("static build runs lint and unit tests once per PR", () => {
+    it("leaves lint and unit tests to the Tests workflow", () => {
+        const workflow = fs.readFileSync(WORKFLOW, "utf8");
+        const buildJob = workflow.match(/\n    build:\n([\s\S]*?)\n    test-e2e:/)?.[1];
+
+        expect(buildJob).toBeDefined();
+        expect(buildJob).toMatch(/\n\s+run: pnpm build\n/);
+        expect(buildJob).not.toMatch(/\bpnpm lint\b/);
+        expect(buildJob).not.toMatch(/\bpnpm test:unit\b/);
+    });
+});
