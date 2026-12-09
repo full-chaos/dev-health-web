@@ -437,10 +437,16 @@ ${Object.keys(presentValidators(moduleName, schemaFiles))
 `;
 }
 
+// Built, not committed (CHAOS-15217): scripts/generate-stream-validators.mjs writes them.
+export const BUILT_STANDALONE_MODULES = Object.freeze(["streamValidators"]);
+
 /** Each standalone module and its declarations, by artifact path. */
-async function standaloneArtifacts(schemaFiles, prettierOptions) {
+export async function standaloneArtifacts(schemaFiles, prettierOptions, moduleNames) {
     const artifacts = {};
-    for (const moduleName of Object.keys(STANDALONE_MODULES)) {
+    for (const moduleName of moduleNames ??
+        Object.keys(STANDALONE_MODULES).filter(
+            (name) => !BUILT_STANDALONE_MODULES.includes(name),
+        )) {
         artifacts[`../${moduleName}.js`] = await standaloneValidatorModule(
             moduleName,
             schemaFiles,
