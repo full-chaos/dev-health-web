@@ -68,7 +68,11 @@ const RENDERED_LABEL_FILES = [
  * functional UUIDs (billing audit ids, etc.), so they are scanned for the
  * fixture-only substrings but not for bare UUID literals.
  */
-const MOCK_RESPONSE_FILES = ["tests/mocks/handlers.ts", "tests/mocks/aiSample.ts"];
+const MOCK_RESPONSE_FILES = [
+    "tests/mocks/handlers.ts",
+    "tests/mocks/aiSample.ts",
+    "tests/mocks/investmentSamples.ts",
+];
 
 describe("fixture-leak guard (CHAOS-2037)", () => {
     for (const file of [...RENDERED_LABEL_FILES, ...MOCK_RESPONSE_FILES]) {
