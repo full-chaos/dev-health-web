@@ -58,3 +58,9 @@ package-lock.json
 /public/runtime-config.js
 web-decisions-logs/
 web-live-logs/
+
+# Screenshots and PR images go on the PR as GitHub attachments, never in git.
+/.screenshots/
+/output/
+/.pr-assets/
+/docs/evidence/
