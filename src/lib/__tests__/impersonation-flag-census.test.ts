@@ -68,6 +68,12 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     ],
     "src/app/api/auth/change-password/route.ts": ["if (session.user?.is_impersonating) {"],
     "src/app/api/auth/switch-org/route.ts": ["if (session.user?.is_impersonating) {"],
+    "src/app/api/oauth/consent/route.ts": [
+        'if (session.user?.is_impersonating) return answer(403, "impersonating");',
+    ],
+    "src/app/oauth/consent/page.tsx": [
+        'if (session.user?.is_impersonating) return <OAuthConsentDecision initialState="refused" />;',
+    ],
     "src/lib/onboarding/acceptInvite.ts": [
         'if (session.user.is_impersonating) return { ok: false, reason: "failed" };',
     ],
@@ -189,6 +195,10 @@ describe("impersonation flag census (D6720)", () => {
     const GUARD_SITES: Readonly<Record<string, string>> = {
         "src/app/api/auth/change-password/route.ts": "if (session.user?.is_impersonating) {",
         "src/app/api/auth/switch-org/route.ts": "if (session.user?.is_impersonating) {",
+        "src/app/api/oauth/consent/route.ts":
+            'if (session.user?.is_impersonating) return answer(403, "impersonating");',
+        "src/app/oauth/consent/page.tsx":
+            'if (session.user?.is_impersonating) return <OAuthConsentDecision initialState="refused" />;',
         "src/lib/admin/server/_shared.ts":
             "session.user?.is_impersonating === true && opts.allowImpersonating !== true;",
         "src/lib/auth.ts":

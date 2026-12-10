@@ -40,9 +40,10 @@ function requestOrigin(request: Request): string | undefined {
 export async function POST(request: Request): Promise<NextResponse> {
     if (requestOrigin(request) !== expectedOrigin(request)) return answer(403, "forbidden");
     const session = await auth();
-    const accessToken = session ? serviceBearer(session) : undefined;
-    if (!session || !accessToken) return answer(401, "authentication_required");
+    if (!session) return answer(401, "authentication_required");
     if (session.user?.is_impersonating) return answer(403, "impersonating");
+    const accessToken = serviceBearer(session);
+    if (!accessToken) return answer(401, "authentication_required");
 
     let body: Record<string, unknown> = {};
     try {

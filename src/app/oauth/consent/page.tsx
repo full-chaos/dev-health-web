@@ -28,9 +28,10 @@ export default async function OAuthConsentPage({
     const signIn = `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${requestId}`)}`;
 
     const session = await auth();
-    const accessToken = session ? serviceBearer(session) : undefined;
-    if (!session || !accessToken || !session.user?.id) redirect(signIn);
-    if (session.user.is_impersonating) return <OAuthConsentDecision initialState="refused" />;
+    if (!session || !session.user?.id) redirect(signIn);
+    if (session.user?.is_impersonating) return <OAuthConsentDecision initialState="refused" />;
+    const accessToken = serviceBearer(session);
+    if (!accessToken) redirect(signIn);
 
     const described = await describeConsent({ accessToken, requestId });
     if (described.kind === "refused") {
