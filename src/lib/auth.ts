@@ -497,7 +497,8 @@ const nextAuth = NextAuth({
             // return: an expired delegated token is stopped with a live administrator bearer
             // (refreshed here when needed); a refresh outcome it got is reused, not fetched again.
             // CHAOS-14956: a sealed pair whose destination sid is refused ends the session before the step's refresh or stop
-            // calls Ops: a later refresh outcome would otherwise replace the refusal (the recheck below, at once).
+            // calls Ops: a later refresh outcome would otherwise replace the refusal. This open serves only that check; the pair
+            // write below opens the handoff again after the step, as before.
             const sealed =
                 trigger === "update"
                     ? await openSessionHandoff(
@@ -531,7 +532,15 @@ const nextAuth = NextAuth({
             // impersonation guard admits it.
             const handoff = admitPairWrite(
                 token,
-                trigger === "update" ? await confirmStartHandoff(token, sealed) : null,
+                trigger === "update"
+                    ? await confirmStartHandoff(
+                          token,
+                          await openSessionHandoff(
+                              (session as { sessionHandoff?: unknown } | undefined)?.sessionHandoff,
+                              token.id as string | undefined,
+                          ),
+                      )
+                    : null,
                 Boolean(user || account),
             );
             if (user) {
