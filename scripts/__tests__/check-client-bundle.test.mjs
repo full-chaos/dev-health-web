@@ -536,6 +536,27 @@ describe("the social provider helper (CHAOS-14942)", () => {
     });
 });
 
+describe("the refusal record (CHAOS-14956, review O8)", () => {
+    const FILE = "src/lib/sessionRefused.ts";
+    const PREFIX = "web:session-refused:";
+
+    it("fails the gate when a client chunk holds the refusal record's key prefix", () => {
+        const entries = SERVER_ONLY_MODULES.filter((entry) => entry.file === FILE);
+        const paths = tree({
+            client: `const key="${PREFIX}"+digest`,
+            server: `fetch("/api/private/marker");x={HIDDEN_NAME:1,PUBLIC_ISH:2};k="${PREFIX}"`,
+        });
+        write(join(paths.root, FILE), readFileSync(join(repositoryRoot, FILE), "utf8"));
+
+        const result = check(paths, { modules: [...MODULES, ...entries] });
+
+        expect(result.ok).toBe(false);
+        expect(result.failures).toContain(
+            `static/chunks/a.js: client file holds text of ${FILE} ("${PREFIX}")`,
+        );
+    });
+});
+
 describe("the server environment reader", () => {
     const packageJson = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
     const mapping = packageJson.imports?.["#server-env"];

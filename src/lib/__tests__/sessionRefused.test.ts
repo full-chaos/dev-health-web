@@ -122,6 +122,68 @@ describe("CHAOS-14956 F2: the refusal mark's EX value", () => {
             "TTL-NOEXP the 15 min part only",
         ).toBe(TAIL_SECONDS);
     });
+
+    it("TTL-CLOCK (review O4): a refusal answered 2 s after the read started marks the life left at the SET (598 + 900 s)", async () => {
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        // The validate call takes 2 s: the clock moves on before the refusal arrives.
+        vi.mocked(globalThis.fetch).mockImplementationOnce(async () => {
+            vi.setSystemTime(t0 + 2_000);
+            return new Response(JSON.stringify({ detail: "refused" }), { status: 401 });
+        });
+        expect(
+            await refuseAndReadEx(mint({ sid: SID, exp: nowS + 600 })),
+            "TTL-CLOCK the mark lives the signed life left when it is written plus 15 min",
+        ).toBe(598 + TAIL_SECONDS);
+    });
+});
+
+describe("CHAOS-14956 review O5: a mark write that failed open never lands later", () => {
+    it("OQ-1: a refusal whose SET is queued while Valkey reconnects and times out leaves no mark when the connection comes back", async () => {
+        // ioredis: a command issued before the socket is ready waits in the offline queue and runs once it is.
+        const store = new Map<string, number>();
+        const queued: (() => void)[] = [];
+        const client = {
+            status: "reconnecting",
+            set(key: string, _value: string, _ex: string, seconds: number) {
+                return new Promise<string>((resolve) => {
+                    const run = () => {
+                        store.set(key, Date.now() + seconds * 1000);
+                        resolve("OK");
+                    };
+                    if (client.status === "ready") run();
+                    else queued.push(run);
+                });
+            },
+            async exists(key: string) {
+                return (store.get(key) ?? 0) > Date.now() ? 1 : 0;
+            },
+        };
+        valkey.current = client;
+        // The connection is ready 300 ms from now: after the 250 ms deadline of the write.
+        const ready = new Promise<void>((resolve) =>
+            setTimeout(() => {
+                client.status = "ready";
+                for (const run of queued.splice(0)) run();
+                resolve();
+            }, 300),
+        );
+        const { isSessionRefused } = await import("@/lib/sessionRefused");
+        const token: JWT = {
+            id: "user-1",
+            access_token: mint({ sid: SID }),
+            refresh_token: "refresh-1",
+        };
+        await applyBackendValidationMemo(token, Date.now());
+        expect(
+            { error: token.error, status: client.status },
+            "control: the refusing read answered before the connection came back",
+        ).toEqual({ error: "user_invalid", status: "reconnecting" });
+        await ready;
+        expect(
+            await isSessionRefused(SID),
+            "OQ-1 a write that failed open creates no mark when the connection comes back",
+        ).toBe(false);
+    });
 });
 
 describe("CHAOS-14956 F1: the refusal record fails open with a throttled WARN, as the sign-out mark", () => {
