@@ -1287,3 +1287,75 @@ describe("Astra round web-2156 r7: a held read writes no session cookie of any k
         }
     });
 });
+
+describe("CHAOS-14956: a validation refusal is kept server-side", () => {
+    it("2T-RED: a start-handoff POST answered 503 that carries the pre-refusal cookie and lands last serves no delegated bearer", async () => {
+        // The backend refuses the administrator session once, then is flaky (every later validate answers 503).
+        let validates = 0;
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/auth/validate") {
+                validates += 1;
+                return validates === 1
+                    ? json({ detail: "refused" }, 401)
+                    : json({ detail: "unavailable" }, 503);
+            }
+            return json({ detail: "unavailable" }, 503);
+        });
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const delegated = delegatedToken();
+        const preRefusal = {
+            ...ADMIN,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: t0 + 60 * 60 * 1000,
+            last_validated: t0 - 61_000,
+            imp_access_token: delegated,
+            imp_expires_at: t0 + 10 * 60 * 1000,
+            imp_handoff_floor: t0 - 60_000,
+            impersonated_user_id: "target-1",
+        };
+        const c0 = jarHeader(await sealedChunks(preRefusal));
+        const sessionHandoff = await sealSessionHandoff(
+            "impersonation",
+            {
+                access_token: mint({ sid: HANDOFF_SID, exp: inSeconds(600) }),
+                expires_in: 600,
+                handoff_id: "handoff-14956",
+            },
+            "admin-1",
+        );
+        const jar = await sealedChunks(preRefusal);
+
+        // Tab A: the validation is due and the backend refuses: A writes the dead token.
+        vi.setSystemTime(t0 + 1_000);
+        const a = await sessionGet(c0);
+        expect(
+            (await decodePair(writtenPair(a)))?.error,
+            "control: tab A's read writes the refused session",
+        ).toBe("user_invalid");
+        applySetCookies(jar, a.headers.getSetCookie());
+
+        // Tab B was left with C0: its start-handoff update (consume 503) lands last.
+        vi.setSystemTime(t0 + 2_000);
+        const { csrfToken, csrfCookie } = await csrfFor(c0);
+        const b = await POST(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                method: "POST",
+                headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
+                body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+            }),
+        );
+        applySetCookies(jar, b.headers.getSetCookie());
+
+        // The next read lands on another pod: only a server-side record can know of the refusal.
+        resetValidationMemoForTests();
+        resetImpersonationStatusForTests();
+        vi.setSystemTime(t0 + 3_000);
+        expect(
+            bearerOf(await proxyRead(jarHeader(jar)), delegated),
+            "2T the read after a 503 POST that wrote the pre-refusal cookie last serves no delegated bearer",
+        ).toBe("no bearer");
+    });
+});
