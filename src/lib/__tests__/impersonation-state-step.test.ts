@@ -341,7 +341,17 @@ function expected(d: DelegatedState, a: AdminState, r: Refresh): Expect {
             error: transient ? transientError : "refresh_failed",
         };
     }
-    // Case (c): no live bearer.
+    // Case (c): no live bearer. CHAOS-14962: a transient refresh keeps the delegation and the refresh token (no
+    // bearer served, retried after the back-off); a terminal refusal signs out.
+    if (transient) {
+        return {
+            stop: null,
+            imp: "kept",
+            event: false,
+            sessionBearer: undefined,
+            error: transientError,
+        };
+    }
     return {
         stop: null,
         imp: "cleared",
@@ -487,9 +497,31 @@ describe("S1 changed cell (CHAOS-14039): no live admin bearer inside a refresh b
 });
 
 describe("S4 case (c): no valid bearer", () => {
-    it("drops imp_* and the admin pair, signs out, logs one event with the delegation id", async () => {
+    it("a transient refresh (503) keeps imp_* and the refresh token, serves no bearer, logs no event (CHAOS-14962)", async () => {
         const token = await impersonating("expired", "expired");
         backend.refresh = 503;
+        calls.length = 0;
+        logLines.length = 0;
+        const next = await later(token);
+        expect(stops()).toHaveLength(0);
+        expect(stopNotRecorded()).toHaveLength(0);
+        expect(next.imp_access_token).toBe(DELEGATED);
+        expect(next.access_token).toBeUndefined();
+        expect(next.refresh_token).toBe(ADMIN_REFRESH);
+        expect(next.session_access_token).toBeUndefined();
+        expect(next.error).toBe("refresh_unavailable");
+        const s = await session(next);
+        expect(s.access_token).toBeUndefined();
+        expect(s).not.toHaveProperty("admin_access_token");
+        sessionRead.mockResolvedValueOnce(s);
+        await expect(requireSession()).rejects.toThrow(
+            "NEXT_REDIRECT:/auth/error?error=refresh_unavailable",
+        );
+    });
+
+    it("a terminal refusal drops imp_* and the admin pair, signs out, logs one event with the delegation id", async () => {
+        const token = await impersonating("expired", "expired");
+        backend.refresh = "invalid_grant";
         calls.length = 0;
         logLines.length = 0;
         const next = await later(token);
@@ -529,7 +561,7 @@ describe("S4b a sid that does not decode", () => {
     it("logs the raw sid without a delegation id and still signs out", async () => {
         const token = await impersonating("expired", "expired");
         const odd = jwtOf({ sub: "target-1", sid: "not-a-session-id", exp: 4102444800 });
-        backend.refresh = 503;
+        backend.refresh = "invalid_grant";
         logLines.length = 0;
         const next = await later({ ...token, imp_access_token: odd });
         const events = stopNotRecorded();
