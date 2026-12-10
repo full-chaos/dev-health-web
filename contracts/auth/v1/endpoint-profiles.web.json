@@ -436,6 +436,59 @@
             ]
         },
         {
+            "id": "POST /api/oauth/consent [dev-health-web]",
+            "surface_kind": "rest",
+            "method": "POST",
+            "route": "/api/oauth/consent",
+            "graphql_field_name": null,
+            "service": "dev-health-web",
+            "source": {
+                "file": "src/app/api/oauth/consent/route.ts",
+                "line": 40
+            },
+            "classification": "protected",
+            "public_rationale": null,
+            "accepted_credential_classes": ["auth_js_browser_session"],
+            "primary_validator": {
+                "description": "Origin==expectedOrigin, then an inline auth() session check with a service bearer (serviceBearer), then an explicit refusal of an impersonating session. The body is validated (action approve|deny, uuid request_id, non-empty csrf_token) before ACP is called; ACP's POST /oauth/authorize re-checks the bearer, the csrf_token and the request's binding to the web session.",
+                "anchor": {
+                    "path": "src/app/api/oauth/consent/route.ts",
+                    "line": 40,
+                    "line_end": 47
+                }
+            },
+            "token_shape": {
+                "token_type": "auth_js_browser_session",
+                "issuer": null,
+                "audience": null,
+                "algorithm": null
+            },
+            "reachable_validators": [
+                {
+                    "description": "proxy.ts's session+org gate also runs ahead of this route: '/api/oauth' is not in PREFIX_PUBLIC_PATHS and not in ORG_EXEMPT_PATHS.",
+                    "anchor": {
+                        "path": "src/proxy.ts",
+                        "line": 534,
+                        "line_end": 556
+                    },
+                    "earlier_auth_gate": true,
+                    "foreign_class_validator": false,
+                    "is_intended_validator": false
+                }
+            ],
+            "action": "oauth.consent.decide",
+            "resource_resolver": "request_id from the body, validated as a uuid before the ACP call; ACP resolves it against the web session's bound request. Org comes from the session bearer.",
+            "tenant_requirement": "org_scoped",
+            "current_state_cache_behavior": "Cache-Control: no-store on every response.",
+            "entitlement_requirement": null,
+            "impersonation_policy": "subject_to_impersonation_override",
+            "disclosure_behavior": "Fixed {error} bodies by status (400, 401, 403, 503); the ACP body never reaches the browser. On success answers {redirect_to}, which is ACP's own value; a client-sent redirect field is never read.",
+            "gaps": [
+                "entitlement_requirement: searched the source from src/app/api/oauth/consent/route.ts:40 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); none is called here; reachability through shared helpers was not traced; not determined.",
+                "REDIRECT SURFACE: redirect_to is passed through from ACP unchanged after an http/https protocol check in src/lib/auth/oauthConsent.ts; the schema has no field for an outbound redirect surface; documented narratively only."
+            ]
+        },
+        {
             "id": "POST /api/agent-context/context-packets [dev-health-web]",
             "surface_kind": "rest",
             "method": "POST",
