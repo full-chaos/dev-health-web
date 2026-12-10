@@ -28,7 +28,7 @@ const NEXT_HANDLED_API_PREFIXES = [
     "/api/agent-context",
     "/api/v1/llm-proxy",
 ] as const;
-const NEXT_HANDLED_API_SEGMENT_FAMILIES = ["/api/ask-dev"] as const;
+const NEXT_HANDLED_API_SEGMENT_FAMILIES = ["/api/ask-dev", "/api/oauth"] as const;
 
 const SSO_PROVIDER = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SSO_OIDC_CALLBACK = new RegExp(`^/api/v1/auth/oidc/${SSO_PROVIDER}/callback$`, "i");

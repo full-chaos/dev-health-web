@@ -446,6 +446,14 @@ describe("proxy rate limiting", () => {
         expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     });
 
+    it("keeps the OAuth consent decision route local instead of rewriting it to the backend", async () => {
+        mockAuth.mockResolvedValue(session);
+
+        const res = await proxy(makeRequest("/api/oauth/consent"));
+
+        expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    });
+
     it("bypasses proxy limiter in non-production test mode", async () => {
         vi.stubEnv("DEV_HEALTH_TEST_MODE", "true");
         vi.stubEnv("NODE_ENV", "test");
