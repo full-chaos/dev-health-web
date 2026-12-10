@@ -14,6 +14,7 @@ export default defineConfig({
         },
     },
     test: {
+        globalSetup: ["./ci/vitest-global-setup.ts"],
         // CHAOS-12901: one bounded limit for every unit and component test instead of vitest's
         // 5 s test / 10 s hook defaults, which fail heavy-setup files when the host is loaded.
         // Measured on 4 pinned CPUs with 32 workers: main failed 33 files on the defaults; with a
