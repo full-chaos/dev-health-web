@@ -32,6 +32,7 @@ const valkey = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
+        status: "ready",
         async set(key: string, _value: string, ex: string, seconds: number) {
             if (valkey.mode === "throw") throw new Error("valkey down");
             if (valkey.mode === "hang") return new Promise(() => undefined);

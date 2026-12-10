@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 export type SupersedeValkey = {
     store: Map<string, { value: string; expiresAt: number; seconds: number }>;
     client: {
+        /** ioredis: the connection state; the refusal mark is written on a ready connection only. */
+        status: string;
         set: (key: string, value: string, ex: string, seconds: number) => Promise<string>;
         exists: (key: string) => Promise<number>;
     };
@@ -15,6 +17,7 @@ export function supersedeValkey(): SupersedeValkey {
     return {
         store,
         client: {
+            status: "ready",
             async set(key, value, ex, seconds) {
                 if (ex !== "EX") throw new Error(`unexpected SET option ${ex}`);
                 store.set(key, { value, expiresAt: Date.now() + seconds * 1000, seconds });

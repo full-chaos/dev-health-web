@@ -23,6 +23,8 @@ import { deadlineFetch } from "@/lib/serverDeadline";
  *  - Refusal: a 401 refuses the administrator bearer (IMPERSONATION_STATUS_REFUSED: the jwt callback ends an
  *    impersonating session as on a validation refusal); a 403 refuses the status read only
  *    (IMPERSONATION_STATUS_FORBIDDEN: the jwt callback ends the delegation and keeps the session). Neither is kept.
+ *    A 401 refuses the bearer that was sent: a caller that joined the read with another bearer (another session of
+ *    the same user) reads again with its own bearer, for itself only (CHAOS-14956).
  *  - Failure: only a status the backend sent with a 2xx answer is kept. After a read that threw
  *    (network error, deadline) no new read starts for 30 s (CHAOS-9114: each caller would wait
  *    the full deadline); the callers keep the state they have. A later good answer ends that
@@ -63,6 +65,8 @@ interface Entry {
     failedUntil?: number;
     /** The newest read of this user that has not ended. */
     inFlight?: Promise<ImpersonationStatusRead>;
+    /** The bearer of the read in flight: its 401 refuses that bearer only. */
+    inFlightBearer?: string;
     /** Number of the newest read of this user: an older read writes nothing. */
     generation: number;
 }
@@ -99,7 +103,11 @@ export async function readImpersonationStatus(
             return existing.kept.status;
         }
         if (now < (existing.failedUntil ?? 0)) return undefined;
-        if (existing.inFlight !== undefined) return existing.inFlight;
+        if (existing.inFlight !== undefined) {
+            return existing.inFlightBearer === accessToken
+                ? existing.inFlight
+                : joinWithOwnBearer(existing.inFlight, accessToken);
+        }
     }
 
     const entry = existing ?? { generation: 0 };
@@ -125,11 +133,28 @@ export async function readImpersonationStatus(
         },
     );
     const shared = read.finally(() => {
-        if (entry.inFlight === shared) entry.inFlight = undefined;
+        if (entry.inFlight === shared) {
+            entry.inFlight = undefined;
+            entry.inFlightBearer = undefined;
+        }
     });
     entry.inFlight = shared;
+    entry.inFlightBearer = accessToken;
     removeEndedEntries(now);
     return shared;
+}
+
+/**
+ * A caller that joined a read sent with another bearer: the shared answer, unless it is a 401. A 401 refuses the bearer
+ * that was sent, never this one: this caller reads again with its own bearer, and nothing is kept.
+ */
+async function joinWithOwnBearer(
+    shared: Promise<ImpersonationStatusRead>,
+    accessToken: string,
+): Promise<ImpersonationStatusRead> {
+    const status = await shared;
+    if (status !== IMPERSONATION_STATUS_REFUSED) return status;
+    return fetchStatus(accessToken).catch(() => undefined);
 }
 
 /**

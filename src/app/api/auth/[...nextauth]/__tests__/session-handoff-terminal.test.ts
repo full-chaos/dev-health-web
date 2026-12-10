@@ -31,6 +31,7 @@ const valkey = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
+        status: "ready",
         async set(key: string, _value: string, _ex: string, seconds: number) {
             valkey.store.set(key, Date.now() + seconds * 1000);
             return "OK";

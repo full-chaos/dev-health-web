@@ -48,7 +48,7 @@ const warnState = processMemo<number>("sessionRefusedWarn");
 
 function unavailable(
     operation: Operation,
-    reason: "no_sid" | "no_client" | "timeout" | "error",
+    reason: "no_sid" | "no_client" | "not_ready" | "timeout" | "error",
 ): undefined {
     if (operation === "check") {
         warnState.set("unavailableChecks", (warnState.get("unavailableChecks") ?? 0) + 1);
@@ -85,13 +85,17 @@ async function bounded<T>(operation: Operation, call: () => Promise<T>): Promise
 /**
  * Marks the session of a refused access token (the administrator's, never a delegated one), for refusedTtlSeconds of its
  * signed exp. Call it before the refusal drops the token. Never throws; a failure leaves it unmarked.
+ * The SET goes out only on a ready connection: a command issued while the client connects or reconnects waits in the
+ * offline queue and runs when the socket is ready, after the 250 ms deadline made this write fail open, so it would create
+ * a mark later. The life is read from the clock when the SET goes out, not when the read started.
  */
-export async function markSessionRefused(accessToken: unknown, now: number): Promise<void> {
+export async function markSessionRefused(accessToken: unknown): Promise<void> {
     const sid = sessionIdOf({ access_token: accessToken });
     if (!sid) return unavailable("mark", "no_sid");
     const redis = await getRedis();
     if (!redis) return unavailable("mark", "no_client");
-    const seconds = refusedTtlSeconds(accessExpSecondsOf(accessToken), now);
+    if (redis.status !== "ready") return unavailable("mark", "not_ready");
+    const seconds = refusedTtlSeconds(accessExpSecondsOf(accessToken), Date.now());
     await bounded("mark", () => redis.set(refusedKey(sid), "1", "EX", seconds));
 }
 

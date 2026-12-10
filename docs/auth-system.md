@@ -221,12 +221,19 @@ answer (backoff up to 15 min) was then served again, with its delegated bearer w
 the backend refuses the session marks it before it answers: a Valkey key `web:session-refused:` + sha256 of the
 administrator access token's `sid` claim (never the raw id, never the delegated token's), `EX` = min(`ENDED_TTL_SECONDS`,
 the access token's remaining signed life + 15 min); with no `exp` claim, or an `exp` already past, 15 min
-(`refusedTtlSeconds`, `src/lib/sessionTiming.ts`; `src/lib/sessionRefused.ts`). Two reads write it: a validation
+(`refusedTtlSeconds`, `src/lib/sessionTiming.ts`; `src/lib/sessionRefused.ts`), read from the clock when the `SET` goes
+out. The `SET` goes out only on a ready Valkey connection: a command issued while the client connects or reconnects would
+wait in the offline queue and create the mark after the write failed open. Two reads write it: a validation
 refusal (`user_invalid`: a 2xx with `valid: false`, or 401 / 403; only the read that made the call, `authValidationMemo.ts`)
-and a status read 401 of an impersonating session (`auth.ts`). Every session read and update that checks the sign-out
+and a status read 401 of an impersonating session (`auth.ts`). A status 401 refuses the bearer that was sent: a read
+of another session of the same superuser that joined the shared status read reads again with its own bearer
+(`impersonationStatusMemo.ts`). Every session read and update that checks the sign-out
 mark (the same guard, the two checks run in parallel) refuses a cookie of a marked sid as the refusing read did: no tokens,
 `user_invalid`, the delegation dropped and the start handoff floor moved; the cookie is rewritten as the dead token, never
-cleared, so the org switch's confirm (CHAOS-14882) still applies its handoff over it. A sign-in is not checked, and a dead
+cleared, so the org switch's confirm (CHAOS-14882) still applies its handoff over it. The dead token keeps the refused
+credential's `sid`, so the 14884 hold asks that session, never an older `sid` the cookie kept. A pair handoff
+(`activeOrg`, `onboardComplete`) installed over a refused cookie clears its `user_invalid`; the installed pair's own
+`sid` is then asked, before any Ops call or session answer uses it, and a marked one is refused the same way. A sign-in is not checked, and a dead
 token (no access token, no sid) makes no Valkey call. In-process backstop: the validation memo keeps a refused access token
 as refused until its signed `exp` (1 h when it has none). Not marked: `refresh_failed` (out of scope: a copy with a
 spent refresh token is refused by auth-service again, and a transient refresh answer drops the access token, so no bearer
@@ -234,7 +241,8 @@ is served) and a delegation ended for want of an administrator credential (local
 backend refusal by a misrouted 401 is now sticky for that session id until the mark ends. Fail open, as the sign-out mark
 (D6465): with Valkey down (no client, an error, or a call slower than 250 ms) nothing is marked or checked and a copy
 behaves as before; one warning per process per minute (`module: "session-refused"`, `unavailable_checks`). Guards:
-`src/app/api/auth/[...nextauth]/__tests__/session-handoff-terminal.test.ts` (2T-RED, 2T-W2, 2T-ORG),
+`src/app/api/auth/[...nextauth]/__tests__/session-handoff-terminal.test.ts` (2T-RED, 2T-W2, 2T-ORG, SH-401, ONB-REF,
+PAIR-REF), `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts` (HOLD-REF),
 `src/app/api/auth/organizations/__tests__/refused-session.test.ts`, `src/lib/__tests__/sessionRefused.test.ts`.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,

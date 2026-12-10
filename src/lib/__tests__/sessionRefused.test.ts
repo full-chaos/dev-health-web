@@ -213,6 +213,7 @@ describe("CHAOS-14956 F1: the refusal record fails open with a throttled WARN, a
 
     it("FO-2: an EXISTS that throws answers false; a SET that throws does not throw", async () => {
         valkey.current = {
+            status: "ready",
             set: async () => {
                 throw new Error("valkey down");
             },
@@ -221,7 +222,7 @@ describe("CHAOS-14956 F1: the refusal record fails open with a throttled WARN, a
             },
         };
         const { isSessionRefused, markSessionRefused } = await import("@/lib/sessionRefused");
-        await expect(markSessionRefused(mint({ sid: SID }), Date.now())).resolves.toBeUndefined();
+        await expect(markSessionRefused(mint({ sid: SID }))).resolves.toBeUndefined();
         expect(await isSessionRefused(SID)).toBe(false);
         expect(refusedWarns().length, "one WARN per window").toBe(1);
     });

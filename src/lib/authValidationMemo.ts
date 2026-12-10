@@ -95,7 +95,7 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
         });
         // CHAOS-14956: only the read that made the call records the refusal (the waiters share its answer), before it
         // answers: a read of a copy of the pre-refusal cookie, on any pod, is refused (auth.ts read guards).
-        await markSessionRefused(accessToken, now);
+        await markSessionRefused(accessToken);
     }
 
     applyValidationOutcome(token, outcome);

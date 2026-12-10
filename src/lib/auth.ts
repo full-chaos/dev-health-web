@@ -320,6 +320,9 @@ function endSignedOutSession<A extends JwtStepArgs & { trigger?: string }, R ext
         }
         if (refused) {
             refuseSession(args.token);
+            // The dead token keeps the refused credential's sid: the 14884 hold and its write-time recheck ask that
+            // session, never an older sid the cookie kept (the access token is gone).
+            args.token.sid = sid;
             endImpersonationForRefusedSession(args.token);
             // The dead token must reach the cookie (a server read only names no user).
             markSessionChanged();
@@ -608,6 +611,8 @@ const nextAuth = NextAuth({
                 token.role = pair.role;
                 token.needs_onboarding = false;
                 token.expires_at = Date.now() + (pair.expires_in || 3600) * 1000;
+                // As an activeOrg pair: an admitted pair ends the previous pair's error (the check below refuses a marked one).
+                token.error = undefined;
             }
 
             if (handoff?.kind === "activeOrg") {
@@ -631,6 +636,17 @@ const nextAuth = NextAuth({
                     : Date.now() + (pair.expires_in || 3600) * 1000;
                 token.last_validated = Date.now();
                 token.error = undefined;
+            }
+
+            // CHAOS-14956: the read guard asked only the sid the cookie carried. An installed pair's sid is asked before any
+            // Ops call or session answer uses it: a pair of a refused session is refused as the guard refuses one.
+            if (handoff?.kind === "onboardComplete" || handoff?.kind === "activeOrg") {
+                const pairSid = sessionIdOf(token);
+                if (pairSid && (await isSessionRefused(pairSid))) {
+                    refuseSession(token);
+                    token.sid = pairSid;
+                    markSessionChanged();
+                }
             }
 
             if (handoff?.kind === "impersonation") {
@@ -780,7 +796,7 @@ const nextAuth = NextAuth({
                     // validation refusal (a non-impersonating one waits for its validation).
                     if (isImpersonatingToken(token)) {
                         // CHAOS-14956: recorded by the hashed sid before the refusal drops the access token.
-                        await markSessionRefused(token.access_token, now);
+                        await markSessionRefused(token.access_token);
                         refuseSession(token);
                         endImpersonationForRefusedSession(token);
                         markSessionChanged();
