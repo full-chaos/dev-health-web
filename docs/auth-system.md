@@ -189,8 +189,9 @@ serves no session and clears the cookie (a server read cannot write a cookie: it
 next proxied or HTTP read clears it). A sign-in is not checked. After the mark the periodic validation ends a replay: a read in which the backend
 refuses the session (`user_invalid`, `refresh_failed`) names no user and keeps its error for the
 sign-in redirect; its cookie is NOT cleared but rewritten as a dead token (no Ops tokens), which no
-later read can revive (no refresh or validation without tokens), so only a new sign-in or a sealed
-handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
+later read can revive (no refresh or validation without tokens), and a refusal is also kept server-side by the session id
+(CHAOS-14956, below), so an older copy of the cookie (a write that lands later, a server read that could not write) is
+refused too; only a new sign-in or a sealed handoff replaces it. An impersonation start handoff that go-api did not confirm never replaces the refused
 session's error, so it cannot revive it; a validation refusal also drops a held delegated token. A cookie that holds a delegated
 token with no usable administrator credential (no live access token and no refresh token) ends at its next read, and a supersede-held read (CHAOS-14884) that ends a delegation
 answers with its own session, never the held copy's delegated token. One gate serves a delegated (impersonation)
@@ -211,6 +212,40 @@ user, as before; one warning per process per minute (`module: "session-ended"`),
 counts the unknown checks since the previous warning (itself included). Guards: `src/app/api/auth/[...nextauth]/__tests__/session-ended.test.ts`,
 `src/app/api/auth/[...nextauth]/__tests__/session-ended-server-read.test.ts`,
 `src/app/api/auth/revoke-session/__tests__/ended-mark.test.ts`, `tests/live/auth-session-live.spec.ts`.
+
+**A refusal is kept server-side (CHAOS-14956).** A refusal lived only in the cookie that the refusing read wrote, so an
+older copy of the cookie could come back: a concurrent update that lands last (an impersonation start handoff answered
+503 keeps Auth.js's Set-Cookie of the pre-refusal cookie), or a server read (`auth()` with no request: the organizations
+route, `requireSession`, the RSC guards) that cannot write a cookie at all. A copy whose next validation got a transient
+answer (backoff up to 15 min) was then served again, with its delegated bearer when it impersonated. Now the read in which
+the backend refuses the session marks it before it answers: a Valkey key `web:session-refused:` + sha256 of the
+administrator access token's `sid` claim (never the raw id, never the delegated token's), `EX` = min(`ENDED_TTL_SECONDS`,
+the access token's remaining signed life + 15 min); with no `exp` claim, or an `exp` already past, 15 min
+(`refusedTtlSeconds`, `src/lib/sessionTiming.ts`; `src/lib/sessionRefused.ts`), read from the clock when the `SET` goes
+out. The `SET` goes out only on a ready Valkey connection: a command issued while the client connects or reconnects would
+wait in the offline queue and create the mark after the write failed open. Two reads write it: a validation
+refusal (`user_invalid`: a 2xx with `valid: false`, or 401 / 403; only the read that made the call, `authValidationMemo.ts`)
+and a status read 401 of an impersonating session (`auth.ts`). A status 401 refuses the bearer that was sent: a read
+of another session of the same superuser that joined the shared status read reads again with its own bearer
+(`impersonationStatusMemo.ts`). Every session read and update that checks the sign-out
+mark (the same guard, the two checks run in parallel) refuses a cookie of a marked sid as the refusing read did: no tokens,
+`user_invalid`, the delegation dropped and the start handoff floor moved; the cookie is rewritten as the dead token, never
+cleared, so the org switch's confirm (CHAOS-14882) still applies its handoff over it. The dead token keeps the refused
+credential's `sid`, so the 14884 hold asks that session, never an older `sid` the cookie kept. A pair handoff
+(`activeOrg`, `onboardComplete`) installed over a refused cookie clears its `user_invalid`; the installed pair's own
+`sid` is then asked, before any Ops call or session answer uses it, and a marked one is refused the same way. The sealed
+pair's destination `sid` is asked first, before the impersonation step's refresh or stop calls Ops: a marked one ends the
+session at once (dead token, delegation dropped), so no refresh outcome of that read replaces the refusal. A sign-in is not checked, and a dead
+token (no access token, no sid) makes no Valkey call. In-process backstop: the validation memo keeps a refused access token
+as refused until its signed `exp` (1 h when it has none). Not marked: `refresh_failed` (out of scope: a copy with a
+spent refresh token is refused by auth-service again, and a transient refresh answer drops the access token, so no bearer
+is served) and a delegation ended for want of an administrator credential (local, decided the same way on every copy). A
+backend refusal by a misrouted 401 is now sticky for that session id until the mark ends. Fail open, as the sign-out mark
+(D6465): with Valkey down (no client, an error, or a call slower than 250 ms) nothing is marked or checked and a copy
+behaves as before; one warning per process per minute (`module: "session-refused"`, `unavailable_checks`). Guards:
+`src/app/api/auth/[...nextauth]/__tests__/session-handoff-terminal.test.ts` (2T-RED, 2T-W2, 2T-ORG, SH-401, ONB-REF,
+PAIR-REF, PAIR-REF-EARLY), `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts` (HOLD-REF),
+`src/app/api/auth/organizations/__tests__/refused-session.test.ts`, `src/lib/__tests__/sessionRefused.test.ts`.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,
 never the session token; that handler serves named fields or a fixed error, never the Ops body as
@@ -751,15 +786,15 @@ Refresh tokens are single-use with family-based reuse detection.
 
 The web JWT callback refreshes the access token and validates the session against the backend. Every branch that takes a token away from a session, or keeps a session on a fallback, writes one `warn` line (`module: "auth-session"`, `src/lib/authSessionLog.ts`). Read these lines to find which branch ended a session.
 
-| `branch`                  | `operation` | Backend answer                                                                                      | Effect on the session                                 |
-| ------------------------- | ----------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `refresh_failed`          | `refresh`   | 401                                                                                                 | Both tokens are removed; the user must sign in again  |
-| `refresh_unavailable`     | `refresh`   | any other answer that is not 200                                                                    | Access token removed; refresh token kept; retry later |
-| `refresh_call_failed`     | `refresh`   | none (the call threw)                                                                               | Access token removed; refresh token kept; retry later |
-| `refresh_no_access_token` | `refresh`   | 2xx with no access token in the body                                                                | Access token removed; no error is set                 |
-| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens and any delegated token are removed       |
-| `validate_transient`      | `validate`  | any other answer: 404, 400, 422, 429, 5xx, a 2xx body without a boolean `valid` or that is not JSON | Session kept; validation retried after backoff        |
-| `validate_call_failed`    | `validate`  | none (the call threw)                                                                               | Session kept; validation retried after backoff        |
+| `branch`                  | `operation` | Backend answer                                                                                      | Effect on the session                                                                                   |
+| ------------------------- | ----------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `refresh_failed`          | `refresh`   | 401                                                                                                 | Both tokens are removed; the user must sign in again                                                    |
+| `refresh_unavailable`     | `refresh`   | any other answer that is not 200                                                                    | Access token removed; refresh token kept; retry later                                                   |
+| `refresh_call_failed`     | `refresh`   | none (the call threw)                                                                               | Access token removed; refresh token kept; retry later                                                   |
+| `refresh_no_access_token` | `refresh`   | 2xx with no access token in the body                                                                | Access token removed; no error is set                                                                   |
+| `user_invalid`            | `validate`  | a 2xx with `valid: false`, or 401 / 403                                                             | Both tokens and any delegated token are removed; the session id is marked refused (Valkey, CHAOS-14956) |
+| `validate_transient`      | `validate`  | any other answer: 404, 400, 422, 429, 5xx, a 2xx body without a boolean `valid` or that is not JSON | Session kept; validation retried after backoff                                                          |
+| `validate_call_failed`    | `validate`  | none (the call threw)                                                                               | Session kept; validation retried after backoff                                                          |
 
 Validation ends a session only on an answer that refuses it. The backend says "this user is no longer valid" in one way: HTTP 200 with `valid: false`. 401 and 403 also end the session, so that a refusal of the credentials never keeps one. Every other answer says nothing about the user — for example a 404 from a router that has no backend while a service restarts — and keeps both tokens; validation is retried after backoff (60 s base, 15 min cap). A successful refresh sets the validation failure count back to zero, so a new access token does not inherit the backoff of the one it replaces. The session is not kept without end: the access token expires on its own clock (60 minutes), and then the refresh path decides.
 

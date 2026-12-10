@@ -49,6 +49,7 @@ import {
 } from "@/lib/impersonationToken";
 import { deadlineFetch } from "@/lib/serverDeadline";
 import { isSessionEnded } from "@/lib/sessionEnded";
+import { isSessionRefused, markSessionRefused } from "@/lib/sessionRefused";
 import {
     isHandoffSuperseded,
     isSessionReplaced,
@@ -297,6 +298,11 @@ function pickHeldCopy(copies: HeldCopies<JWT>, now: number): JWT {
  * clearing cookie; the next proxied or HTTP read does. A session the backend
  * refused is NOT cleared here: it keeps its dead token (no user, no Ops tokens, see the session callback), so
  * the org switch's confirm can still apply its handoff over it (CHAOS-14882).
+ * CHAOS-14956: the same reads ask the refusal record (sessionRefused.ts) in parallel with the sign-out record. A session
+ * whose sid the backend refused (a validation refusal, a status read 401 of an impersonating session) is refused here as
+ * that read refused it: no tokens, user_invalid, its delegation dropped (the start handoff floor moves); then the step runs
+ * on the dead token, so every dead-token rule applies and the cookie is rewritten as the dead token, never cleared. A
+ * sign-out mark wins.
  */
 function endSignedOutSession<A extends JwtStepArgs & { trigger?: string }, R extends JWT | null>(
     step: (args: A) => Promise<R>,
@@ -305,14 +311,27 @@ function endSignedOutSession<A extends JwtStepArgs & { trigger?: string }, R ext
         const checked = args.trigger !== "signIn" && args.trigger !== "signUp";
         // No sid, no record to ask: the step runs with no added await.
         const sid = checked ? sessionIdOf(args.token) : undefined;
-        if (!sid || !(await isSessionEnded(sid))) return step(args);
-        // The clearing Set-Cookie must reach the browser and the proxy.
-        markSessionChanged();
-        return null;
+        if (!sid) return step(args);
+        const [ended, refused] = await Promise.all([isSessionEnded(sid), isSessionRefused(sid)]);
+        if (ended) {
+            // The clearing Set-Cookie must reach the browser and the proxy.
+            markSessionChanged();
+            return null;
+        }
+        if (refused) {
+            refuseSession(args.token);
+            // The dead token keeps the refused credential's sid: the 14884 hold and its write-time recheck ask that
+            // session, never an older sid the cookie kept (the access token is gone).
+            args.token.sid = sid;
+            endImpersonationForRefusedSession(args.token);
+            // The dead token must reach the cookie (a server read only names no user).
+            markSessionChanged();
+        }
+        return step(args);
     };
 }
 
-/** The read guards of the jwt callback: a signed-out session ends first, then the 14884 hold. */
+/** The read guards of the jwt callback: a signed-out or refused session ends first, then the 14884 hold. */
 function sessionReadGuards<A extends JwtStepArgs & { trigger?: string }, R extends JWT | null>(
     step: (args: A) => Promise<R>,
 ): (args: A) => Promise<R | JWT | null> {
@@ -477,6 +496,27 @@ const nextAuth = NextAuth({
             // The impersonation state step runs first and resolves before any branch below can
             // return: an expired delegated token is stopped with a live administrator bearer
             // (refreshed here when needed); a refresh outcome it got is reused, not fetched again.
+            // CHAOS-14956: a sealed pair whose destination sid is refused ends the session before the step's refresh or stop
+            // calls Ops: a later refresh outcome would otherwise replace the refusal. This open serves only that check; the pair
+            // write below opens the handoff again after the step, as before.
+            const sealed =
+                trigger === "update"
+                    ? await openSessionHandoff(
+                          (session as { sessionHandoff?: unknown } | undefined)?.sessionHandoff,
+                          token.id as string | undefined,
+                      )
+                    : null;
+            const sealedSid =
+                sealed?.kind === "onboardComplete" || sealed?.kind === "activeOrg"
+                    ? sessionIdOf(sealed.pair as { access_token?: unknown })
+                    : undefined;
+            if (sealedSid && (await isSessionRefused(sealedSid))) {
+                refuseSession(token);
+                token.sid = sealedSid;
+                endImpersonationForRefusedSession(token);
+                markSessionChanged();
+                return token;
+            }
             const step = await resolveImpersonationStep(token, now, {
                 refresh: refreshAdmin,
                 applyRotated,
@@ -592,6 +632,8 @@ const nextAuth = NextAuth({
                 token.role = pair.role;
                 token.needs_onboarding = false;
                 token.expires_at = Date.now() + (pair.expires_in || 3600) * 1000;
+                // As an activeOrg pair: an admitted pair ends the previous pair's error (the check below refuses a marked one).
+                token.error = undefined;
             }
 
             if (handoff?.kind === "activeOrg") {
@@ -615,6 +657,17 @@ const nextAuth = NextAuth({
                     : Date.now() + (pair.expires_in || 3600) * 1000;
                 token.last_validated = Date.now();
                 token.error = undefined;
+            }
+
+            // CHAOS-14956: the read guard asked only the sid the cookie carried. An installed pair's sid is asked before any
+            // Ops call or session answer uses it: a pair of a refused session is refused as the guard refuses one.
+            if (handoff?.kind === "onboardComplete" || handoff?.kind === "activeOrg") {
+                const pairSid = sessionIdOf(token);
+                if (pairSid && (await isSessionRefused(pairSid))) {
+                    refuseSession(token);
+                    token.sid = pairSid;
+                    markSessionChanged();
+                }
             }
 
             if (handoff?.kind === "impersonation") {
@@ -763,6 +816,8 @@ const nextAuth = NextAuth({
                     // 401: the backend refused the administrator principal: an impersonating session ends as on a
                     // validation refusal (a non-impersonating one waits for its validation).
                     if (isImpersonatingToken(token)) {
+                        // CHAOS-14956: recorded by the hashed sid before the refusal drops the access token.
+                        await markSessionRefused(token.access_token);
                         refuseSession(token);
                         endImpersonationForRefusedSession(token);
                         markSessionChanged();

@@ -32,6 +32,7 @@ const valkey = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
+        status: "ready",
         async set(key: string, _value: string, ex: string, seconds: number) {
             if (valkey.mode === "throw") throw new Error("valkey down");
             if (valkey.mode === "hang") return new Promise(() => undefined);
@@ -73,11 +74,13 @@ let GET: Route;
 let POST: Route;
 let seal: typeof import("@/lib/auth").sealSessionHandoff;
 let auth: typeof import("@/lib/auth").auth;
+let resetValidationMemoForTests: () => void;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
     ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
     ({ sealSessionHandoff: seal, auth } = await import("@/lib/auth"));
+    ({ resetValidationMemoForTests } = await import("@/lib/authValidationMemo"));
 }, 120_000);
 
 afterAll(() => {
@@ -90,6 +93,8 @@ beforeEach(() => {
     valkey.store.clear();
     valkey.checks = 0;
     backend.mockReset();
+    // CHAOS-14956: a refused access token stays in the process memo until its exp; tokens minted in one second are equal.
+    resetValidationMemoForTests();
 });
 
 afterEach(() => {
@@ -455,4 +460,51 @@ describe("the hold", () => {
             expect(JSON.stringify(lines)).not.toContain(SID_O);
         },
     );
+});
+
+describe("CHAOS-14956 review O6: a refused read keeps the carried session id for the hold", () => {
+    const SID_S = "ses_SSSSSSSSSSSSSSSSSSSSSQ";
+    const SID_A = "ses_AAAAAAAAAAAAAAAAAAAAAQ";
+    const refusedKey = (sid: string) =>
+        `web:session-refused:${createHash("sha256").update(sid).digest("hex")}`;
+
+    it("HOLD-REF: a read whose access token's sid is refused and replaced, with an older sid kept in the cookie, writes no cookie", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            throw new Error(`unexpected call ${new URL(String(input)).pathname}`);
+        });
+        const now = Date.now();
+        // The cookie's signed access token belongs to S; the sid the cookie kept is an earlier session A (no generation).
+        const value = await encode({
+            secret: SECRET,
+            salt: COOKIE,
+            token: {
+                sub: "user-1",
+                id: "user-1",
+                org_id: "org-S",
+                role: "member",
+                is_superuser: false,
+                sid: SID_A,
+                access_token: mint({ sid: SID_S, exp: inSeconds(1800) }),
+                refresh_token: "refresh-S",
+                expires_at: now + 60 * 60 * 1000,
+                last_validated: now,
+            },
+        });
+        // S was replaced (its successor is in the browser) and refused; A is not marked.
+        markReplaced(SID_S);
+        valkey.store.set(refusedKey(SID_S), now + 15 * 60 * 1000);
+        const res = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                headers: { cookie: `${COOKIE}=${value}` },
+            }),
+        );
+        const answer = (await res.json()) as { user?: { id?: string } } | null;
+        expect(
+            {
+                written: sessionCookieOf(res) === undefined ? "none" : "a session cookie",
+                user: answer?.user?.id ?? "none",
+            },
+            "HOLD-REF the refused read of a replaced session serves no user and writes no cookie over the successor",
+        ).toEqual({ written: "none", user: "none" });
+    });
 });

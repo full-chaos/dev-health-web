@@ -359,6 +359,10 @@
         "log": 2,
         "sentry": 0
     },
+    "src/lib/sessionRefused.ts": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/lib/sessionSupersede.ts": {
         "log": 1,
         "sentry": 0

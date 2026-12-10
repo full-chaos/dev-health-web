@@ -8,6 +8,7 @@
  * - the copy's refresh token: after its access token dies, a transient refresh answer (5xx, 429, a call failure) keeps
  *   the refresh token and names the user (auth.ts refresh step), so the mark lasts the refresh token's idle life plus
  *   60 s. After a sign-out the session cannot roll, so that life bounds every refresh-eligible copy.
+ * refusedTtlSeconds is the life of the refusal mark (sessionRefused.ts, CHAOS-14956), never longer than ENDED_TTL_SECONDS.
  */
 export const VALIDATION_INTERVAL_MS = 60 * 1000;
 export const VALIDATION_BACKOFF_CAP_MS = 15 * 60 * 1000;
@@ -21,3 +22,21 @@ export const ENDED_TTL_SECONDS = Math.max(
     Math.ceil((VALIDATION_BACKOFF_CAP_MS + VALIDATION_INTERVAL_MS) / 1000),
     REFRESH_IDLE_TTL_SECONDS + 60,
 );
+/**
+ * CHAOS-14956: the life of the refusal mark (sessionRefused.ts) after the refused access token's signed exp: the validation
+ * backoff cap (15 min). A copy of the pre-refusal cookie serves its access token at most to that exp (the serve gate reads
+ * it); the tail covers a validation that waits in backoff and clock skew at the exp.
+ */
+export const REFUSED_TAIL_SECONDS = Math.ceil(VALIDATION_BACKOFF_CAP_MS / 1000);
+
+/**
+ * The EX seconds of a refusal mark (reader ruling F2): min(ENDED_TTL_SECONDS, the access token's remaining signed life +
+ * REFUSED_TAIL_SECONDS). No exp, or an exp already past: the tail only. Never less than 1 s.
+ */
+export function refusedTtlSeconds(accessExpSeconds: number | undefined, nowMs: number): number {
+    const remaining =
+        accessExpSeconds === undefined
+            ? 0
+            : Math.max(0, Math.ceil(accessExpSeconds - nowMs / 1000));
+    return Math.max(1, Math.min(ENDED_TTL_SECONDS, remaining + REFUSED_TAIL_SECONDS));
+}

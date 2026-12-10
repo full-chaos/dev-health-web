@@ -3,6 +3,7 @@
  * delegated (impersonation) token. A start handoff refused for want of an administrator bearer does not
  * replace the terminal error, and a validation refusal drops the delegated token with the administrator's.
  */
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
@@ -26,17 +27,18 @@ vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
 const valkey = vi.hoisted(() => ({
     store: new Map<string, number>(),
     // A test hook called after each exists() answer (R5-a arms its boundary clock at the supersede check).
-    onExists: undefined as ((key: string) => void) | undefined,
+    onExists: undefined as ((key: string) => void | Promise<void>) | undefined,
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
+        status: "ready",
         async set(key: string, _value: string, _ex: string, seconds: number) {
             valkey.store.set(key, Date.now() + seconds * 1000);
             return "OK";
         },
         async exists(key: string) {
             const hit = (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
-            valkey.onExists?.(key);
+            await valkey.onExists?.(key);
             return hit;
         },
     };
@@ -1286,4 +1288,454 @@ describe("Astra round web-2156 r7: a held read writes no session cookie of any k
                 .toEqual([]);
         }
     });
+});
+
+describe("CHAOS-14956: a validation refusal is kept server-side", () => {
+    it("2T-RED: a start-handoff POST held after its guard while tab A's validation refuses the session answers 503 with the pre-refusal cookie, and the replay of that cookie serves no delegated bearer", async () => {
+        // The backend refuses the administrator session once, then is flaky (every later validate answers 503).
+        let validates = 0;
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/auth/validate") {
+                validates += 1;
+                return validates === 1
+                    ? json({ detail: "refused" }, 401)
+                    : json({ detail: "unavailable" }, 503);
+            }
+            return json({ detail: "unavailable" }, 503);
+        });
+        const t0 = Date.now();
+        vi.useFakeTimers({ now: t0, toFake: ["Date"] });
+        const delegated = delegatedToken();
+        const preRefusal = {
+            ...ADMIN,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: t0 + 60 * 60 * 1000,
+            last_validated: t0 - 61_000,
+            imp_access_token: delegated,
+            imp_expires_at: t0 + 10 * 60 * 1000,
+            imp_handoff_floor: t0 - 60_000,
+            impersonated_user_id: "target-1",
+        };
+        const c0 = jarHeader(await sealedChunks(preRefusal));
+        const sessionHandoff = await sealSessionHandoff(
+            "impersonation",
+            {
+                access_token: mint({ sid: HANDOFF_SID, exp: inSeconds(600) }),
+                expires_in: 600,
+                handoff_id: "handoff-14956",
+            },
+            "admin-1",
+        );
+        const jar = await sealedChunks(preRefusal);
+        vi.setSystemTime(t0 + 1_000);
+        const { csrfToken, csrfCookie } = await csrfFor(c0);
+
+        // Tab B: its start-handoff update asks the refusal record before any mark exists, and is held right there.
+        let guardedB!: () => void;
+        const bGuarded = new Promise<void>((resolve) => (guardedB = resolve));
+        let releaseB!: () => void;
+        const bReleased = new Promise<void>((resolve) => (releaseB = resolve));
+        valkey.onExists = async (key) => {
+            if (key !== refusedKeyOf(ADMIN_SID)) return;
+            valkey.onExists = undefined;
+            guardedB();
+            await bReleased;
+        };
+        const bPending = POST(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                method: "POST",
+                headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
+                body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+            }),
+        );
+        await bGuarded;
+
+        // Tab A: the validation is due and the backend refuses: A marks the sid and writes the dead token.
+        const a = await sessionGet(c0);
+        expect(
+            {
+                error: (await decodePair(writtenPair(a)))?.error,
+                marked: valkey.store.has(refusedKeyOf(ADMIN_SID)),
+            },
+            "control: tab A's read marks the sid and writes the refused session",
+        ).toEqual({ error: "user_invalid", marked: true });
+        applySetCookies(jar, a.headers.getSetCookie());
+
+        // Tab B runs on (another pod: A's in-process memo is not there); its consume answers 503 and it lands last.
+        resetValidationMemoForTests();
+        releaseB();
+        const b = await bPending;
+        const written = await decodePair(writtenPair(b));
+        expect(
+            {
+                status: b.status,
+                adminBearer: written?.access_token === preRefusal.access_token,
+                delegatedBearer: written?.imp_access_token === delegated,
+                error: written?.error,
+            },
+            "2T tab B passed the guard before the mark: it answers 503 and writes the pre-refusal cookie",
+        ).toEqual({
+            status: 503,
+            adminBearer: true,
+            delegatedBearer: true,
+            // Not a refusal: the consume failed (cleared on the next read, clearHandoffUnconfirmed).
+            error: "impersonation_handoff_unconfirmed",
+        });
+        applySetCookies(jar, b.headers.getSetCookie());
+
+        // The next read lands on another pod: only a server-side record can know of the refusal.
+        resetValidationMemoForTests();
+        resetImpersonationStatusForTests();
+        vi.setSystemTime(t0 + 3_000);
+        expect(
+            bearerOf(await proxyRead(jarHeader(jar)), delegated),
+            "2T the read after a 503 POST that wrote the pre-refusal cookie last serves no delegated bearer",
+        ).toBe("no bearer");
+    });
+
+    it("2T-W2: a status 401 of an impersonating session marks the hashed administrator sid, so its pre-refusal cookie is refused on the next read", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "refused" }, 401);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const delegated = delegatedToken();
+        const now = Date.now();
+        const c0 = await sessionCookie({
+            ...ADMIN,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            imp_handoff_floor: now - 60_000,
+            impersonated_user_id: "target-1",
+        });
+        expect(
+            bearerOf(await proxyRead(c0), delegated),
+            "control: the status 401 read serves no bearer",
+        ).toBe("no bearer");
+        expect(
+            valkey.store.has(refusedKeyOf(ADMIN_SID)),
+            "2T-W2 the refusing read marks the administrator's sid",
+        ).toBe(true);
+
+        // The browser still holds C0 (a server read cannot write); the status read now fails transiently.
+        backend.mockImplementation(async () => json({ detail: "unavailable" }, 503));
+        resetImpersonationStatusForTests();
+        resetValidationMemoForTests();
+        backend.mockClear();
+        expect(
+            bearerOf(await proxyRead(c0), delegated),
+            "2T-W2 the next read of the pre-refusal cookie serves no bearer",
+        ).toBe("no bearer");
+        expect(pathsCalled(), "no Ops call with the refused bearer").toEqual([]);
+    });
+
+    it("2T-ORG: a sealed activeOrg handoff still replaces a cookie whose sid is marked refused (CHAOS-14882)", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            throw new Error(`unexpected call ${new URL(String(input)).pathname}`);
+        });
+        const now = Date.now();
+        valkey.store.set(refusedKeyOf(ADMIN_SID), now + 15 * 60 * 1000);
+        const c0 = await sessionCookie({
+            sub: "user-1",
+            id: "user-1",
+            org_id: "org-1",
+            role: "member",
+            is_superuser: false,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+        });
+        expect(await proxyRead(c0), "control: the marked sid names no user").toBeNull();
+        const handoff = await sealSessionHandoff(
+            "activeOrg",
+            {
+                access_token: mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) }),
+                refresh_token: "refresh-2",
+                expires_in: 1800,
+                sid: SUCCESSOR_SID,
+                user: { org_id: "org-2", role: "member" },
+            },
+            "user-1",
+        );
+        const after = await update(c0, handoff);
+        const session = await proxyRead(after);
+        expect(
+            { user: session?.user?.id, org: session?.user?.org_id },
+            "2T-ORG the confirm's handoff applies over the refused session",
+        ).toEqual({ user: "user-1", org: "org-2" });
+    });
+
+    it.each([
+        {
+            name: "B-200",
+            answerB: 200,
+            expected: { markedB: false, bearerB: "the delegated bearer" },
+        },
+        { name: "B-own-401", answerB: 401, expected: { markedB: true, bearerB: "no bearer" } },
+    ] as const)(
+        "SH-401 $name (review O1, r2 Q1): a status 401 of profile A's bearer, joined by profile B's read of the same superuser, sends B's own read with B's bearer, and B's own answer decides",
+        async ({ answerB, expected }) => {
+            // Two browser profiles of one superuser: two sessions, two bearers. Ops refuses A's bearer; B's own read
+            // answers answerB.
+            const bearerA = mint({ sid: ADMIN_SID, exp: inSeconds(1800) });
+            const bearerB = mint({ sid: PROFILE_B_SID, exp: inSeconds(1800) });
+            let releaseA!: () => void;
+            const aHeld = new Promise<void>((resolve) => (releaseA = resolve));
+            let aAnswered = false;
+            // Each status read by the bearer it sent (named, never printed), and for B whether A's 401 came first.
+            const statusReads: { bearer: string; afterA401?: boolean }[] = [];
+            backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+                const path = new URL(String(input)).pathname;
+                if (path !== "/api/v1/admin/impersonate/status") {
+                    throw new Error(`unexpected call ${path}`);
+                }
+                const authorization = new Headers(init?.headers).get("authorization");
+                if (authorization === `Bearer ${bearerA}`) {
+                    statusReads.push({ bearer: "A" });
+                    await aHeld;
+                    aAnswered = true;
+                    return json({ detail: "refused" }, 401);
+                }
+                statusReads.push({
+                    bearer: authorization === `Bearer ${bearerB}` ? "B" : "another bearer",
+                    afterA401: aAnswered,
+                });
+                if (answerB === 401) return json({ detail: "refused" }, 401);
+                return json(
+                    { is_impersonating: true, target_user_id: "target-1", target_org_id: "org-2" },
+                    200,
+                );
+            });
+            const now = Date.now();
+            const delegated = delegatedToken();
+            const profile = (access: string) =>
+                sessionCookie({
+                    ...ADMIN,
+                    access_token: access,
+                    refresh_token: "refresh-admin-1",
+                    expires_at: now + 60 * 60 * 1000,
+                    last_validated: now,
+                    imp_access_token: delegated,
+                    imp_expires_at: now + 10 * 60 * 1000,
+                    imp_handoff_floor: now - 60_000,
+                    impersonated_user_id: "target-1",
+                    impersonated_org_id: "org-2",
+                });
+            const [cA, cB] = await Promise.all([profile(bearerA), profile(bearerB)]);
+
+            const readA = proxyRead(cA);
+            await vi.waitFor(() => expect(backend).toHaveBeenCalledTimes(1));
+            // B's read reaches the status read while A's is in flight (no fresh status is kept).
+            const readB = proxyRead(cB);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            expect(
+                statusReads,
+                "control: B joined A's read in flight (no read of its own yet)",
+            ).toEqual([{ bearer: "A" }]);
+            releaseA();
+            const [sessionA, sessionB] = await Promise.all([readA, readB]);
+            expect(
+                bearerOf(sessionA, delegated),
+                "control: A's refused read serves no bearer",
+            ).toBe("no bearer");
+            expect(
+                statusReads,
+                "SH-401 after A's 401, B sends its own status read with B's Authorization header",
+            ).toEqual([{ bearer: "A" }, { bearer: "B", afterA401: true }]);
+            expect(
+                {
+                    markedB: valkey.store.has(refusedKeyOf(PROFILE_B_SID)),
+                    bearerB: bearerOf(sessionB, delegated),
+                },
+                "SH-401 B's own status answer alone decides B's session",
+            ).toEqual(expected);
+        },
+    );
+
+    it("ONB-REF (review O3): a sealed onboardComplete handoff over a cookie whose sid is marked refused names the user with the new pair", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            throw new Error(`unexpected call ${new URL(String(input)).pathname}`);
+        });
+        const now = Date.now();
+        valkey.store.set(refusedKeyOf(ADMIN_SID), now + 15 * 60 * 1000);
+        const c0 = await sessionCookie({
+            sub: "user-1",
+            id: "user-1",
+            org_id: "org-1",
+            role: "member",
+            is_superuser: false,
+            needs_onboarding: true,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+        });
+        expect(await proxyRead(c0), "control: the marked sid names no user").toBeNull();
+        const handoff = await sealSessionHandoff(
+            "onboardComplete",
+            {
+                access_token: mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) }),
+                refresh_token: "refresh-2",
+                org_id: "org-2",
+                role: "owner",
+                expires_in: 1800,
+            },
+            "user-1",
+        );
+        const after = await update(c0, handoff);
+        const session = await proxyRead(after);
+        expect(
+            { user: session?.user?.id ?? "none", org: session?.user?.org_id ?? "none" },
+            "ONB-REF the onboarding handoff applies over the refused session",
+        ).toEqual({ user: "user-1", org: "org-2" });
+    });
+
+    it("PAIR-REF (review O2): a sealed activeOrg pair whose own sid is marked refused, applied over a live cookie, serves no session and calls no Ops", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            throw new Error(`unexpected call ${new URL(String(input)).pathname}`);
+        });
+        const now = Date.now();
+        // The destination session was refused after the handoff was sealed; the cookie's own sid is not marked.
+        valkey.store.set(refusedKeyOf(SUCCESSOR_SID), now + 15 * 60 * 1000);
+        const c0 = await sessionCookie({
+            sub: "user-1",
+            id: "user-1",
+            org_id: "org-1",
+            role: "member",
+            is_superuser: false,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+        });
+        const handoff = await sealSessionHandoff(
+            "activeOrg",
+            {
+                access_token: mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) }),
+                refresh_token: "refresh-2",
+                expires_in: 1800,
+                sid: SUCCESSOR_SID,
+                user: { org_id: "org-2", role: "member" },
+            },
+            "user-1",
+        );
+        const { csrfToken, csrfCookie } = await csrfFor(c0);
+        const res = await POST(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                method: "POST",
+                headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
+                body: JSON.stringify({ csrfToken, data: { sessionHandoff: handoff } }),
+            }),
+        );
+        const answer = (await res.json()) as { user?: { id?: string } } | null;
+        const written = await decodePair(writtenPair(res));
+        expect(
+            {
+                answered: answer?.user?.id ?? "none",
+                cookieBearer: written?.access_token ? "a bearer" : "no bearer",
+                calls: pathsCalled(),
+            },
+            "PAIR-REF the installed pair's refused sid is refused before the answer and any Ops call",
+        ).toEqual({ answered: "none", cookieBearer: "no bearer", calls: [] });
+    });
+});
+
+const PROFILE_B_SID = "ses_KKKKKKKKKKKKKKKKKKKKKQ";
+const refusedKeyOf = (sid: string) =>
+    `web:session-refused:${createHash("sha256").update(sid).digest("hex")}`;
+
+describe("CHAOS-14956 review r2 Q2: a refused pair destination is refused before the impersonation step's network work", () => {
+    it.each([
+        { kind: "activeOrg", refresh: 429 },
+        { kind: "activeOrg", refresh: 503 },
+        { kind: "onboardComplete", refresh: 429 },
+        { kind: "onboardComplete", refresh: 503 },
+    ] as const)(
+        "PAIR-REF-EARLY $kind refresh $refresh: a sealed pair whose destination sid is marked refused, over an unmarked cookie with an expired delegation and a live administrator bearer near its end, names no user and calls Ops with no credential of the pair",
+        async ({ kind, refresh }) => {
+            const now = Date.now();
+            const pairAccess = mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) });
+            const pairRefresh = "refresh-pair-2";
+            // Every Ops call; a call of the pair = its access token in the Authorization header, or either pair
+            // token in the body (never printed).
+            const pairCalls: string[] = [];
+            backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+                const path = new URL(String(input)).pathname;
+                const authorization = new Headers(init?.headers).get("authorization") ?? "";
+                const body = typeof init?.body === "string" ? init.body : "";
+                if (
+                    authorization.includes(pairAccess) ||
+                    body.includes(pairAccess) ||
+                    body.includes(pairRefresh)
+                ) {
+                    pairCalls.push(path);
+                }
+                if (path === "/api/v1/auth/refresh") {
+                    return json({ detail: "busy" }, refresh);
+                }
+                if (path === "/api/v1/admin/impersonate/stop")
+                    return json({ status: "stopped" }, 200);
+                throw new Error(`unexpected call ${path}`);
+            });
+            // The destination session was refused after the handoff was sealed; the cookie's own sid is not marked.
+            valkey.store.set(refusedKeyOf(SUCCESSOR_SID), now + 15 * 60 * 1000);
+            const c0 = await sessionCookie({
+                ...ADMIN,
+                // A 30 min administrator token with 4 min left: live, inside the refresh skew.
+                access_token: mint({
+                    sid: ADMIN_SID,
+                    iat: inSeconds(-26 * 60),
+                    exp: inSeconds(4 * 60),
+                }),
+                refresh_token: "refresh-admin-1",
+                expires_at: now + 4 * 60 * 1000,
+                last_validated: now - 10_000,
+                // An expired delegation: the step refreshes the near bearer, then stops with it.
+                imp_access_token: delegatedToken(),
+                imp_expires_at: now - 1_000,
+                imp_handoff_floor: now - 60_000,
+                impersonated_user_id: "target-1",
+            });
+            const handoff = await sealSessionHandoff(
+                kind,
+                kind === "activeOrg"
+                    ? {
+                          access_token: pairAccess,
+                          refresh_token: pairRefresh,
+                          expires_in: 1800,
+                          sid: SUCCESSOR_SID,
+                          user: { org_id: "org-2", role: "member" },
+                      }
+                    : {
+                          access_token: pairAccess,
+                          refresh_token: pairRefresh,
+                          org_id: "org-2",
+                          role: "owner",
+                          expires_in: 1800,
+                      },
+                "admin-1",
+            );
+            const { csrfToken, csrfCookie } = await csrfFor(c0);
+            const res = await POST(
+                new NextRequest(`${ORIGIN}/api/auth/session`, {
+                    method: "POST",
+                    headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
+                    body: JSON.stringify({ csrfToken, data: { sessionHandoff: handoff } }),
+                }),
+            );
+            const answer = (await res.json()) as { user?: { id?: string } } | null;
+            expect(
+                { answered: answer?.user?.id ?? "none", pairCalls },
+                "PAIR-REF-EARLY the refused destination names no user and no Ops call carries the pair",
+            ).toEqual({ answered: "none", pairCalls: [] });
+        },
+    );
 });
