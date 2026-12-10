@@ -127,8 +127,8 @@ describe("CHAOS-14956: a refusal computed by a server read is kept server-side",
         backend.mockClear();
         const second = await GET();
         expect(
-            { status: second.status, orgCall: paths().includes("/api/v1/auth/me/organizations") },
-            "OR the next organizations read of the refused cookie is refused, with no Ops call with its bearer",
-        ).toEqual({ status: 401, orgCall: false });
+            { status: second.status, opsCalls: paths() },
+            "OR the next organizations read of the refused cookie is refused, with no Ops call at all",
+        ).toEqual({ status: 401, opsCalls: [] });
     });
 });

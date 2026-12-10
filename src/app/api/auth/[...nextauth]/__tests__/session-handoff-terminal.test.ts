@@ -27,7 +27,7 @@ vi.stubEnv("AUTH_ACCESS_TOKEN_ISSUER", ISSUER);
 const valkey = vi.hoisted(() => ({
     store: new Map<string, number>(),
     // A test hook called after each exists() answer (R5-a arms its boundary clock at the supersede check).
-    onExists: undefined as ((key: string) => void) | undefined,
+    onExists: undefined as ((key: string) => void | Promise<void>) | undefined,
 }));
 vi.mock("@/lib/redis", () => {
     const client = {
@@ -38,7 +38,7 @@ vi.mock("@/lib/redis", () => {
         },
         async exists(key: string) {
             const hit = (valkey.store.get(key) ?? 0) > Date.now() ? 1 : 0;
-            valkey.onExists?.(key);
+            await valkey.onExists?.(key);
             return hit;
         },
     };
@@ -1291,7 +1291,7 @@ describe("Astra round web-2156 r7: a held read writes no session cookie of any k
 });
 
 describe("CHAOS-14956: a validation refusal is kept server-side", () => {
-    it("2T-RED: a start-handoff POST answered 503 that carries the pre-refusal cookie and lands last serves no delegated bearer", async () => {
+    it("2T-RED: a start-handoff POST held after its guard while tab A's validation refuses the session answers 503 with the pre-refusal cookie, and the replay of that cookie serves no delegated bearer", async () => {
         // The backend refuses the administrator session once, then is flaky (every later validate answers 503).
         let validates = 0;
         backend.mockImplementation(async (input: RequestInfo | URL) => {
@@ -1329,26 +1329,60 @@ describe("CHAOS-14956: a validation refusal is kept server-side", () => {
             "admin-1",
         );
         const jar = await sealedChunks(preRefusal);
-
-        // Tab A: the validation is due and the backend refuses: A writes the dead token.
         vi.setSystemTime(t0 + 1_000);
-        const a = await sessionGet(c0);
-        expect(
-            (await decodePair(writtenPair(a)))?.error,
-            "control: tab A's read writes the refused session",
-        ).toBe("user_invalid");
-        applySetCookies(jar, a.headers.getSetCookie());
-
-        // Tab B was left with C0: its start-handoff update (consume 503) lands last.
-        vi.setSystemTime(t0 + 2_000);
         const { csrfToken, csrfCookie } = await csrfFor(c0);
-        const b = await POST(
+
+        // Tab B: its start-handoff update asks the refusal record before any mark exists, and is held right there.
+        let guardedB!: () => void;
+        const bGuarded = new Promise<void>((resolve) => (guardedB = resolve));
+        let releaseB!: () => void;
+        const bReleased = new Promise<void>((resolve) => (releaseB = resolve));
+        valkey.onExists = async (key) => {
+            if (key !== refusedKeyOf(ADMIN_SID)) return;
+            valkey.onExists = undefined;
+            guardedB();
+            await bReleased;
+        };
+        const bPending = POST(
             new NextRequest(`${ORIGIN}/api/auth/session`, {
                 method: "POST",
                 headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
                 body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
             }),
         );
+        await bGuarded;
+
+        // Tab A: the validation is due and the backend refuses: A marks the sid and writes the dead token.
+        const a = await sessionGet(c0);
+        expect(
+            {
+                error: (await decodePair(writtenPair(a)))?.error,
+                marked: valkey.store.has(refusedKeyOf(ADMIN_SID)),
+            },
+            "control: tab A's read marks the sid and writes the refused session",
+        ).toEqual({ error: "user_invalid", marked: true });
+        applySetCookies(jar, a.headers.getSetCookie());
+
+        // Tab B runs on (another pod: A's in-process memo is not there); its consume answers 503 and it lands last.
+        resetValidationMemoForTests();
+        releaseB();
+        const b = await bPending;
+        const written = await decodePair(writtenPair(b));
+        expect(
+            {
+                status: b.status,
+                adminBearer: written?.access_token === preRefusal.access_token,
+                delegatedBearer: written?.imp_access_token === delegated,
+                error: written?.error,
+            },
+            "2T tab B passed the guard before the mark: it answers 503 and writes the pre-refusal cookie",
+        ).toEqual({
+            status: 503,
+            adminBearer: true,
+            delegatedBearer: true,
+            // Not a refusal: the consume failed (cleared on the next read, clearHandoffUnconfirmed).
+            error: "impersonation_handoff_unconfirmed",
+        });
         applySetCookies(jar, b.headers.getSetCookie());
 
         // The next read lands on another pod: only a server-side record can know of the refusal.
