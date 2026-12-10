@@ -233,7 +233,9 @@ mark (the same guard, the two checks run in parallel) refuses a cookie of a mark
 cleared, so the org switch's confirm (CHAOS-14882) still applies its handoff over it. The dead token keeps the refused
 credential's `sid`, so the 14884 hold asks that session, never an older `sid` the cookie kept. A pair handoff
 (`activeOrg`, `onboardComplete`) installed over a refused cookie clears its `user_invalid`; the installed pair's own
-`sid` is then asked, before any Ops call or session answer uses it, and a marked one is refused the same way. A sign-in is not checked, and a dead
+`sid` is then asked, before any Ops call or session answer uses it, and a marked one is refused the same way. The sealed
+pair's destination `sid` is asked first, before the impersonation step's refresh or stop calls Ops: a marked one ends the
+session at once (dead token, delegation dropped), so no refresh outcome of that read replaces the refusal. A sign-in is not checked, and a dead
 token (no access token, no sid) makes no Valkey call. In-process backstop: the validation memo keeps a refused access token
 as refused until its signed `exp` (1 h when it has none). Not marked: `refresh_failed` (out of scope: a copy with a
 spent refresh token is refused by auth-service again, and a transient refresh answer drops the access token, so no bearer
@@ -242,7 +244,7 @@ backend refusal by a misrouted 401 is now sticky for that session id until the m
 (D6465): with Valkey down (no client, an error, or a call slower than 250 ms) nothing is marked or checked and a copy
 behaves as before; one warning per process per minute (`module: "session-refused"`, `unavailable_checks`). Guards:
 `src/app/api/auth/[...nextauth]/__tests__/session-handoff-terminal.test.ts` (2T-RED, 2T-W2, 2T-ORG, SH-401, ONB-REF,
-PAIR-REF), `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts` (HOLD-REF),
+PAIR-REF, PAIR-REF-EARLY), `src/app/api/auth/[...nextauth]/__tests__/session-supersede-hold.test.ts` (HOLD-REF),
 `src/app/api/auth/organizations/__tests__/refused-session.test.ts`, `src/lib/__tests__/sessionRefused.test.ts`.
 
 A client component that needs an authenticated Ops call uses a server action or a route handler,

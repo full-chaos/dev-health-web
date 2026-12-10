@@ -496,6 +496,26 @@ const nextAuth = NextAuth({
             // The impersonation state step runs first and resolves before any branch below can
             // return: an expired delegated token is stopped with a live administrator bearer
             // (refreshed here when needed); a refresh outcome it got is reused, not fetched again.
+            // CHAOS-14956: a sealed pair whose destination sid is refused ends the session before the step's refresh or stop
+            // calls Ops: a later refresh outcome would otherwise replace the refusal (the recheck below, at once).
+            const sealed =
+                trigger === "update"
+                    ? await openSessionHandoff(
+                          (session as { sessionHandoff?: unknown } | undefined)?.sessionHandoff,
+                          token.id as string | undefined,
+                      )
+                    : null;
+            const sealedSid =
+                sealed?.kind === "onboardComplete" || sealed?.kind === "activeOrg"
+                    ? sessionIdOf(sealed.pair as { access_token?: unknown })
+                    : undefined;
+            if (sealedSid && (await isSessionRefused(sealedSid))) {
+                refuseSession(token);
+                token.sid = sealedSid;
+                endImpersonationForRefusedSession(token);
+                markSessionChanged();
+                return token;
+            }
             const step = await resolveImpersonationStep(token, now, {
                 refresh: refreshAdmin,
                 applyRotated,
@@ -511,15 +531,7 @@ const nextAuth = NextAuth({
             // impersonation guard admits it.
             const handoff = admitPairWrite(
                 token,
-                trigger === "update"
-                    ? await confirmStartHandoff(
-                          token,
-                          await openSessionHandoff(
-                              (session as { sessionHandoff?: unknown } | undefined)?.sessionHandoff,
-                              token.id as string | undefined,
-                          ),
-                      )
-                    : null,
+                trigger === "update" ? await confirmStartHandoff(token, sealed) : null,
                 Boolean(user || account),
             );
             if (user) {
