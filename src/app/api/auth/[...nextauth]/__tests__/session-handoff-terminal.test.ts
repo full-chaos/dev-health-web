@@ -3,6 +3,7 @@
  * delegated (impersonation) token. A start handoff refused for want of an administrator bearer does not
  * replace the terminal error, and a validation refusal drops the delegated token with the administrator's.
  */
+import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { decode, encode } from "next-auth/jwt";
 import { NextRequest } from "next/server";
@@ -1358,4 +1359,85 @@ describe("CHAOS-14956: a validation refusal is kept server-side", () => {
             "2T the read after a 503 POST that wrote the pre-refusal cookie last serves no delegated bearer",
         ).toBe("no bearer");
     });
+
+    it("2T-W2: a status 401 of an impersonating session marks the hashed administrator sid, so its pre-refusal cookie is refused on the next read", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            const path = new URL(String(input)).pathname;
+            if (path === "/api/v1/admin/impersonate/status")
+                return json({ detail: "refused" }, 401);
+            throw new Error(`unexpected call ${path}`);
+        });
+        const delegated = delegatedToken();
+        const now = Date.now();
+        const c0 = await sessionCookie({
+            ...ADMIN,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-admin-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+            imp_access_token: delegated,
+            imp_expires_at: now + 10 * 60 * 1000,
+            imp_handoff_floor: now - 60_000,
+            impersonated_user_id: "target-1",
+        });
+        expect(
+            bearerOf(await proxyRead(c0), delegated),
+            "control: the status 401 read serves no bearer",
+        ).toBe("no bearer");
+        expect(
+            valkey.store.has(refusedKeyOf(ADMIN_SID)),
+            "2T-W2 the refusing read marks the administrator's sid",
+        ).toBe(true);
+
+        // The browser still holds C0 (a server read cannot write); the status read now fails transiently.
+        backend.mockImplementation(async () => json({ detail: "unavailable" }, 503));
+        resetImpersonationStatusForTests();
+        resetValidationMemoForTests();
+        backend.mockClear();
+        expect(
+            bearerOf(await proxyRead(c0), delegated),
+            "2T-W2 the next read of the pre-refusal cookie serves no bearer",
+        ).toBe("no bearer");
+        expect(pathsCalled(), "no Ops call with the refused bearer").toEqual([]);
+    });
+
+    it("2T-ORG: a sealed activeOrg handoff still replaces a cookie whose sid is marked refused (CHAOS-14882)", async () => {
+        backend.mockImplementation(async (input: RequestInfo | URL) => {
+            throw new Error(`unexpected call ${new URL(String(input)).pathname}`);
+        });
+        const now = Date.now();
+        valkey.store.set(refusedKeyOf(ADMIN_SID), now + 15 * 60 * 1000);
+        const c0 = await sessionCookie({
+            sub: "user-1",
+            id: "user-1",
+            org_id: "org-1",
+            role: "member",
+            is_superuser: false,
+            access_token: mint({ sid: ADMIN_SID, exp: inSeconds(1800) }),
+            refresh_token: "refresh-1",
+            expires_at: now + 60 * 60 * 1000,
+            last_validated: now,
+        });
+        expect(await proxyRead(c0), "control: the marked sid names no user").toBeNull();
+        const handoff = await sealSessionHandoff(
+            "activeOrg",
+            {
+                access_token: mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) }),
+                refresh_token: "refresh-2",
+                expires_in: 1800,
+                sid: SUCCESSOR_SID,
+                user: { org_id: "org-2", role: "member" },
+            },
+            "user-1",
+        );
+        const after = await update(c0, handoff);
+        const session = await proxyRead(after);
+        expect(
+            { user: session?.user?.id, org: session?.user?.org_id },
+            "2T-ORG the confirm's handoff applies over the refused session",
+        ).toEqual({ user: "user-1", org: "org-2" });
+    });
 });
+
+const refusedKeyOf = (sid: string) =>
+    `web:session-refused:${createHash("sha256").update(sid).digest("hex")}`;

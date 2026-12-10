@@ -73,11 +73,13 @@ let GET: Route;
 let POST: Route;
 let seal: typeof import("@/lib/auth").sealSessionHandoff;
 let auth: typeof import("@/lib/auth").auth;
+let resetValidationMemoForTests: () => void;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
     ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
     ({ sealSessionHandoff: seal, auth } = await import("@/lib/auth"));
+    ({ resetValidationMemoForTests } = await import("@/lib/authValidationMemo"));
 }, 120_000);
 
 afterAll(() => {
@@ -90,6 +92,8 @@ beforeEach(() => {
     valkey.store.clear();
     valkey.checks = 0;
     backend.mockReset();
+    // CHAOS-14956: a refused access token stays in the process memo until its exp; tokens minted in one second are equal.
+    resetValidationMemoForTests();
 });
 
 afterEach(() => {

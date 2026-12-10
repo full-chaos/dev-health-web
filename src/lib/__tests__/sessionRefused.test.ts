@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JWT } from "next-auth/jwt";
 
+import { processMemo } from "@/lib/processMemo";
 import { ENDED_TTL_SECONDS } from "@/lib/sessionTiming";
 import { mint } from "@/test/eddsaAnswer";
 import { supersedeValkey } from "@/test/supersedeValkey";
@@ -19,12 +20,13 @@ const TAIL_SECONDS = 15 * 60;
 const { valkey } = vi.hoisted(() => ({ valkey: { current: undefined as unknown } }));
 vi.mock("@/lib/redis", () => ({ getRedis: async () => valkey.current }));
 vi.mock("@/lib/origin", () => ({ getBackendUrl: () => "http://backend.test" }));
+const { warns } = vi.hoisted(() => ({ warns: [] as unknown[][] }));
 vi.mock("@/lib/logger", () => {
     const child = (): Record<string, unknown> => ({
         trace: vi.fn(),
         debug: vi.fn(),
         info: vi.fn(),
-        warn: vi.fn(),
+        warn: (...args: unknown[]) => warns.push(args),
         error: vi.fn(),
         fatal: vi.fn(),
         child,
@@ -53,6 +55,10 @@ beforeEach(() => {
     fake = supersedeValkey();
     valkey.current = fake.client;
     resetValidationMemoForTests();
+    warns.length = 0;
+    // The refusal record warning window lives per process (src/lib/sessionRefused.ts).
+    processMemo<number>("sessionRefusedWarn").delete("lastWarnAt");
+    processMemo<number>("sessionRefusedWarn").delete("unavailableChecks");
 });
 
 afterEach(() => {
@@ -115,5 +121,57 @@ describe("CHAOS-14956 F2: the refusal mark's EX value", () => {
             await refuseAndReadEx(accessWith({ sid: SID })),
             "TTL-NOEXP the 15 min part only",
         ).toBe(TAIL_SECONDS);
+    });
+});
+
+describe("CHAOS-14956 F1: the refusal record fails open with a throttled WARN, as the sign-out mark", () => {
+    const refusedWarns = () =>
+        warns.filter((args) => (args[0] as { module?: unknown }).module === "session-refused");
+
+    it("FO-1: no Valkey client: the refusal still ends this read, nothing is marked, the check answers false, one WARN", async () => {
+        valkey.current = null;
+        const { isSessionRefused } = await import("@/lib/sessionRefused");
+        const token: JWT = {
+            id: "user-1",
+            access_token: mint({ sid: SID }),
+            refresh_token: "refresh-1",
+        };
+        await applyBackendValidationMemo(token, Date.now());
+        expect(token.error, "the read that got the refusal still ends").toBe("user_invalid");
+        expect(await isSessionRefused(SID), "unknown is not refused").toBe(false);
+        expect(refusedWarns().map((args) => args[0])).toEqual([
+            {
+                module: "session-refused",
+                operation: "mark",
+                reason: "no_client",
+                unavailable_checks: 0,
+            },
+        ]);
+    });
+
+    it("FO-2: an EXISTS that throws answers false; a SET that throws does not throw", async () => {
+        valkey.current = {
+            set: async () => {
+                throw new Error("valkey down");
+            },
+            exists: async () => {
+                throw new Error("valkey down");
+            },
+        };
+        const { isSessionRefused, markSessionRefused } = await import("@/lib/sessionRefused");
+        await expect(markSessionRefused(mint({ sid: SID }), Date.now())).resolves.toBeUndefined();
+        expect(await isSessionRefused(SID)).toBe(false);
+        expect(refusedWarns().length, "one WARN per window").toBe(1);
+    });
+
+    it("FO-3: a token with no sid is never asked (no Valkey call)", async () => {
+        let calls = 0;
+        valkey.current = {
+            set: async () => (calls += 1),
+            exists: async () => (calls += 1),
+        };
+        const { isSessionRefused } = await import("@/lib/sessionRefused");
+        expect(await isSessionRefused(undefined)).toBe(false);
+        expect(calls).toBe(0);
     });
 });

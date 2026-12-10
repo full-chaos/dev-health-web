@@ -5,12 +5,15 @@ import { getBackendUrl } from "@/lib/origin";
 import { processMemo } from "@/lib/processMemo";
 import { withDeadline } from "@/lib/serverDeadline";
 import { deadlineFetch } from "@/lib/serverDeadline";
+import { accessExpSecondsOf, markSessionRefused } from "@/lib/sessionRefused";
 import { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS } from "@/lib/sessionTiming";
 
 // The interval and the cap live in sessionTiming.ts: the sign-out mark's life is derived from them (CHAOS-14948).
 export { VALIDATION_BACKOFF_CAP_MS, VALIDATION_INTERVAL_MS };
 const VALIDATION_BACKOFF_BASE_MS = 60 * 1000;
 const VALIDATION_BACKOFF_FLOOR_MS = 5 * 1000;
+// A refused access token with no signed exp keeps its memo entry this long (CHAOS-14956).
+const INVALID_MEMO_FALLBACK_MS = 60 * 60 * 1000;
 
 type ValidationOutcome =
     | { readonly kind: "valid"; readonly checkedAt: number }
@@ -20,7 +23,8 @@ type ValidationOutcome =
 type ValidationMemoEntry =
     | { readonly kind: "inFlight"; readonly promise: Promise<ValidationOutcome> }
     | { readonly kind: "valid"; readonly validUntil: number; readonly checkedAt: number }
-    | { readonly kind: "transient"; readonly retryAfter: number; readonly failures: number };
+    | { readonly kind: "transient"; readonly retryAfter: number; readonly failures: number }
+    | { readonly kind: "invalid"; readonly until: number };
 
 // One Map per process, not per bundle: the proxy, the page render and the route handlers share it.
 const validationMemo = processMemo<ValidationMemoEntry>("authValidationMemo");
@@ -45,6 +49,13 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
             retryAfter: memoized.retryAfter,
             failures: memoized.failures,
         });
+        return;
+    }
+
+    // CHAOS-14956: a refused access token stays refused in this process until its signed exp (an in-process backstop of
+    // the Valkey refusal mark: a copy of the pre-refusal cookie is not validated again here).
+    if (memoized?.kind === "invalid" && memoized.until > now) {
+        applyValidationOutcome(token, { kind: "invalid" });
         return;
     }
 
@@ -77,7 +88,14 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
             failures: outcome.failures,
         });
     } else {
-        validationMemo.delete(memoKey);
+        const exp = accessExpSecondsOf(accessToken);
+        validationMemo.set(memoKey, {
+            kind: "invalid",
+            until: exp === undefined ? now + INVALID_MEMO_FALLBACK_MS : exp * 1000,
+        });
+        // CHAOS-14956: only the read that made the call records the refusal (the waiters share its answer), before it
+        // answers: a read of a copy of the pre-refusal cookie, on any pod, is refused (auth.ts read guards).
+        await markSessionRefused(accessToken, now);
     }
 
     applyValidationOutcome(token, outcome);
