@@ -1473,61 +1473,92 @@ describe("CHAOS-14956: a validation refusal is kept server-side", () => {
         ).toEqual({ user: "user-1", org: "org-2" });
     });
 
-    it("SH-401 (review O1): a status 401 of profile A's bearer, joined by profile B's read of the same superuser, marks nothing for B", async () => {
-        // Two browser profiles of one superuser: two sessions, two bearers. Ops refuses A's bearer only.
-        const bearerA = mint({ sid: ADMIN_SID, exp: inSeconds(1800) });
-        const bearerB = mint({ sid: PROFILE_B_SID, exp: inSeconds(1800) });
-        let releaseA!: () => void;
-        const aHeld = new Promise<void>((resolve) => (releaseA = resolve));
-        backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-            const path = new URL(String(input)).pathname;
-            if (path !== "/api/v1/admin/impersonate/status") {
-                throw new Error(`unexpected call ${path}`);
-            }
-            if (new Headers(init?.headers).get("authorization") === `Bearer ${bearerA}`) {
-                await aHeld;
-                return json({ detail: "refused" }, 401);
-            }
-            return json(
-                { is_impersonating: true, target_user_id: "target-1", target_org_id: "org-2" },
-                200,
-            );
-        });
-        const now = Date.now();
-        const delegated = delegatedToken();
-        const profile = (access: string) =>
-            sessionCookie({
-                ...ADMIN,
-                access_token: access,
-                refresh_token: "refresh-admin-1",
-                expires_at: now + 60 * 60 * 1000,
-                last_validated: now,
-                imp_access_token: delegated,
-                imp_expires_at: now + 10 * 60 * 1000,
-                imp_handoff_floor: now - 60_000,
-                impersonated_user_id: "target-1",
-                impersonated_org_id: "org-2",
+    it.each([
+        {
+            name: "B-200",
+            answerB: 200,
+            expected: { markedB: false, bearerB: "the delegated bearer" },
+        },
+        { name: "B-own-401", answerB: 401, expected: { markedB: true, bearerB: "no bearer" } },
+    ] as const)(
+        "SH-401 $name (review O1, r2 Q1): a status 401 of profile A's bearer, joined by profile B's read of the same superuser, sends B's own read with B's bearer, and B's own answer decides",
+        async ({ answerB, expected }) => {
+            // Two browser profiles of one superuser: two sessions, two bearers. Ops refuses A's bearer; B's own read
+            // answers answerB.
+            const bearerA = mint({ sid: ADMIN_SID, exp: inSeconds(1800) });
+            const bearerB = mint({ sid: PROFILE_B_SID, exp: inSeconds(1800) });
+            let releaseA!: () => void;
+            const aHeld = new Promise<void>((resolve) => (releaseA = resolve));
+            let aAnswered = false;
+            // Each status read by the bearer it sent (named, never printed), and for B whether A's 401 came first.
+            const statusReads: { bearer: string; afterA401?: boolean }[] = [];
+            backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+                const path = new URL(String(input)).pathname;
+                if (path !== "/api/v1/admin/impersonate/status") {
+                    throw new Error(`unexpected call ${path}`);
+                }
+                const authorization = new Headers(init?.headers).get("authorization");
+                if (authorization === `Bearer ${bearerA}`) {
+                    statusReads.push({ bearer: "A" });
+                    await aHeld;
+                    aAnswered = true;
+                    return json({ detail: "refused" }, 401);
+                }
+                statusReads.push({
+                    bearer: authorization === `Bearer ${bearerB}` ? "B" : "another bearer",
+                    afterA401: aAnswered,
+                });
+                if (answerB === 401) return json({ detail: "refused" }, 401);
+                return json(
+                    { is_impersonating: true, target_user_id: "target-1", target_org_id: "org-2" },
+                    200,
+                );
             });
-        const [cA, cB] = await Promise.all([profile(bearerA), profile(bearerB)]);
+            const now = Date.now();
+            const delegated = delegatedToken();
+            const profile = (access: string) =>
+                sessionCookie({
+                    ...ADMIN,
+                    access_token: access,
+                    refresh_token: "refresh-admin-1",
+                    expires_at: now + 60 * 60 * 1000,
+                    last_validated: now,
+                    imp_access_token: delegated,
+                    imp_expires_at: now + 10 * 60 * 1000,
+                    imp_handoff_floor: now - 60_000,
+                    impersonated_user_id: "target-1",
+                    impersonated_org_id: "org-2",
+                });
+            const [cA, cB] = await Promise.all([profile(bearerA), profile(bearerB)]);
 
-        const readA = proxyRead(cA);
-        await vi.waitFor(() => expect(backend).toHaveBeenCalledTimes(1));
-        // B's read reaches the status read while A's is in flight (no fresh status is kept).
-        const readB = proxyRead(cB);
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        releaseA();
-        const [sessionA, sessionB] = await Promise.all([readA, readB]);
-        expect(bearerOf(sessionA, delegated), "control: A's refused read serves no bearer").toBe(
-            "no bearer",
-        );
-        expect(
-            {
-                markedB: valkey.store.has(refusedKeyOf(PROFILE_B_SID)),
-                bearerB: bearerOf(sessionB, delegated),
-            },
-            "SH-401 a 401 of A's bearer neither marks nor ends B's session",
-        ).toEqual({ markedB: false, bearerB: "the delegated bearer" });
-    });
+            const readA = proxyRead(cA);
+            await vi.waitFor(() => expect(backend).toHaveBeenCalledTimes(1));
+            // B's read reaches the status read while A's is in flight (no fresh status is kept).
+            const readB = proxyRead(cB);
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            expect(
+                statusReads,
+                "control: B joined A's read in flight (no read of its own yet)",
+            ).toEqual([{ bearer: "A" }]);
+            releaseA();
+            const [sessionA, sessionB] = await Promise.all([readA, readB]);
+            expect(
+                bearerOf(sessionA, delegated),
+                "control: A's refused read serves no bearer",
+            ).toBe("no bearer");
+            expect(
+                statusReads,
+                "SH-401 after A's 401, B sends its own status read with B's Authorization header",
+            ).toEqual([{ bearer: "A" }, { bearer: "B", afterA401: true }]);
+            expect(
+                {
+                    markedB: valkey.store.has(refusedKeyOf(PROFILE_B_SID)),
+                    bearerB: bearerOf(sessionB, delegated),
+                },
+                "SH-401 B's own status answer alone decides B's session",
+            ).toEqual(expected);
+        },
+    );
 
     it("ONB-REF (review O3): a sealed onboardComplete handoff over a cookie whose sid is marked refused names the user with the new pair", async () => {
         backend.mockImplementation(async (input: RequestInfo | URL) => {
