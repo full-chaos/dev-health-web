@@ -1651,3 +1651,91 @@ describe("CHAOS-14956: a validation refusal is kept server-side", () => {
 const PROFILE_B_SID = "ses_KKKKKKKKKKKKKKKKKKKKKQ";
 const refusedKeyOf = (sid: string) =>
     `web:session-refused:${createHash("sha256").update(sid).digest("hex")}`;
+
+describe("CHAOS-14956 review r2 Q2: a refused pair destination is refused before the impersonation step's network work", () => {
+    it.each([
+        { kind: "activeOrg", refresh: 429 },
+        { kind: "activeOrg", refresh: 503 },
+        { kind: "onboardComplete", refresh: 429 },
+        { kind: "onboardComplete", refresh: 503 },
+    ] as const)(
+        "PAIR-REF-EARLY $kind refresh $refresh: a sealed pair whose destination sid is marked refused, over an unmarked cookie with an expired delegation and a live administrator bearer near its end, names no user and calls Ops with no credential of the pair",
+        async ({ kind, refresh }) => {
+            const now = Date.now();
+            const pairAccess = mint({ sid: SUCCESSOR_SID, exp: inSeconds(1800) });
+            const pairRefresh = "refresh-pair-2";
+            // Every Ops call; a call of the pair = its access token in the Authorization header, or either pair
+            // token in the body (never printed).
+            const pairCalls: string[] = [];
+            backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+                const path = new URL(String(input)).pathname;
+                const authorization = new Headers(init?.headers).get("authorization") ?? "";
+                const body = typeof init?.body === "string" ? init.body : "";
+                if (
+                    authorization.includes(pairAccess) ||
+                    body.includes(pairAccess) ||
+                    body.includes(pairRefresh)
+                ) {
+                    pairCalls.push(path);
+                }
+                if (path === "/api/v1/auth/refresh") {
+                    return json({ detail: "busy" }, refresh);
+                }
+                if (path === "/api/v1/admin/impersonate/stop")
+                    return json({ status: "stopped" }, 200);
+                throw new Error(`unexpected call ${path}`);
+            });
+            // The destination session was refused after the handoff was sealed; the cookie's own sid is not marked.
+            valkey.store.set(refusedKeyOf(SUCCESSOR_SID), now + 15 * 60 * 1000);
+            const c0 = await sessionCookie({
+                ...ADMIN,
+                // A 30 min administrator token with 4 min left: live, inside the refresh skew.
+                access_token: mint({
+                    sid: ADMIN_SID,
+                    iat: inSeconds(-26 * 60),
+                    exp: inSeconds(4 * 60),
+                }),
+                refresh_token: "refresh-admin-1",
+                expires_at: now + 4 * 60 * 1000,
+                last_validated: now - 10_000,
+                // An expired delegation: the step refreshes the near bearer, then stops with it.
+                imp_access_token: delegatedToken(),
+                imp_expires_at: now - 1_000,
+                imp_handoff_floor: now - 60_000,
+                impersonated_user_id: "target-1",
+            });
+            const handoff = await sealSessionHandoff(
+                kind,
+                kind === "activeOrg"
+                    ? {
+                          access_token: pairAccess,
+                          refresh_token: pairRefresh,
+                          expires_in: 1800,
+                          sid: SUCCESSOR_SID,
+                          user: { org_id: "org-2", role: "member" },
+                      }
+                    : {
+                          access_token: pairAccess,
+                          refresh_token: pairRefresh,
+                          org_id: "org-2",
+                          role: "owner",
+                          expires_in: 1800,
+                      },
+                "admin-1",
+            );
+            const { csrfToken, csrfCookie } = await csrfFor(c0);
+            const res = await POST(
+                new NextRequest(`${ORIGIN}/api/auth/session`, {
+                    method: "POST",
+                    headers: { cookie: `${c0}; ${csrfCookie}`, "content-type": "application/json" },
+                    body: JSON.stringify({ csrfToken, data: { sessionHandoff: handoff } }),
+                }),
+            );
+            const answer = (await res.json()) as { user?: { id?: string } } | null;
+            expect(
+                { answered: answer?.user?.id ?? "none", pairCalls },
+                "PAIR-REF-EARLY the refused destination names no user and no Ops call carries the pair",
+            ).toEqual({ answered: "none", pairCalls: [] });
+        },
+    );
+});
