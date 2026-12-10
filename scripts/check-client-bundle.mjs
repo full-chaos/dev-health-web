@@ -51,6 +51,7 @@ export const SERVER_ONLY_MODULES = [
     { file: "src/lib/authValidationMemo.ts", markers: ["authValidationMemo"] },
     { file: "src/lib/authBrowserSession.ts", markers: ["unsupported_session_update"] },
     { file: "src/lib/impersonationStatusMemo.ts", markers: ["impersonationStatusShared"] },
+    { file: "src/lib/sessionRefused.ts", markers: ["web:session-refused:"] },
     { file: "src/lib/serverEnv.server.ts", markers: ["TRUSTED_PROXY_HOPS"] },
     { file: "src/lib/acr/assertion.ts", markers: ["EdDSA"] },
     { file: "src/lib/acr/config.ts", markers: ["Agent Context Runtime is not configured."] },
