@@ -379,7 +379,9 @@ export type ImpersonationStep =
  * administrator bearer, never the delegated one. When the administrator token is missing, expired
  * or near its end, its pair is refreshed here first; a rotated pair is written at once, any other
  * outcome is handed back (`refreshed`) for the callback's own refresh branches, which then do not
- * call again. With no live bearer the session ends. Never throws.
+ * call again. With no live bearer the session ends, unless the refresh answer was transient (429, 5xx, a call
+ * failure, CHAOS-14962): then the delegation and the refresh token are kept, no bearer is served, and the callback's
+ * own transient arm sets the error and the back-off, so the read after it retries. Never throws.
  */
 export async function resolveImpersonationStep(
     token: JWT,
@@ -418,6 +420,8 @@ export async function resolveImpersonationStep(
         }
     }
     if (!live) {
+        // CHAOS-14962: never drop the refresh token on a transient refresh answer (the CHAOS-14946 rule).
+        if (refreshed && refreshed.kind !== "terminal") return { kind: "kept", refreshed };
         await endImpersonationForSignOut(token, now);
         token.access_token = undefined;
         token.refresh_token = undefined;
