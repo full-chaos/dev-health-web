@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,6 +11,8 @@ import plugin, {
 import {
     createGuardEslint,
     findStaleAllowlistEntries,
+    namesDesignLintHook,
+    pluginSourceProblems,
     lintForDesignHits,
     walkSrcFiles,
 } from "./design-lint-guard-helpers.mjs";
@@ -55,6 +58,25 @@ describe("allowlist entry form", () => {
     });
 
     it(
+        "one entry hides one hit: two hits on its line leave one",
+        async () => {
+            const eslint = createGuardEslint(root);
+            const two = 'export const a = "bg-red-500 text-blue-600";';
+            setAllowlistOverrideForTests({});
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toHaveLength(
+                2,
+            );
+            setAllowlistOverrideForTests({ [RULE]: [entry({ line: 1 })] });
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toHaveLength(
+                1,
+            );
+            setAllowlistOverrideForTests({ [RULE]: [entry({ line: 1 }), entry({ line: 1 })] });
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toEqual([]);
+        },
+        BUDGET_MS,
+    );
+
+    it(
         "a well-formed entry hides only the hit on its line",
         async () => {
             const eslint = createGuardEslint(root);
@@ -69,6 +91,24 @@ describe("allowlist entry form", () => {
 });
 
 describe("stale allowlist entry", () => {
+    it(
+        "a spare second entry for a line with one hit is stale",
+        async () => {
+            setAllowlistOverrideForTests({});
+            const hits = await lintForDesignHits(createGuardEslint(root), [
+                { filePath: PROBE, text: HIT },
+            ]);
+            expect(hits).toHaveLength(1);
+            const result = findStaleAllowlistEntries(
+                { [RULE]: [entry({ line: 1 }), entry({ line: 1 })] },
+                hits,
+                root,
+            );
+            expect(result.map((r) => `${r.rule}:${r.index}`)).toEqual([`${RULE}:1`]);
+        },
+        BUDGET_MS,
+    );
+
     it(
         "an entry that matches no hit is reported",
         async () => {
@@ -112,13 +152,47 @@ describe("stale allowlist entry", () => {
 });
 
 describe("allowlist source", () => {
-    it("the plugin and eslint.config.mjs read no allowlist env var", () => {
-        for (const file of ["eslint-plugin-design-lint/index.mjs", "eslint.config.mjs"]) {
-            const source = readFileSync(join(root, file), "utf8");
-            expect(
-                source.match(/process\.env[^\n]*allowlist|ALLOWLIST[^\n]*process\.env/giu),
-            ).toBeNull();
-            expect(source).not.toMatch(/DESIGN_LINT_ALLOWLIST/u);
+    const PLUGIN = "eslint-plugin-design-lint/index.mjs";
+    const planted =
+        'import { setAllowlistOverrideForTests } from "./eslint-plugin-design-lint/index.mjs";';
+
+    it("the matcher sees a non-test file that names the hook or its key (control)", () => {
+        expect(namesDesignLintHook("eslint.config.mjs", planted)).toBe(true);
+        expect(namesDesignLintHook("ci/run_tests.sh", "node --import=" + planted)).toBe(true);
+        expect(
+            namesDesignLintHook("Dockerfile", "ENV X=design-lint.allowlistOverrideForTests"),
+        ).toBe(true);
+        expect(namesDesignLintHook("scripts/__tests__/other-helper.mjs", planted)).toBe(true);
+        expect(namesDesignLintHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
+        expect(namesDesignLintHook("docs/design-lint.md", planted)).toBe(false);
+        expect(namesDesignLintHook(PLUGIN, planted)).toBe(false);
+    });
+
+    it("no tracked text file outside the test files, the docs and the plugin names the hook or its key", () => {
+        const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
+            .split("\0")
+            .filter(Boolean);
+        expect(files.length).toBeGreaterThan(100);
+        const offenders = files.filter((file) => {
+            const full = join(root, file);
+            if (!existsSync(full)) return false;
+            const text = readFileSync(full, "utf8");
+            if (text.includes("\0")) return false;
+            return namesDesignLintHook(file, text);
+        });
+        expect(offenders).toEqual([]);
+    });
+
+    it("the plugin check sees the planted variants (control)", () => {
+        const source = readFileSync(join(root, PLUGIN), "utf8");
+        expect(pluginSourceProblems(source)).toEqual([]);
+        const variants = [
+            'import { env } from "node:process";',
+            "globalThis[OVERRIDE_KEY] ??= {};",
+            "Reflect.set(globalThis, OVERRIDE_KEY, {});",
+        ];
+        for (const variant of variants) {
+            expect(pluginSourceProblems(`${source}\n${variant}\n`)).not.toEqual([]);
         }
     });
 });

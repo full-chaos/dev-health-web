@@ -133,10 +133,27 @@ export function allowlistEntryMatches(entry, relFile, line) {
     return entry.line === line && globToRegExp(entry.file).test(relFile);
 }
 
-function isAllowlisted(ruleName, filename, line) {
+// One entry hides one hit of its rule on its line per file per rule run.
+function isAllowlisted(ruleName, filename, line, used) {
     const entries = loadAllowlist()[ruleName] ?? [];
     const rel = relativeFile(filename);
-    return entries.some((entry) => allowlistEntryMatches(entry, rel, line));
+    const index = entries.findIndex(
+        (entry, i) => !used.has(i) && allowlistEntryMatches(entry, rel, line),
+    );
+    if (index === -1) return false;
+    used.add(index);
+    return true;
+}
+
+const usedEntriesByContext = new WeakMap();
+
+function usedEntries(context) {
+    let used = usedEntriesByContext.get(context);
+    if (!used) {
+        used = new Set();
+        usedEntriesByContext.set(context, used);
+    }
+    return used;
 }
 
 function hasDisableNextLine(sourceCode, ruleName, line) {
@@ -154,7 +171,8 @@ function shouldSkip(context, ruleName, node) {
     const line = node.loc?.start?.line ?? 1;
     const filename = context.filename ?? sourceCode.getFilename?.() ?? "";
     return (
-        hasDisableNextLine(sourceCode, ruleName, line) || isAllowlisted(ruleName, filename, line)
+        hasDisableNextLine(sourceCode, ruleName, line) ||
+        isAllowlisted(ruleName, filename, line, usedEntries(context))
     );
 }
 
@@ -278,6 +296,7 @@ function sourceMatchRule({ ruleName, re, description, found, anyToken = false })
                         return null;
                     };
                     const hitLines = new Set();
+                    const used = new Set();
                     const { comments, disabledLines } = disableComments(sourceCode, disableRe);
                     for (const match of sourceCode.text.matchAll(re)) {
                         const token = tokenAt(match.index + match[0].length - 1);
@@ -289,7 +308,7 @@ function sourceMatchRule({ ruleName, re, description, found, anyToken = false })
                         hitLines.add(start.line);
                         if (
                             disabledLines.delete(start.line) ||
-                            isAllowlisted(ruleName, filename, start.line)
+                            isAllowlisted(ruleName, filename, start.line, used)
                         )
                             continue;
                         context.report({
@@ -349,6 +368,7 @@ const rules = {
             return {
                 "Program:exit"() {
                     const hitLines = new Set();
+                    const used = new Set();
                     const { comments, disabledLines } = disableComments(
                         sourceCode,
                         DISABLE_PALETTE_RE,
@@ -362,7 +382,7 @@ const rules = {
                             hitLines.add(start.line);
                             if (
                                 disabledLines.delete(start.line) ||
-                                isAllowlisted(ruleName, filename, start.line)
+                                isAllowlisted(ruleName, filename, start.line, used)
                             )
                                 continue;
                             context.report({
