@@ -349,6 +349,7 @@ export async function proxy(request: NextRequest) {
     // is the invite link.
     if (
         pathname.startsWith("/acr/authorize") ||
+        pathname === "/oauth/consent" ||
         pathname === ACR_CALLBACK_PATH ||
         pathname === "/accept-invite" ||
         carriesInviteCallback(request)

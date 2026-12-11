@@ -2563,6 +2563,48 @@ export const handlers = [
         });
     }),
 
+    // CHAOS-12260: ACP's POST /oauth/authorize (form-encoded request_id, action, csrf_token). One
+    // synthetic request id per page state; approve and deny answer a redirect_to on this mock's origin.
+    http.post("*/oauth/authorize", async ({ request }) => {
+        const form = new URLSearchParams(await request.text());
+        const id = form.get("request_id") ?? "";
+        const origin = new URL(request.url).origin;
+        const clients: Record<string, Record<string, unknown>> = {
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": {
+                client_id: "example-mcp-client",
+                client_name: "Example MCP Client",
+                client_class: "mcp",
+                first_party: false,
+                resource: "https://mcp.example.test/mcp",
+                audience: "acr-mcp",
+                scope: "acr:mcp",
+                csrf_token: "csrf-example-mcp",
+            },
+            "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb": {
+                client_id: "example-web-client",
+                client_name: "Example Web Client",
+                client_class: "browser",
+                first_party: true,
+                resource: "https://api.example.test/",
+                audience: "acr-api",
+                scope: "acr:api",
+                csrf_token: "csrf-example-web",
+            },
+        };
+        if (id === "cccccccc-cccc-4ccc-8ccc-cccccccccccc") {
+            return HttpResponse.json({ error: "refused" }, { status: 403 });
+        }
+        const client = clients[id];
+        if (client === undefined) return HttpResponse.json({ error: "invalid" }, { status: 400 });
+        const action = form.get("action");
+        if (action === "describe") return HttpResponse.json(client);
+        if (form.get("csrf_token") !== client["csrf_token"]) {
+            return HttpResponse.json({ error: "invalid" }, { status: 400 });
+        }
+        const outcome = action === "approve" ? "code=code-example" : "error=access_denied";
+        return HttpResponse.json({ redirect_to: `${origin}/health?${outcome}` });
+    }),
+
     http.post("*/api/v1/auth/switch-org", () =>
         HttpResponse.json<LoginResponseBody>({
             user: {
