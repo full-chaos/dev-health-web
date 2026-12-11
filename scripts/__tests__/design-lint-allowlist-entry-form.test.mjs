@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -53,6 +54,25 @@ describe("allowlist entry form", () => {
     it("a rule value that is not an array is refused", () => {
         expect(() => validateAllowlist({ [RULE]: {} })).toThrow(RULE);
     });
+
+    it(
+        "one entry hides one hit: two hits on its line leave one",
+        async () => {
+            const eslint = createGuardEslint(root);
+            const two = 'export const a = "bg-red-500 text-blue-600";';
+            setAllowlistOverrideForTests({});
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toHaveLength(
+                2,
+            );
+            setAllowlistOverrideForTests({ [RULE]: [entry({ line: 1 })] });
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toHaveLength(
+                1,
+            );
+            setAllowlistOverrideForTests({ [RULE]: [entry({ line: 1 }), entry({ line: 1 })] });
+            expect(await lintForDesignHits(eslint, [{ filePath: PROBE, text: two }])).toEqual([]);
+        },
+        BUDGET_MS,
+    );
 
     it(
         "a well-formed entry hides only the hit on its line",
@@ -112,13 +132,45 @@ describe("stale allowlist entry", () => {
 });
 
 describe("allowlist source", () => {
-    it("the plugin and eslint.config.mjs read no allowlist env var", () => {
-        for (const file of ["eslint-plugin-design-lint/index.mjs", "eslint.config.mjs"]) {
-            const source = readFileSync(join(root, file), "utf8");
-            expect(
-                source.match(/process\.env[^\n]*allowlist|ALLOWLIST[^\n]*process\.env/giu),
-            ).toBeNull();
-            expect(source).not.toMatch(/DESIGN_LINT_ALLOWLIST/u);
-        }
+    const HOOK_NAMES = /setAllowlistOverrideForTests|design-lint\.allowlistOverrideForTests/u;
+    const CODE_FILE = /\.(?:[cm]?js|jsx|ts|tsx|json|ya?ml)$/u;
+    const PLUGIN = "eslint-plugin-design-lint/index.mjs";
+    const namesHook = (file, text) =>
+        CODE_FILE.test(file) &&
+        file !== PLUGIN &&
+        !file.startsWith("scripts/__tests__/") &&
+        HOOK_NAMES.test(text);
+
+    it("the matcher sees a config file that calls the hook (control)", () => {
+        const planted =
+            'import { setAllowlistOverrideForTests } from "./eslint-plugin-design-lint/index.mjs";';
+        expect(namesHook("eslint.config.mjs", planted)).toBe(true);
+        expect(namesHook("ci/x.yml", "key: design-lint.allowlistOverrideForTests")).toBe(true);
+        expect(namesHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
+        expect(namesHook("docs/design-lint.md", planted)).toBe(false);
+    });
+
+    it("no code or config file outside the tests and the plugin names the hook or its key", () => {
+        const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
+            .split("\0")
+            .filter((file) => file && CODE_FILE.test(file));
+        expect(files.length).toBeGreaterThan(100);
+        const offenders = files.filter((file) => {
+            const full = join(root, file);
+            if (!existsSync(full)) return false;
+            return namesHook(file, readFileSync(full, "utf8"));
+        });
+        expect(offenders).toEqual([]);
+    });
+
+    it("the plugin reads no environment variable and sets the key only in the hook", () => {
+        const source = readFileSync(join(root, PLUGIN), "utf8");
+        expect(source).not.toMatch(/process\.env/u);
+        expect(source.match(/globalThis\[OVERRIDE_KEY\]\s*=(?!=)/gu)).toHaveLength(1);
+        const hook = source.slice(source.indexOf("export function setAllowlistOverrideForTests"));
+        expect(hook.slice(0, hook.indexOf("\n}\n"))).toMatch(
+            /globalThis\[OVERRIDE_KEY\]\s*=(?!=)/u,
+        );
+        expect(source.match(/Symbol\.for\(/gu)).toHaveLength(1);
     });
 });
