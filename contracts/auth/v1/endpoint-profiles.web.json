@@ -482,7 +482,7 @@
             "current_state_cache_behavior": "Cache-Control: no-store on every response.",
             "entitlement_requirement": null,
             "impersonation_policy": "subject_to_impersonation_override",
-            "disclosure_behavior": "Fixed {error} bodies by status (400, 401, 403, 503); the ACP body never reaches the browser. On success answers {redirect_to}, which is ACP's own value; a client-sent redirect field is never read.",
+            "disclosure_behavior": "Fixed {error} bodies by status (400, 403, 503), and for 401 session_not_live {error, sign_in} where sign_in is the local sign-in path whose callbackUrl is the consent GET (/oauth/consent?request_id=...); a 401 for no session or no bearer is {error} only; the ACP body never reaches the browser. On success answers {redirect_to}, which is ACP's own value; a client-sent redirect field is never read.",
             "gaps": [
                 "entitlement_requirement: searched the source from src/app/api/oauth/consent/route.ts:41 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); none is called here; reachability through shared helpers was not traced; not determined.",
                 "REDIRECT SURFACE: redirect_to is passed through from ACP unchanged after an http/https protocol check in src/lib/auth/oauthConsent.ts; the schema has no field for an outbound redirect surface; documented narratively only."

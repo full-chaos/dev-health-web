@@ -86,6 +86,7 @@ export function OAuthConsentDecision(props: Props) {
                 headers: { "Content-Type": "application/json" },
                 method: "POST",
                 // The page sends no-referrer; same-origin keeps the Origin header the route checks.
+                referrer: "",
                 referrerPolicy: "same-origin",
             });
             if (response.status === 401) {
