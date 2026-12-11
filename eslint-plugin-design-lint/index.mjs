@@ -166,6 +166,15 @@ function isFormatterFunction(sourceCode, node) {
     });
 }
 
+// A disable counts only when it is a comment that ends on the line before the hit.
+function disableComments(sourceCode, disableRe) {
+    const comments = sourceCode.getAllComments().filter((comment) => disableRe.test(comment.value));
+    return {
+        comments,
+        disabledLines: new Set(comments.map((comment) => comment.loc.end.line + 1)),
+    };
+}
+
 function ruleMeta(description, messages) {
     return {
         type: "problem",
@@ -206,6 +215,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                         return null;
                     };
                     const hitLines = new Set();
+                    const { comments, disabledLines } = disableComments(sourceCode, disableRe);
                     for (const match of sourceCode.text.matchAll(re)) {
                         const token = tokenAt(match.index + match[0].length - 1);
                         if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
@@ -215,7 +225,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                         const end = sourceCode.getLocFromIndex(match.index + match[0].length);
                         hitLines.add(start.line);
                         if (
-                            hasDisableNextLine(sourceCode, ruleName, start.line) ||
+                            disabledLines.has(start.line) ||
                             isAllowlisted(ruleName, filename, start.line)
                         )
                             continue;
@@ -225,11 +235,8 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                             data: { value: found },
                         });
                     }
-                    for (const comment of sourceCode.getAllComments()) {
-                        if (
-                            disableRe.test(comment.value) &&
-                            !hitLines.has(comment.loc.start.line + 1)
-                        )
+                    for (const comment of comments) {
+                        if (!hitLines.has(comment.loc.end.line + 1))
                             context.report({ loc: comment.loc, messageId: "staleDisable" });
                     }
                 },
@@ -271,11 +278,9 @@ const rules = {
             return {
                 "Program:exit"() {
                     const hitLines = new Set();
-                    const disableComments = sourceCode
-                        .getAllComments()
-                        .filter((comment) => DISABLE_PALETTE_RE.test(comment.value));
-                    const disabledLines = new Set(
-                        disableComments.map((comment) => comment.loc.end.line + 1),
+                    const { comments, disabledLines } = disableComments(
+                        sourceCode,
+                        DISABLE_PALETTE_RE,
                     );
                     for (const token of sourceCode.ast.tokens) {
                         if (!PALETTE_TOKEN_TYPES.has(token.type)) continue;
@@ -296,7 +301,7 @@ const rules = {
                             });
                         }
                     }
-                    for (const comment of disableComments) {
+                    for (const comment of comments) {
                         if (!hitLines.has(comment.loc.end.line + 1))
                             context.report({ loc: comment.loc, messageId: "staleDisable" });
                     }

@@ -70,9 +70,8 @@ function walk(dir, out = []) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const full = join(dir, entry.name);
         if (entry.isDirectory()) {
-            if (entry.name === "__tests__" || entry.name === "__generated__") continue;
             walk(full, out);
-        } else if (/\.(ts|tsx)$/u.test(entry.name) && !/\.(test|stories)\./u.test(entry.name)) {
+        } else if (/\.(ts|tsx)$/u.test(entry.name) && !/\.test\./u.test(entry.name)) {
             out.push(full);
         }
     }
@@ -81,7 +80,7 @@ function walk(dir, out = []) {
 
 describe("src design-lint guard", () => {
     it(
-        "no design-lint report is hidden by inline config in the rule's file set",
+        "no design-lint report is hidden by inline config in any src file",
         async () => {
             const files = walk(join(root, "src")).map((filePath) => ({ filePath }));
             const hits = await lintForDesignHits(createGuardEslint(root), files);
