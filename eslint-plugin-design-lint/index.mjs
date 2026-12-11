@@ -30,6 +30,9 @@ const PALETTE_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularEx
 const ORANGE_TEXT_RE =
     /(?<![\w-])(?:(?:hover|group-hover|focus|focus-visible):)?text-\(--accent\)(?![\w-])|(?<![\w-])text-accent(?![\w-])/gu;
 const FADED_MUTED_TEXT_RE = /text-\((?:--ink-muted|--text-muted)\)\/60/gu;
+const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/u;
+const RGB_LITERAL = /\brgba?\([^\S\n]*\d/u;
+const COLOUR_LITERAL_RE = new RegExp(`${HEX_LITERAL.source}|${RGB_LITERAL.source}`, "gu");
 const ORANGE_FOCUS_RE =
     /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:group|peer)-)?(?:focus|focus-visible|focus-within):(?:ring|border|outline)(?:-[0-9a-z]+)?-(?:\(--accent\)|\[var\(--accent\)\])(?![\w-])/gu;
 const INTERNAL_PATTERNS = [
@@ -186,8 +189,9 @@ function ruleMeta(description, messages) {
 }
 
 // Matches over the whole file text (as the former line scans did) and keeps only matches whose
-// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not checked.
-function sourceMatchRule({ ruleName, re, description, found }) {
+// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not
+// checked. With anyToken, a match in any token counts (a call such as rgba(0, 0, 0, 0.5) ends in a number).
+function sourceMatchRule({ ruleName, re, description, found, anyToken = false }) {
     const disableRe = new RegExp(
         `design-lint-disable-next-line\\s+(?:${PLUGIN_NAME}/)?${ruleName}\\s+--\\s+\\S`,
         "u",
@@ -219,7 +223,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                     const { comments, disabledLines } = disableComments(sourceCode, disableRe);
                     for (const match of sourceCode.text.matchAll(re)) {
                         const token = tokenAt(match.index + match[0].length - 1);
-                        if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
+                        if (!token || (!anyToken && !PALETTE_TOKEN_TYPES.has(token.type))) continue;
                         const lead = /^[\s"'`:]/u.test(match[0]) ? 1 : 0;
                         const found = match[0].slice(lead);
                         const start = sourceCode.getLocFromIndex(match.index + lead);
@@ -258,6 +262,14 @@ const rules = {
         re: FADED_MUTED_TEXT_RE,
         description: "Disallow the 60 percent fade on the muted text tokens.",
         found: "Use the muted text token without the 60 percent fade; found '{{value}}'.",
+    }),
+    "no-colour-literal": sourceMatchRule({
+        ruleName: "no-colour-literal",
+        re: COLOUR_LITERAL_RE,
+        description:
+            "Disallow hex and rgb() colour literals in the chart modules; use chartTheme tokens.",
+        found: "Colour literal '{{value}}'; chart colours come from the theme tokens through chartTheme.",
+        anyToken: true,
     }),
     "no-orange-focus": sourceMatchRule({
         ruleName: "no-orange-focus",

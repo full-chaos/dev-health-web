@@ -24,6 +24,7 @@ const str = (s) => `export const a = ${JSON.stringify(s)};`;
 // 13 no-orange-focus cells (8 invalid, 5 valid) carry the strings of the former focusRingColour self-test.
 tester.run("no-orange-focus", plugin.rules["no-orange-focus"], {
     valid: [
+        { code: "focus:ring-(--accent);" },
         { code: str("focus:ring-(--accent-2)") },
         { code: str("focus-visible:ring-(--accent-2)/60") },
         { code: str("focus:border-(--accent-positive)") },
@@ -92,6 +93,7 @@ tester.run("no-orange-focus message", plugin.rules["no-orange-focus"], {
 
 tester.run("no-orange-text", plugin.rules["no-orange-text"], {
     valid: [
+        { code: "export const a = text-accent;" },
         { code: str("text-(--accent-text)") },
         { code: str("text-(--accent-2) hover:text-(--accent-2)") },
         { code: str("bg-(--accent) border-(--accent) ring-(--accent)") },
@@ -141,6 +143,7 @@ tester.run("no-orange-text", plugin.rules["no-orange-text"], {
 
 tester.run("no-faded-muted-text", plugin.rules["no-faded-muted-text"], {
     valid: [
+        { code: "export const a = text-(--ink-muted)/60;" },
         { code: str("text-(--ink-muted)") },
         { code: str("text-(--ink-muted)/50") },
         { code: str("text-(--text-muted)") },

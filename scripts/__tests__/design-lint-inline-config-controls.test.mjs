@@ -6,6 +6,12 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const PROBE = `${root}/src/components/auth/__probe__.tsx`;
 const BUDGET_MS = 120_000;
 
+export const S3_FORM = [
+    "no-colour-literal inline config off",
+    `${root}/src/components/charts/chartConventions.ts`,
+    '/* eslint design-lint/no-colour-literal: "off" */\nexport const a = "#a1b2c3";',
+];
+
 const HIT = 'export const a = "bg-red-500";';
 export const BYPASS_FORMS = [
     ["inline config off, string", `/* eslint design-lint/no-raw-palette-class: "off" */\n${HIT}`],
@@ -47,6 +53,15 @@ describe("ESLint inline config can hide the palette rule", () => {
         "reports the bare hit",
         async () => {
             expect(await hits(HIT)).toHaveLength(1);
+        },
+        BUDGET_MS,
+    );
+
+    it(
+        "no-colour-literal: 0 messages with inline config on",
+        async () => {
+            const [result] = await eslint.lintText(S3_FORM[2], { filePath: S3_FORM[1] });
+            expect(result.messages.filter((m) => m.ruleId?.startsWith("design-lint/"))).toEqual([]);
         },
         BUDGET_MS,
     );
