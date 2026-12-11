@@ -1,0 +1,46 @@
+import { fileURLToPath } from "node:url";
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const PROBE = `${root}/src/components/auth/__probe__.tsx`;
+const BUDGET_MS = 120_000;
+
+const HIT = 'export const a = "bg-red-500";';
+export const BYPASS_FORMS = [
+    ["inline config off, string", `/* eslint design-lint/no-raw-palette-class: "off" */\n${HIT}`],
+    ["inline config off, number", `/* eslint design-lint/no-raw-palette-class: 0 */\n${HIT}`],
+    ["disable-next-line with 3 dashes", `// eslint-disable-next-line --- reason\n${HIT}`],
+    ["block disable with 4 dashes", `/* eslint-disable ---- reason */\n${HIT}`],
+    ["quoted rule name", `// eslint-disable-next-line "design-lint/no-raw-palette-class"\n${HIT}`],
+    ["comment ended by U+2028", `// eslint-disable-next-line\u{2028}${HIT}`],
+];
+
+// Control: with inline config ON, each form hides the real palette hit. This is why the guard
+// runs ESLint with allowInlineConfig false.
+describe("ESLint inline config can hide the palette rule", () => {
+    const eslint = new ESLint({
+        cwd: root,
+        ruleFilter: ({ ruleId }) => ruleId.startsWith("design-lint/"),
+    });
+    const hits = async (text) => {
+        const [result] = await eslint.lintText(text, { filePath: PROBE });
+        return result.messages.filter((m) => m.ruleId?.startsWith("design-lint/"));
+    };
+
+    it(
+        "reports the bare hit",
+        async () => {
+            expect(await hits(HIT)).toHaveLength(1);
+        },
+        BUDGET_MS,
+    );
+
+    it.each(BYPASS_FORMS)(
+        "%s: 0 messages with inline config on",
+        async (_name, text) => {
+            expect(await hits(text)).toEqual([]);
+        },
+        BUDGET_MS,
+    );
+});
