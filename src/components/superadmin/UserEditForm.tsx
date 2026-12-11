@@ -108,6 +108,7 @@ export function UserEditForm({ user }: UserEditFormProps) {
                         name="is_active"
                         checked={values.is_active}
                         onChange={(e) => setValues((v) => ({ ...v, is_active: e.target.checked }))}
+                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                         className="h-4 w-4 rounded border-(--card-stroke) bg-(--card-70) text-(--accent) focus:ring-(--accent-2)"
                     />
                     <label htmlFor="is_active" className="text-sm font-medium">
@@ -123,6 +124,7 @@ export function UserEditForm({ user }: UserEditFormProps) {
                         onChange={(e) =>
                             setValues((v) => ({ ...v, is_verified: e.target.checked }))
                         }
+                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                         className="h-4 w-4 rounded border-(--card-stroke) bg-(--card-70) text-(--accent) focus:ring-(--accent-2)"
                     />
                     <label htmlFor="is_verified" className="text-sm font-medium">
@@ -138,6 +140,7 @@ export function UserEditForm({ user }: UserEditFormProps) {
                         onChange={(e) =>
                             setValues((v) => ({ ...v, is_superuser: e.target.checked }))
                         }
+                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                         className="h-4 w-4 rounded border-(--card-stroke) bg-(--card-70) text-(--accent) focus:ring-(--accent-2)"
                     />
                     <label htmlFor="is_superuser" className="text-sm font-medium">

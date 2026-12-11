@@ -302,6 +302,7 @@ export default function MarketingPage() {
                                     <div className="absolute right-0 top-6 hidden h-px w-full translate-x-1/2 bg-(--card-stroke) md:block" />
                                 )}
                                 <div className="relative">
+                                    {/* design-lint-disable-next-line no-orange-text -- decorative 30% alpha step numeral, not read text */}
                                     <span className="font-(--font-mono) text-3xl font-semibold text-(--accent)/30">
                                         {step.number}
                                     </span>

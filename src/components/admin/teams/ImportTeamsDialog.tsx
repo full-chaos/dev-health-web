@@ -225,6 +225,7 @@ export function ImportTeamsDialog() {
                                                             discoveredTeams.length > 0
                                                         }
                                                         onChange={toggleAll}
+                                                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                                                         className="cursor-pointer rounded border-(--card-stroke) bg-(--card) text-(--accent) focus:ring-(--accent-2)"
                                                     />
                                                 </th>
@@ -251,6 +252,7 @@ export function ImportTeamsDialog() {
                                                                 toggleTeam(team.provider_team_id)
                                                             }
                                                             onClick={(e) => e.stopPropagation()}
+                                                            // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                                                             className="cursor-pointer rounded border-(--card-stroke) bg-(--card) text-(--accent) focus:ring-(--accent-2)"
                                                         />
                                                     </td>

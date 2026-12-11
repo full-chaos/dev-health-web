@@ -27,6 +27,11 @@ const RAW_PALETTE_RE =
 const DISABLE_PALETTE_RE =
     /design-lint-disable-next-line\s+(?:design-lint\/)?no-raw-palette-class\s+--\s+\S/u;
 const PALETTE_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularExpression"]);
+const ORANGE_TEXT_RE =
+    /(?<![\w-])(?:(?:hover|group-hover|focus|focus-visible):)?text-\(--accent\)(?![\w-])|(?<![\w-])text-accent(?![\w-])/gu;
+const FADED_MUTED_TEXT_RE = /text-\((?:--ink-muted|--text-muted)\)\/60/gu;
+const ORANGE_FOCUS_RE =
+    /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:group|peer)-)?(?:focus|focus-visible|focus-within):(?:ring|border|outline)(?:-[0-9a-z]+)?-(?:\(--accent\)|\[var\(--accent\)\])(?![\w-])/gu;
 const INTERNAL_PATTERNS = [
     { re: /\/api\//iu, label: "/api/" },
     { re: /api\/graphql/iu, label: "api/graphql" },
@@ -170,7 +175,86 @@ function ruleMeta(description, messages) {
     };
 }
 
+// Matches over the whole file text (as the former line scans did) and keeps only matches whose
+// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not checked.
+function sourceMatchRule({ ruleName, re, description, found }) {
+    const disableRe = new RegExp(
+        `design-lint-disable-next-line\\s+(?:${PLUGIN_NAME}/)?${ruleName}\\s+--\\s+\\S`,
+        "u",
+    );
+    return {
+        meta: ruleMeta(description, {
+            found,
+            staleDisable: `This design-lint-disable-next-line ${ruleName} comment suppresses nothing; remove it.`,
+        }),
+        create(context) {
+            const sourceCode = context.sourceCode;
+            const filename = context.filename ?? sourceCode.getFilename?.() ?? "";
+            return {
+                "Program:exit"() {
+                    const tokens = sourceCode.ast.tokens;
+                    const tokenAt = (index) => {
+                        let lo = 0;
+                        let hi = tokens.length - 1;
+                        while (lo <= hi) {
+                            const mid = (lo + hi) >> 1;
+                            const token = tokens[mid];
+                            if (index < token.range[0]) hi = mid - 1;
+                            else if (index >= token.range[1]) lo = mid + 1;
+                            else return token;
+                        }
+                        return null;
+                    };
+                    const hitLines = new Set();
+                    for (const match of sourceCode.text.matchAll(re)) {
+                        const token = tokenAt(match.index + match[0].length - 1);
+                        if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
+                        const start = sourceCode.getLocFromIndex(match.index);
+                        const end = sourceCode.getLocFromIndex(match.index + match[0].length);
+                        hitLines.add(start.line);
+                        if (
+                            hasDisableNextLine(sourceCode, ruleName, start.line) ||
+                            isAllowlisted(ruleName, filename, start.line)
+                        )
+                            continue;
+                        context.report({
+                            loc: { start, end },
+                            messageId: "found",
+                            data: { value: match[0] },
+                        });
+                    }
+                    for (const comment of sourceCode.getAllComments()) {
+                        if (
+                            disableRe.test(comment.value) &&
+                            !hitLines.has(comment.loc.start.line + 1)
+                        )
+                            context.report({ loc: comment.loc, messageId: "staleDisable" });
+                    }
+                },
+            };
+        },
+    };
+}
+
 const rules = {
+    "no-orange-text": sourceMatchRule({
+        ruleName: "no-orange-text",
+        re: ORANGE_TEXT_RE,
+        description: "Disallow orange (--accent) text; links and actions use the action colour.",
+        found: "Orange text '{{value}}' is not for links or actions; use --accent-text for selection and eyebrows, --accent-2 for links.",
+    }),
+    "no-faded-muted-text": sourceMatchRule({
+        ruleName: "no-faded-muted-text",
+        re: FADED_MUTED_TEXT_RE,
+        description: "Disallow the 60 percent fade on the muted text tokens.",
+        found: "Use the muted text token without the 60 percent fade; found '{{value}}'.",
+    }),
+    "no-orange-focus": sourceMatchRule({
+        ruleName: "no-orange-focus",
+        re: ORANGE_FOCUS_RE,
+        description: "Disallow focus rings and focus borders that use the bare --accent token.",
+        found: "Focus ring or border '{{value}}' uses the bare --accent token; use --accent-2.",
+    }),
     "no-raw-palette-class": {
         meta: ruleMeta("Disallow raw Tailwind palette classes; use theme tokens.", {
             rawPalette:

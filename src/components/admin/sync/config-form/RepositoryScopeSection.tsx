@@ -88,6 +88,7 @@ export function RepositoryScopeSection({
                         name="sync_all_repos"
                         checked={syncAllRepos}
                         onChange={(e) => onSyncAllReposChange(e.target.checked)}
+                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                         className="h-4 w-4 rounded border-(--card-stroke) bg-(--card-80) text-(--accent) focus:ring-(--accent-2)"
                     />
                     <label htmlFor="sync_all_repos" className="text-sm font-medium">

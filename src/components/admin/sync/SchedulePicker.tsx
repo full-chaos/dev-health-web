@@ -141,6 +141,7 @@ export function SchedulePicker({
                                     name="schedule-mode"
                                     checked={mode === modeValue}
                                     onChange={() => handleModeChange(modeValue)}
+                                    // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                                     className="h-4 w-4 border-(--card-stroke) bg-(--card-80) text-(--accent) focus:ring-(--accent-2)"
                                 />
                                 <span className="text-sm">{preset.label}</span>
@@ -158,6 +159,7 @@ export function SchedulePicker({
                         name="schedule-mode"
                         checked={mode === "custom"}
                         onChange={() => handleModeChange("custom")}
+                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                         className="h-4 w-4 border-(--card-stroke) bg-(--card-80) text-(--accent) focus:ring-(--accent-2)"
                     />
                     <span className="text-sm">Custom cron expression</span>
