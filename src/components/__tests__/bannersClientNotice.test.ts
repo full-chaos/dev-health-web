@@ -28,6 +28,7 @@ describe("sign-in surface banners", () => {
             expect(s).toContain(IMPORT);
             expect(s).toMatch(/<Notice variant="danger" live=\{false\} centered/u);
             expect(s).toContain(text);
+            expect(s).not.toMatch(/red-\d+/u);
         });
     }
     it("the sign-in social error keeps its width classes", () => {

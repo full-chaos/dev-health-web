@@ -185,6 +185,12 @@ const rules = {
             return {
                 "Program:exit"() {
                     const hitLines = new Set();
+                    const disableComments = sourceCode
+                        .getAllComments()
+                        .filter((comment) => DISABLE_PALETTE_RE.test(comment.value));
+                    const disabledLines = new Set(
+                        disableComments.map((comment) => comment.loc.end.line + 1),
+                    );
                     for (const token of sourceCode.ast.tokens) {
                         if (!PALETTE_TOKEN_TYPES.has(token.type)) continue;
                         for (const match of token.value.matchAll(RAW_PALETTE_RE)) {
@@ -193,7 +199,7 @@ const rules = {
                             const end = sourceCode.getLocFromIndex(from + match[0].length);
                             hitLines.add(start.line);
                             if (
-                                hasDisableNextLine(sourceCode, ruleName, start.line) ||
+                                disabledLines.has(start.line) ||
                                 isAllowlisted(ruleName, filename, start.line)
                             )
                                 continue;
@@ -204,9 +210,8 @@ const rules = {
                             });
                         }
                     }
-                    for (const comment of sourceCode.getAllComments()) {
-                        if (!DISABLE_PALETTE_RE.test(comment.value)) continue;
-                        if (!hitLines.has(comment.loc.start.line + 1))
+                    for (const comment of disableComments) {
+                        if (!hitLines.has(comment.loc.end.line + 1))
                             context.report({ loc: comment.loc, messageId: "staleDisable" });
                     }
                 },
