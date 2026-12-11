@@ -35,6 +35,10 @@ tester.run("no-orange-focus", plugin.rules["no-orange-focus"], {
     ],
     invalid: [
         {
+            code: '// design-lint-disable-next-line no-orange-focus -- synthetic reason\nexport const a = "focus:ring-(--accent) focus:border-(--accent)";',
+            errors: [{ messageId: "found", line: 2, column: 41, endLine: 2, endColumn: 64 }],
+        },
+        {
             code: 'export const s = "design-lint-disable-next-line no-orange-focus -- x";\nexport const a = "focus:ring-(--accent)";',
             errors: [{ messageId: "found", line: 2 }],
         },
@@ -103,6 +107,10 @@ tester.run("no-orange-text", plugin.rules["no-orange-text"], {
     ],
     invalid: [
         {
+            code: '// design-lint-disable-next-line no-orange-text -- synthetic reason\nexport const a = "text-(--accent) hover:text-(--accent)";',
+            errors: [{ messageId: "found", line: 2, column: 35, endLine: 2, endColumn: 56 }],
+        },
+        {
             code: 'export const s = "design-lint-disable-next-line no-orange-text -- x";\nexport const a = "text-(--accent)";',
             errors: [{ messageId: "found", line: 2 }],
         },
@@ -141,6 +149,10 @@ tester.run("no-faded-muted-text", plugin.rules["no-faded-muted-text"], {
         { code: `${disable("no-faded-muted-text")}\nexport const a = "text-(--ink-muted)/60";` },
     ],
     invalid: [
+        {
+            code: '// design-lint-disable-next-line no-faded-muted-text -- synthetic reason\nexport const a = "text-(--ink-muted)/60 text-(--text-muted)/60";',
+            errors: [{ messageId: "found", line: 2, column: 41, endLine: 2, endColumn: 63 }],
+        },
         {
             code: 'export const s = "design-lint-disable-next-line no-faded-muted-text -- x";\nexport const a = "text-(--ink-muted)/60";',
             errors: [{ messageId: "found", line: 2 }],

@@ -32,6 +32,10 @@ tester.run("no-raw-palette-class", rule, {
         { code: `${DISABLE}\nexport const a = "bg-red-500";` },
     ],
     invalid: [
+        {
+            code: '// design-lint-disable-next-line no-raw-palette-class -- synthetic reason\nexport const a = "bg-red-500 text-blue-600";',
+            errors: [{ messageId: "rawPalette", line: 2, column: 30, endLine: 2, endColumn: 43 }],
+        },
         { code: 'export const a = <div className="bg-red-500" />;', errors: msg },
         { code: 'export const a = cn("p-2", "text-blue-600");', errors: msg },
         { code: 'export const a = clsx({ x: true }, "border-green-200");', errors: msg },
