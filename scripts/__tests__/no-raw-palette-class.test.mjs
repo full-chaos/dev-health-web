@@ -24,6 +24,7 @@ const DISABLE = "// design-lint-disable-next-line no-raw-palette-class -- synthe
 
 tester.run("no-raw-palette-class", rule, {
     valid: [
+        { code: "export const a = text-red-500;" },
         { code: "// bg-red-500 is gone from this file\nexport const x = 1;" },
         { code: "/* text-blue-600 */\nexport const x = 1;" },
         { code: 'export const a = <div className="bg-(--negative) text-(--ink)" />;' },

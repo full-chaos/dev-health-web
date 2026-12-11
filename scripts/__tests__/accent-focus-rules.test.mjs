@@ -92,6 +92,7 @@ tester.run("no-orange-focus message", plugin.rules["no-orange-focus"], {
 
 tester.run("no-orange-text", plugin.rules["no-orange-text"], {
     valid: [
+        { code: "export const a = text-accent;" },
         { code: str("text-(--accent-text)") },
         { code: str("text-(--accent-2) hover:text-(--accent-2)") },
         { code: str("bg-(--accent) border-(--accent) ring-(--accent)") },

@@ -1,4 +1,5 @@
 import { ESLint, RuleTester } from "eslint";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -23,6 +24,7 @@ const DISABLE = "// design-lint-disable-next-line no-colour-literal -- synthetic
 // The first 3 invalid/valid strings of the former chartColorLiterals self-test, one to one.
 tester.run("no-colour-literal", plugin.rules["no-colour-literal"], {
     valid: [
+        { code: "export const c = rgba(r, g, b, a);" },
         { code: "export const c = `rgba(${red}, ${green}, ${blue}, ${a})`;" },
         { code: "// issue #123 and #ffffff in a comment only\nexport const c = 1;" },
         { code: "/* rgba(1, 2, 3, 0.5) */\nexport const c = 1;" },
@@ -31,6 +33,9 @@ tester.run("no-colour-literal", plugin.rules["no-colour-literal"], {
         { code: `${DISABLE}\nexport const c = "#a1b2c3";` },
     ],
     invalid: [
+        { code: "export const c = rgba(34, 197, 94, 0.12);", errors: found },
+        { code: "export const c = rgb(255, 0, 0);", errors: found },
+        { code: "export class A { #fade = 1; }", errors: found },
         { code: 'const c = "#ef4444";', errors: found },
         { code: 'const c = "rgba(34, 197, 94, 0.12)";', errors: found },
         { code: 'export const a = <div className="bg-[#ff0000]" />;', errors: found },
@@ -98,6 +103,23 @@ describe("eslint.config.mjs enables no-colour-literal for the 13 chart modules o
             expect(await severity("src/components/charts/chartTheme.ts")).toBeUndefined();
             expect(await severity("src/components/auth/LoginForm.tsx")).toBeUndefined();
             expect(await severity("src/lib/chartUtils.test.ts")).toBeUndefined();
+        },
+        BUDGET_MS,
+    );
+});
+
+describe("the 13 chart module paths", () => {
+    it.each(MODULES)("%s exists", (rel) => {
+        expect(existsSync(`${root}/${rel}`)).toBe(true);
+    });
+
+    it(
+        "the no-colour-literal block of the loaded eslint.config.mjs lists exactly these paths",
+        async () => {
+            const { default: config } = await import("../../eslint.config.mjs");
+            const blocks = config.filter((block) => block.rules?.["design-lint/no-colour-literal"]);
+            expect(blocks).toHaveLength(1);
+            expect([...blocks[0].files].sort()).toEqual([...MODULES].sort());
         },
         BUDGET_MS,
     );
