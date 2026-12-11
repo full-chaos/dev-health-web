@@ -16,6 +16,21 @@ export const BYPASS_FORMS = [
     ["comment ended by U+2028", `// eslint-disable-next-line\u{2028}${HIT}`],
 ];
 
+export const S2_FORMS = [
+    [
+        "no-orange-text inline config off",
+        '/* eslint design-lint/no-orange-text: "off" */\nexport const a = "text-(--accent)";',
+    ],
+    [
+        "no-faded-muted-text inline config off",
+        '/* eslint design-lint/no-faded-muted-text: "off" */\nexport const a = "text-(--ink-muted)/60";',
+    ],
+    [
+        "no-orange-focus inline config off",
+        '/* eslint design-lint/no-orange-focus: "off" */\nexport const a = "focus:ring-(--accent)";',
+    ],
+];
+
 // Control: with inline config ON, each form hides the real palette hit. This is why the guard
 // runs ESLint with allowInlineConfig false.
 describe("ESLint inline config can hide the palette rule", () => {
@@ -32,6 +47,14 @@ describe("ESLint inline config can hide the palette rule", () => {
         "reports the bare hit",
         async () => {
             expect(await hits(HIT)).toHaveLength(1);
+        },
+        BUDGET_MS,
+    );
+
+    it.each(S2_FORMS)(
+        "%s: 0 messages with inline config on",
+        async (_name, text) => {
+            expect(await hits(text)).toEqual([]);
         },
         BUDGET_MS,
     );

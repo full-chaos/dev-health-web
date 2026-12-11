@@ -34,6 +34,14 @@ tester.run("no-orange-focus", plugin.rules["no-orange-focus"], {
         { code: `${disable("no-orange-focus")}\nexport const a = "focus:ring-(--accent)";` },
     ],
     invalid: [
+        {
+            code: 'export const s = "design-lint-disable-next-line no-orange-focus -- x";\nexport const a = "focus:ring-(--accent)";',
+            errors: [{ messageId: "found", line: 2 }],
+        },
+        {
+            code: "export const a = `design-lint-disable-next-line no-orange-focus -- x\nfocus:ring-(--accent)`;",
+            errors: [{ messageId: "found", line: 2 }],
+        },
         { code: str('class="focus:ring-(--accent)"'), errors: found },
         { code: str("focus-visible:ring-(--accent)/50"), errors: found },
         { code: str("focus:border-(--accent) x"), errors: found },
@@ -94,6 +102,14 @@ tester.run("no-orange-text", plugin.rules["no-orange-text"], {
         },
     ],
     invalid: [
+        {
+            code: 'export const s = "design-lint-disable-next-line no-orange-text -- x";\nexport const a = "text-(--accent)";',
+            errors: [{ messageId: "found", line: 2 }],
+        },
+        {
+            code: "export const a = `design-lint-disable-next-line no-orange-text -- x\ntext-(--accent)`;",
+            errors: [{ messageId: "found", line: 2 }],
+        },
         { code: 'export const a = <a className="text-(--accent)" />;', errors: found },
         { code: str("hover:text-(--accent)"), errors: found },
         { code: str("group-hover:text-(--accent)"), errors: found },
@@ -125,6 +141,14 @@ tester.run("no-faded-muted-text", plugin.rules["no-faded-muted-text"], {
         { code: `${disable("no-faded-muted-text")}\nexport const a = "text-(--ink-muted)/60";` },
     ],
     invalid: [
+        {
+            code: 'export const s = "design-lint-disable-next-line no-faded-muted-text -- x";\nexport const a = "text-(--ink-muted)/60";',
+            errors: [{ messageId: "found", line: 2 }],
+        },
+        {
+            code: "export const a = `design-lint-disable-next-line no-faded-muted-text -- x\ntext-(--ink-muted)/60`;",
+            errors: [{ messageId: "found", line: 2 }],
+        },
         { code: 'export const a = <span className="text-(--ink-muted)/60" />;', errors: found },
         { code: str("text-(--text-muted)/60"), errors: found },
         { code: str("hover:text-(--ink-muted)/60"), errors: found },
