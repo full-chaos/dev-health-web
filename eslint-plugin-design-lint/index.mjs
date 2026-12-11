@@ -30,6 +30,9 @@ const PALETTE_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularEx
 const ORANGE_TEXT_RE =
     /(?<![\w-])(?:(?:hover|group-hover|focus|focus-visible):)?text-\(--accent\)(?![\w-])|(?<![\w-])text-accent(?![\w-])/gu;
 const FADED_MUTED_TEXT_RE = /text-\((?:--ink-muted|--text-muted)\)\/60/gu;
+const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/u;
+const RGB_LITERAL = /\brgba?\(\s*\d/u;
+const COLOUR_LITERAL_RE = new RegExp(`${HEX_LITERAL.source}|${RGB_LITERAL.source}`, "gu");
 const ORANGE_FOCUS_RE =
     /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:group|peer)-)?(?:focus|focus-visible|focus-within):(?:ring|border|outline)(?:-[0-9a-z]+)?-(?:\(--accent\)|\[var\(--accent\)\])(?![\w-])/gu;
 const INTERNAL_PATTERNS = [
@@ -258,6 +261,13 @@ const rules = {
         re: FADED_MUTED_TEXT_RE,
         description: "Disallow the 60 percent fade on the muted text tokens.",
         found: "Use the muted text token without the 60 percent fade; found '{{value}}'.",
+    }),
+    "no-colour-literal": sourceMatchRule({
+        ruleName: "no-colour-literal",
+        re: COLOUR_LITERAL_RE,
+        description:
+            "Disallow hex and rgb() colour literals in the chart modules; use chartTheme tokens.",
+        found: "Colour literal '{{value}}'; chart colours come from the theme tokens through chartTheme.",
     }),
     "no-orange-focus": sourceMatchRule({
         ruleName: "no-orange-focus",

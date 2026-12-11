@@ -98,6 +98,29 @@ const eslintConfig = defineConfig([
             "design-lint/no-orange-focus": "error",
         },
     },
+    {
+        files: [
+            "src/components/security/TrendChart.tsx",
+            "src/components/security/SeverityStackedBar.tsx",
+            "src/components/charts/WorkGraphExplorer.tsx",
+            "src/components/charts/QuadrantChart.tsx",
+            "src/components/charts/QuadrantPanel.tsx",
+            "src/components/charts/HeatmapChart.tsx",
+            "src/components/charts/TransitionHeatmapChart.tsx",
+            "src/components/charts/HeatmapScaleLegend.tsx",
+            "src/lib/heatmapRamp.ts",
+            "src/components/charts/chartConventions.ts",
+            "src/lib/chartTransforms.ts",
+            "src/lib/chartUtils.ts",
+            "src/lib/quadrantZones.ts",
+        ],
+        plugins: {
+            "design-lint": designLint,
+        },
+        rules: {
+            "design-lint/no-colour-literal": "error",
+        },
+    },
     ...(enableDesignLint
         ? [
               {
