@@ -3,8 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const src = (p: string) => readFileSync(join(process.cwd(), "src", p), "utf8");
-const RAW =
-    /\b(?:text|bg|border|fill)-(?:red|orange|amber|yellow|green|emerald|blue|indigo|purple|gray|slate)-\d{2,3}/u;
 
 describe("org admin class mappings", () => {
     it("provider logos keep their brand marks and carry no status token", () => {
@@ -15,17 +13,7 @@ describe("org admin class mappings", () => {
             expect(logo).not.toMatch(/text-\(--(?:positive|negative|caution|info)\)/u);
         }
     });
-    it("status chips and delete buttons use status tokens", () => {
-        for (const f of [
-            "app/(app)/org/admin/users/[id]/page.tsx",
-            "app/(app)/org/admin/ip-allowlist/IpAllowlistTable.tsx",
-            "app/(app)/org/admin/retention/RetentionPolicyTable.tsx",
-            "app/(app)/org/admin/users/[id]/DeleteUserButton.tsx",
-            "components/admin/settings/DangerZone.tsx",
-            "components/settings/SettingsSection.tsx",
-        ]) {
-            expect(src(f), f).not.toMatch(RAW);
-        }
+    it("the delete organization button is the shared danger variant", () => {
         // CHAOS-8254: the Delete Organization button is the shared danger (outline) variant, not a page
         // class that loses to the variant's text colour.
         expect(src("components/admin/settings/DangerZone.tsx")).toContain('variant="danger"');

@@ -5,7 +5,6 @@ import { AREA_STATE_PILL, SEVERITY_BADGE, CONFIDENCE_DOT, CONFIDENCE_TEXT } from
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 const themes = read("../../app/fc-infinity-themes.css");
-const RAW = /\b(?:text|bg|border)-(?:red|amber|yellow|orange|green|emerald|purple|blue)-\d{2,3}/u;
 
 const block = (theme: "light" | "dark") => {
     const sel = `:root[data-palette="infinity"][data-theme="${theme}"] {`;
@@ -24,10 +23,7 @@ const ratio = (a: number[], b: number[]) => {
 };
 const over = (fg: number[], bg: number[], a: number) => fg.map((v, i) => v * a + bg[i] * (1 - a));
 
-describe("shared badges use theme tokens, not raw palette classes", () => {
-    it("severityTokens has no raw palette class", () => {
-        expect(read("./severityTokens.ts")).not.toMatch(RAW);
-    });
+describe("shared badges use theme tokens", () => {
     it("severity badge fills use the shared pill alpha", () => {
         expect(STATUS_PILL_ALPHA).toBe(0.12);
         expect(SEVERITY_BADGE.critical).toContain("bg-(--accent-negative)/12");

@@ -94,7 +94,6 @@ describe("page error banners use Notice danger", () => {
             expect(s).toContain('import { Notice } from "@/components/ui/Notice";');
             expect(s).toContain('<Notice variant="danger"');
             expect(s.replace(/\s+/gu, " ")).toContain(text);
-            expect(s).not.toMatch(/(?:bg|border)-red-\d+/u);
             if (title) expect(s).toContain(`title="${title}"`);
             if (CLIENT_PAGES.has(file)) {
                 expect(s).not.toMatch(/<Notice variant="danger" live=\{false\}[^>]*>\s*\{error\}/u);
@@ -122,7 +121,6 @@ describe("client admin list pages use AdminErrorNotice", () => {
                 /import \{ AdminErrorNotice(?:, isValidationStatus)? \} from "@\/components\/admin\/AdminErrorNotice";/u,
             );
             expect(s).toContain("<AdminErrorNotice");
-            expect(s).not.toMatch(/(?:bg|border)-red-\d+/u);
         });
     }
     it("AdminErrorNotice itself is built on the shared Notice", () => {

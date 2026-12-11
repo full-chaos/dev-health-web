@@ -22,6 +22,11 @@ const CTA_STRINGS = new Set([
     "Open flame",
     "Evidence",
 ]);
+const RAW_PALETTE_RE =
+    /\b(?:text|bg|border|ring|from|via|to|fill|stroke|divide|outline|shadow|accent|decoration)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}\b/gu;
+const DISABLE_PALETTE_RE =
+    /design-lint-disable-next-line\s+(?:design-lint\/)?no-raw-palette-class\s+--\s+\S/u;
+const PALETTE_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularExpression"]);
 const INTERNAL_PATTERNS = [
     { re: /\/api\//iu, label: "/api/" },
     { re: /api\/graphql/iu, label: "api/graphql" },
@@ -166,6 +171,53 @@ function ruleMeta(description, messages) {
 }
 
 const rules = {
+    "no-raw-palette-class": {
+        meta: ruleMeta("Disallow raw Tailwind palette classes; use theme tokens.", {
+            rawPalette:
+                "Raw palette class '{{value}}' ignores the theme; use a theme token (docs/design-system.md Part C).",
+            staleDisable:
+                "This design-lint-disable-next-line no-raw-palette-class comment suppresses nothing; remove it.",
+        }),
+        create(context) {
+            const ruleName = "no-raw-palette-class";
+            const sourceCode = context.sourceCode;
+            const filename = context.filename ?? sourceCode.getFilename?.() ?? "";
+            return {
+                "Program:exit"() {
+                    const hitLines = new Set();
+                    const disableComments = sourceCode
+                        .getAllComments()
+                        .filter((comment) => DISABLE_PALETTE_RE.test(comment.value));
+                    const disabledLines = new Set(
+                        disableComments.map((comment) => comment.loc.end.line + 1),
+                    );
+                    for (const token of sourceCode.ast.tokens) {
+                        if (!PALETTE_TOKEN_TYPES.has(token.type)) continue;
+                        for (const match of token.value.matchAll(RAW_PALETTE_RE)) {
+                            const from = token.range[0] + match.index;
+                            const start = sourceCode.getLocFromIndex(from);
+                            const end = sourceCode.getLocFromIndex(from + match[0].length);
+                            hitLines.add(start.line);
+                            if (
+                                disabledLines.has(start.line) ||
+                                isAllowlisted(ruleName, filename, start.line)
+                            )
+                                continue;
+                            context.report({
+                                loc: { start, end },
+                                messageId: "rawPalette",
+                                data: { value: match[0] },
+                            });
+                        }
+                    }
+                    for (const comment of disableComments) {
+                        if (!hitLines.has(comment.loc.end.line + 1))
+                            context.report({ loc: comment.loc, messageId: "staleDisable" });
+                    }
+                },
+            };
+        },
+    },
     "no-raw-id-in-jsx": {
         meta: ruleMeta("Disallow raw UUID/hash identifiers in JSX labels.", {
             rawId: "Render entity ids through EntityLabel; raw UUID/hash literal '{{value}}' is user-facing.",
