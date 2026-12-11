@@ -4,10 +4,6 @@
  * Unified AuditLogFilters — configurable for both admin (org-level) and
  * billing (superadmin) audit log filter variants.
  *
- * Replaces:
- *   - src/components/superadmin/AuditLogFilters.tsx   (variant="admin")
- *   - src/components/admin/billing/AuditLogFilters.tsx (variant="billing")
- *
  * Differences handled by variant:
  *   - "admin":   onFilter callback, fields: action / resource_type / status / start_date / end_date
  *   - "billing": onApply callback, fields: action / resource_type / reconciliation_status / from_date / to_date

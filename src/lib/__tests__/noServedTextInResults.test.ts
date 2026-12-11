@@ -65,8 +65,6 @@ const STORED_RECORD_TEXT: Record<string, { expr: string; reason: string }> = {
 
 const ALLOW_MAKERS: Record<string, string> = {
     "lib/result.ts": "withResult: a test-only helper, no screen uses it",
-    "lib/graphql/validate.ts":
-        "schema (zod) validation result for the data layer: thrown or logged, never a screen sentence",
 };
 
 const ALLOW_RENDERERS: Record<string, string> = {

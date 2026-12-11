@@ -3,10 +3,6 @@
 /**
  * Unified AuditLogTable — configurable for both admin (org-level) and
  * billing (superadmin) audit log variants.
- *
- * Replaces:
- *   - src/components/superadmin/AuditLogTable.tsx   (variant="admin")
- *   - src/components/admin/billing/AuditLogTable.tsx (variant="billing")
  */
 
 // ============================================================================
