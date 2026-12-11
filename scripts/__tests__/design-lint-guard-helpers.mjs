@@ -91,23 +91,30 @@ export function namesDesignLintHook(file, text) {
     return HOOK_NAMES.test(text);
 }
 
-const BINARY_EXTENSIONS = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|eot|pdf|zip|gz)$/iu;
+const BINARY_EXTENSIONS =
+    /\.(?:png|jpe?g|gif|ico|webp|avif|bmp|tiff?|woff2?|ttf|otf|eot|mp4|webm|wav|wasm|pdf|zip|gz|tar|7z)$/iu;
 
-// Text with a UTF-16 BOM is decoded; other bytes with a NUL are binary only by extension, else a problem.
+// A file with a UTF-16 BOM is checked as UTF-16 and as UTF-8; its UTF-16 text must hold no U+0000.
+// Other bytes with a NUL are binary only by extension, else a problem.
 export function hookProblemInFile(file, buffer) {
-    let text;
-    if (buffer[0] === 0xff && buffer[1] === 0xfe) {
-        text = buffer.subarray(2).toString("utf16le");
-    } else if (buffer[0] === 0xfe && buffer[1] === 0xff) {
-        const swapped = Buffer.from(buffer.subarray(2));
-        swapped.swap16();
-        text = swapped.toString("utf16le");
+    const le = buffer[0] === 0xff && buffer[1] === 0xfe;
+    const be = buffer[0] === 0xfe && buffer[1] === 0xff;
+    const texts = [];
+    if (le || be) {
+        const body = Buffer.from(buffer.subarray(2));
+        if (body.length % 2 !== 0) return "has a UTF-16 BOM and an odd byte count";
+        if (be) body.swap16();
+        const utf16 = body.toString("utf16le");
+        if (utf16.includes("\0")) return "has a UTF-16 BOM and U+0000 in its UTF-16 text";
+        texts.push(utf16, buffer.toString("utf8"));
     } else if (buffer.includes(0)) {
         return BINARY_EXTENSIONS.test(file) ? null : "has NUL bytes and no UTF-16 BOM";
     } else {
-        text = buffer.toString("utf8");
+        texts.push(buffer.toString("utf8"));
     }
-    return namesDesignLintHook(file, text) ? "names the test hook or its key" : null;
+    return texts.some((text) => namesDesignLintHook(file, text))
+        ? "names the test hook or its key"
+        : null;
 }
 
 // The plugin reads no process state, and names the key only at its 4 sites (the definition,
