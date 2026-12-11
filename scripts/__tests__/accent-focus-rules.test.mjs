@@ -42,10 +42,16 @@ tester.run("no-orange-focus", plugin.rules["no-orange-focus"], {
         { code: str("focus:border-[var(--accent)]/50"), errors: found },
         { code: str("group-focus-visible:ring-(--accent)"), errors: found },
         { code: str("peer-focus:ring-[var(--accent)]"), errors: found },
-        { code: 'export const a = <input className="h-4 focus:ring-(--accent)" />;', errors: found },
+        {
+            code: 'export const a = <input className="h-4 focus:ring-(--accent)" />;',
+            errors: found,
+        },
         { code: 'export const a = cn("p-2", "md:focus-within:border-(--accent)");', errors: found },
         { code: "export const a = `p-2 ${x} focus:ring-(--accent)`;", errors: found },
-        { code: 'export const M = { on: "focus-visible:outline-[var(--accent)]" };', errors: found },
+        {
+            code: 'export const M = { on: "focus-visible:outline-[var(--accent)]" };',
+            errors: found,
+        },
         {
             code: `${disable("no-orange-focus")}\nexport const a = "p-2";`,
             errors: stale(1),
