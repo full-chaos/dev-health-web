@@ -8,7 +8,6 @@ The frontend uses [urql](https://formidable.com/open-source/urql/) for GraphQL o
 
 - **Normalized caching** - Automatic cache updates and deduplication
 - **React hooks** - Easy data fetching in components
-- **Zod validation** - Runtime type checking of responses
 
 ## Setup
 
@@ -164,25 +163,6 @@ function TeamSelect() {
 }
 ```
 
-## Validation
-
-Use Zod schemas to validate responses:
-
-```tsx
-import { validateAnalyticsResponse } from "@/lib/graphql/validate";
-import { AnalyticsResultSchema } from "@/lib/graphql/schemas";
-
-// Validate raw data
-const result = validateAnalyticsResponse(rawData);
-if (!result.success) {
-    console.error("Validation failed:", result.error);
-}
-
-// Or validate with schema directly
-import { safeParse } from "@/lib/graphql/validate";
-const data = safeParse(AnalyticsResultSchema, rawData);
-```
-
 ## Direct Client Usage
 
 For non-React contexts or custom logic:
@@ -224,7 +204,6 @@ function MyComponent() {
 ## Best Practices
 
 1. **Use hooks at component level** - Let urql handle caching and deduplication
-2. **Validate responses** - Use Zod schemas in development to catch API changes
-3. **Handle loading states** - Always show feedback during data fetching
-4. **Unsubscribe on unmount** - Hooks handle this automatically
-5. **Prefer persisted queries** - For production, use server-registered queries
+2. **Handle loading states** - Always show feedback during data fetching
+3. **Unsubscribe on unmount** - Hooks handle this automatically
+4. **Prefer persisted queries** - For production, use server-registered queries

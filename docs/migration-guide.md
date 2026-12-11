@@ -9,7 +9,6 @@ This guide covers migrating dev-health-web components from REST API to GraphQL.
 The frontend now defaults to GraphQL for analytics queries. This migration provides:
 
 - **Better performance** - Batch queries reduce round trips
-- **Type safety** - Zod validation catches API mismatches
 - **Simpler code** - urql hooks replace manual fetch logic
 
 ## Migration Steps
@@ -86,29 +85,6 @@ import { GraphQLProvider } from "@/lib/graphql/provider";
 
 export default function Layout({ children }) {
     return <GraphQLProvider orgId={currentOrgId}>{children}</GraphQLProvider>;
-}
-```
-
-### 4. Add Validation (Optional)
-
-For development, add Zod validation to catch API changes:
-
-```tsx
-import { validateAnalyticsResponse } from "@/lib/graphql/validate";
-
-function useValidatedAnalytics(options) {
-    const result = useAnalytics(options);
-
-    useEffect(() => {
-        if (result.data && process.env.NODE_ENV === "development") {
-            const validation = validateAnalyticsResponse(result.data);
-            if (!validation.success) {
-                console.warn("Analytics response validation failed:", validation.error);
-            }
-        }
-    }, [result.data]);
-
-    return result;
 }
 ```
 
@@ -239,6 +215,5 @@ render(
 - [ ] Replace `apiClient` calls with urql hooks
 - [ ] Update filter components to use `useDimensionValues`
 - [ ] Remove polling logic
-- [ ] Add Zod validation in development
 - [ ] Update tests to mock urql
 - [ ] Test with GraphQL disabled as fallback
