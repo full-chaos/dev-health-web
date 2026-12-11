@@ -47,13 +47,71 @@ const INTERNAL_PATTERNS = [
     { re: /\b(?:detector|telemetry)[A-Z][A-Za-z0-9_]*\b/u, label: "detector/telemetry token" },
 ];
 
-function loadAllowlist() {
-    try {
-        return JSON.parse(fs.readFileSync(ALLOWLIST_PATH, "utf8"));
-    } catch {
-        return {};
+const OVERRIDE_KEY = Symbol.for("design-lint.allowlistOverrideForTests");
+
+export function validateAllowlist(data) {
+    const problems = [];
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+        throw new Error(
+            "design-lint allowlist: the top level must be an object of rule name to entries",
+        );
     }
+    for (const [rule, entries] of Object.entries(data)) {
+        if (!Array.isArray(entries)) {
+            problems.push(`rule "${rule}": the value must be an array of entries`);
+            continue;
+        }
+        entries.forEach((entry, index) => {
+            const where = `rule "${rule}" entry ${index}`;
+            if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+                problems.push(`${where}: the entry must be an object with file, line and reason`);
+                return;
+            }
+            if (typeof entry.file !== "string" || entry.file === "") {
+                problems.push(`${where}: missing "file" (non-empty string)`);
+            }
+            if (!Number.isInteger(entry.line) || entry.line < 1) {
+                problems.push(`${where}: missing or invalid "line" (integer >= 1)`);
+            }
+            if (typeof entry.reason !== "string" || entry.reason === "") {
+                problems.push(`${where}: missing "reason" (non-empty string)`);
+            }
+        });
+    }
+    if (problems.length > 0) {
+        throw new Error(`design-lint allowlist is malformed:\n${problems.join("\n")}`);
+    }
+    return data;
 }
+
+// Test code only: gives the plugin a fixture allowlist ({} turns it off); undefined restores the file.
+export function setAllowlistOverrideForTests(allowlist) {
+    if (allowlist === undefined) delete globalThis[OVERRIDE_KEY];
+    else globalThis[OVERRIDE_KEY] = allowlist;
+}
+
+let fileAllowlist;
+
+function loadFileAllowlist() {
+    if (fileAllowlist === undefined) {
+        let raw;
+        try {
+            raw = fs.readFileSync(ALLOWLIST_PATH, "utf8");
+        } catch (error) {
+            if (error?.code !== "ENOENT") throw error;
+            raw = "{}";
+        }
+        fileAllowlist = validateAllowlist(JSON.parse(raw));
+    }
+    return fileAllowlist;
+}
+
+function loadAllowlist() {
+    const override = globalThis[OVERRIDE_KEY];
+    return override === undefined ? loadFileAllowlist() : validateAllowlist(override);
+}
+
+loadFileAllowlist();
 
 function toPosix(filePath) {
     return filePath.split(path.sep).join("/");
@@ -71,14 +129,14 @@ function globToRegExp(glob) {
     return new RegExp(`^${escaped}$`);
 }
 
+export function allowlistEntryMatches(entry, relFile, line) {
+    return entry.line === line && globToRegExp(entry.file).test(relFile);
+}
+
 function isAllowlisted(ruleName, filename, line) {
     const entries = loadAllowlist()[ruleName] ?? [];
     const rel = relativeFile(filename);
-    return entries.some((entry) => {
-        if (!entry?.file || !entry?.reason) return false;
-        if (entry.line && entry.line !== line) return false;
-        return globToRegExp(entry.file).test(rel);
-    });
+    return entries.some((entry) => allowlistEntryMatches(entry, rel, line));
 }
 
 function hasDisableNextLine(sourceCode, ruleName, line) {

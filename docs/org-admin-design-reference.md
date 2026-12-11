@@ -64,7 +64,7 @@ Two suppression paths are supported:
 // design-lint-disable-next-line <rule> -- reason
 ```
 
-and shared entries in `design-lint.allowlist.json` with `file`, optional `line`, and `reason`. Broad allowlist entries must stay rare and documented.
+and shared entries in `design-lint.allowlist.json` with `file`, `line` (an integer >= 1) and `reason` (see `docs/design-lint.md`). Allowlist entries must stay rare and documented.
 
 | File                | Rule | Reason |
 | ------------------- | ---- | ------ |

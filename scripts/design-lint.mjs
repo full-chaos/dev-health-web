@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { allowlistEntryMatches, validateAllowlist } from "../eslint-plugin-design-lint/index.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWLIST_PATH = path.join(ROOT, "design-lint.allowlist.json");
 const SOURCE_EXTENSIONS = new Set([".tsx", ".jsx"]);
@@ -69,12 +71,15 @@ const RULES = [
     },
 ];
 
-function readAllowlist() {
+export function readScanAllowlist(filePath = ALLOWLIST_PATH) {
+    let raw;
     try {
-        return JSON.parse(fs.readFileSync(ALLOWLIST_PATH, "utf8"));
-    } catch {
-        return {};
+        raw = fs.readFileSync(filePath, "utf8");
+    } catch (error) {
+        if (error?.code === "ENOENT") return {};
+        throw error;
     }
+    return validateAllowlist(JSON.parse(raw));
 }
 
 function posixPath(filePath) {
@@ -85,21 +90,9 @@ function rel(filePath) {
     return posixPath(path.relative(ROOT, filePath));
 }
 
-function globToRegExp(glob) {
-    const escaped = glob
-        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-        .replace(/\*\*/g, ".*")
-        .replace(/\*/g, "[^/]*");
-    return new RegExp(`^${escaped}$`);
-}
-
 function isAllowlisted(allowlist, rule, filePath, line) {
     const relative = rel(filePath);
-    return (allowlist[rule] ?? []).some((entry) => {
-        if (!entry?.file || !entry?.reason) return false;
-        if (entry.line && entry.line !== line) return false;
-        return globToRegExp(entry.file).test(relative);
-    });
+    return (allowlist[rule] ?? []).some((entry) => allowlistEntryMatches(entry, relative, line));
 }
 
 function hasSuppression(lines, index, rule) {
@@ -154,45 +147,57 @@ function collectFiles(dir, files = []) {
     return files;
 }
 
-const allowlist = readAllowlist();
-const findings = [];
-const roots = [path.join(ROOT, "src")];
-
-for (const file of roots.flatMap((root) => collectFiles(root))) {
-    const lines = fs.readFileSync(file, "utf8").split(/\r?\n/u);
-    const blockState = { inBlock: false };
-    lines.forEach((line, index) => {
-        const lineNumber = index + 1;
-        if (isCommentOnly(line, blockState) || !isLikelyUiLine(line)) return;
-        for (const rule of RULES) {
-            if (
-                hasSuppression(lines, index, rule.name) ||
-                isAllowlisted(allowlist, rule.name, file, lineNumber)
-            )
-                continue;
-            const match = rule.patterns.find(({ re }) => re.test(line));
-            if (match) {
-                findings.push({
-                    file: rel(file),
-                    line: lineNumber,
-                    rule: rule.name,
-                    label: match.label,
-                });
+export function scanFiles(files, allowlist) {
+    validateAllowlist(allowlist);
+    const findings = [];
+    for (const { filePath, text } of files) {
+        const lines = (text ?? fs.readFileSync(filePath, "utf8")).split(/\r?\n/u);
+        const blockState = { inBlock: false };
+        lines.forEach((line, index) => {
+            const lineNumber = index + 1;
+            if (isCommentOnly(line, blockState) || !isLikelyUiLine(line)) return;
+            for (const rule of RULES) {
+                if (
+                    hasSuppression(lines, index, rule.name) ||
+                    isAllowlisted(allowlist, rule.name, filePath, lineNumber)
+                )
+                    continue;
+                const match = rule.patterns.find(({ re }) => re.test(line));
+                if (match) {
+                    findings.push({
+                        file: rel(filePath),
+                        line: lineNumber,
+                        rule: rule.name,
+                        label: match.label,
+                    });
+                }
             }
-        }
-    });
+        });
+    }
+    return findings;
 }
 
-const counts = Object.fromEntries(RULES.map((rule) => [rule.name, 0]));
-for (const finding of findings) counts[finding.rule] += 1;
+function main() {
+    const files = collectFiles(path.join(ROOT, "src")).map((filePath) => ({ filePath }));
+    const findings = scanFiles(files, readScanAllowlist());
 
-for (const finding of findings) {
-    console.log(`${finding.file}:${finding.line} design-lint/${finding.rule} ${finding.label}`);
+    const counts = Object.fromEntries(RULES.map((rule) => [rule.name, 0]));
+    for (const finding of findings) counts[finding.rule] += 1;
+
+    for (const finding of findings) {
+        console.log(`${finding.file}:${finding.line} design-lint/${finding.rule} ${finding.label}`);
+    }
+
+    console.log("\nDesign lint static scan summary:");
+    for (const [rule, count] of Object.entries(counts)) {
+        console.log(`  ${rule}: ${count}`);
+    }
+
+    if (findings.length > 0) process.exitCode = 1;
 }
 
-console.log("\nDesign lint static scan summary:");
-for (const [rule, count] of Object.entries(counts)) {
-    console.log(`  ${rule}: ${count}`);
-}
-
-if (findings.length > 0) process.exitCode = 1;
+if (
+    process.argv[1] &&
+    fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))
+)
+    main();
