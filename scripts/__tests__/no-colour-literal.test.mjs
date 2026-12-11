@@ -24,6 +24,8 @@ const DISABLE = "// design-lint-disable-next-line no-colour-literal -- synthetic
 // The first 3 invalid/valid strings of the former chartColorLiterals self-test, one to one.
 tester.run("no-colour-literal", plugin.rules["no-colour-literal"], {
     valid: [
+        { code: "export const c = [\n// see rgb(\n0,\n];" },
+        { code: "export const c = [\n/* see rgb(\n0 */\n1,\n];" },
         { code: "export const c = rgba(r, g, b, a);" },
         { code: "export const c = `rgba(${red}, ${green}, ${blue}, ${a})`;" },
         { code: "// issue #123 and #ffffff in a comment only\nexport const c = 1;" },
