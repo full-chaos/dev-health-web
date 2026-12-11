@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,4 +60,29 @@ describe("design-lint scan allowlist", () => {
     it("the real allowlist file is valid for the scan", () => {
         expect(() => readScanAllowlist()).not.toThrow();
     });
+});
+
+describe("design-lint scan command", () => {
+    const runScan = (scriptPath) =>
+        spawnSync(process.execPath, [scriptPath], { cwd: root, encoding: "utf8" });
+
+    it.each([
+        ["the relative path", () => "scripts/design-lint.mjs"],
+        [
+            "a symlink to the script",
+            () => {
+                const link = join(dir, "design-lint-link.mjs");
+                symlinkSync(join(root, "scripts/design-lint.mjs"), link);
+                return link;
+            },
+        ],
+    ])(
+        "run by %s, it scans src and prints the summary",
+        (_name, scriptPath) => {
+            const result = runScan(scriptPath());
+            expect(result.stdout).toContain("Design lint static scan summary:");
+            expect(result.status).toBe(0);
+        },
+        60_000,
+    );
 });
