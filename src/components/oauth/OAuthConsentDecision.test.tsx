@@ -104,6 +104,7 @@ describe("OAuthConsentDecision", () => {
         await waitFor(() => expect(assign).toHaveBeenCalled());
         const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(init.referrerPolicy).toBe("same-origin");
+        expect(init.referrer).toBe("");
     });
 
     it("sends the browser to sign-in with the consent URL when the route answers 401", async () => {
