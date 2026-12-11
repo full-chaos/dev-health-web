@@ -25,6 +25,7 @@ export async function lintForDesignHits(eslint, inputs) {
                     file: result.filePath,
                     line: message.line,
                     ruleId: message.ruleId ?? "fatal",
+                    messageId: message.messageId,
                     message: message.message,
                 });
             }
@@ -58,7 +59,7 @@ export function findStaleAllowlistEntries(allowlist, hits, root) {
         const taken = new Set();
         const usedByFile = new Map();
         for (const hit of hits) {
-            if (hit.ruleId !== `design-lint/${rule}`) continue;
+            if (hit.ruleId !== `design-lint/${rule}` || hit.messageId === "staleDisable") continue;
             const rel = relative(root, hit.file).split("\\").join("/");
             if (!usedByFile.has(rel)) usedByFile.set(rel, new Set());
             const used = usedByFile.get(rel);
@@ -82,11 +83,38 @@ const OVERRIDE_KEY_USES = 4;
 
 const HOOK_MATCHER_FILE = "scripts/__tests__/design-lint-guard-helpers.mjs";
 
-// Only the plugin, the docs, the test files and this matcher file may name the test hook or its key.
+// Only the plugin, the docs, the vitest files in scripts/__tests__ and this matcher file may
+// name the test hook or its key.
 export function namesDesignLintHook(file, text) {
     if (file === PLUGIN_FILE || file === HOOK_MATCHER_FILE || file.endsWith(".md")) return false;
-    if (file.startsWith("scripts/__tests__/") && /\.test\./u.test(file)) return false;
+    if (/^scripts\/__tests__\/[^/]+\.test\.mjs$/u.test(file)) return false;
     return HOOK_NAMES.test(text);
+}
+
+const BINARY_EXTENSIONS =
+    /\.(?:png|jpe?g|gif|ico|webp|avif|bmp|tiff?|woff2?|ttf|otf|eot|mp4|webm|wav|wasm|pdf|zip|gz|tar|7z)$/iu;
+
+// A file with a UTF-16 BOM is checked as UTF-16 and as UTF-8; its UTF-16 text must hold no U+0000.
+// Other bytes with a NUL are binary only by extension, else a problem.
+export function hookProblemInFile(file, buffer) {
+    const le = buffer[0] === 0xff && buffer[1] === 0xfe;
+    const be = buffer[0] === 0xfe && buffer[1] === 0xff;
+    const texts = [];
+    if (le || be) {
+        const body = Buffer.from(buffer.subarray(2));
+        if (body.length % 2 !== 0) return "has a UTF-16 BOM and an odd byte count";
+        if (be) body.swap16();
+        const utf16 = body.toString("utf16le");
+        if (utf16.includes("\0")) return "has a UTF-16 BOM and U+0000 in its UTF-16 text";
+        texts.push(utf16, buffer.toString("utf8"));
+    } else if (buffer.includes(0)) {
+        return BINARY_EXTENSIONS.test(file) ? null : "has NUL bytes and no UTF-16 BOM";
+    } else {
+        texts.push(buffer.toString("utf8"));
+    }
+    return texts.some((text) => namesDesignLintHook(file, text))
+        ? "names the test hook or its key"
+        : null;
 }
 
 // The plugin reads no process state, and names the key only at its 4 sites (the definition,
