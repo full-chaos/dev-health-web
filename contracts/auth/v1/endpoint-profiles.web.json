@@ -444,17 +444,17 @@
             "service": "dev-health-web",
             "source": {
                 "file": "src/app/api/oauth/consent/route.ts",
-                "line": 40
+                "line": 41
             },
             "classification": "protected",
             "public_rationale": null,
             "accepted_credential_classes": ["auth_js_browser_session"],
             "primary_validator": {
-                "description": "Origin==expectedOrigin, then an inline auth() session check with a service bearer (serviceBearer), then an explicit refusal of an impersonating session. The body is validated (action approve|deny, uuid request_id, non-empty csrf_token) before ACP is called; ACP's POST /oauth/authorize re-checks the bearer, the csrf_token and the request's binding to the web session.",
+                "description": "Origin==expectedOrigin (an Origin of \"null\" or a missing Origin is refused), then an inline auth() session check (no session is 401), then an explicit refusal of an impersonating session (403) BEFORE serviceBearer reads the bearer; a session with no bearer is then 401. The body is validated (action approve|deny, uuid request_id, non-empty csrf_token) before ACP is called; ACP's POST /oauth/authorize re-checks the bearer, the csrf_token and the request's binding to the web session.",
                 "anchor": {
                     "path": "src/app/api/oauth/consent/route.ts",
-                    "line": 40,
-                    "line_end": 47
+                    "line": 41,
+                    "line_end": 48
                 }
             },
             "token_shape": {
@@ -484,7 +484,7 @@
             "impersonation_policy": "subject_to_impersonation_override",
             "disclosure_behavior": "Fixed {error} bodies by status (400, 401, 403, 503); the ACP body never reaches the browser. On success answers {redirect_to}, which is ACP's own value; a client-sent redirect field is never read.",
             "gaps": [
-                "entitlement_requirement: searched the source from src/app/api/oauth/consent/route.ts:40 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); none is called here; reachability through shared helpers was not traced; not determined.",
+                "entitlement_requirement: searched the source from src/app/api/oauth/consent/route.ts:41 to the next export for the web entitlement gates (requirePagerDutyCreationEntitlement, resolveOpsCredentialIssuanceAuthorization, requireAcrEntitlement, isCanonicalIncidentIngestionEnabled, getCustomerPushIngestEntitlement); none is called here; reachability through shared helpers was not traced; not determined.",
                 "REDIRECT SURFACE: redirect_to is passed through from ACP unchanged after an http/https protocol check in src/lib/auth/oauthConsent.ts; the schema has no field for an outbound redirect surface; documented narratively only."
             ]
         },

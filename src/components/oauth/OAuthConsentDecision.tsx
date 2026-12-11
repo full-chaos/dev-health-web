@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 
 import { Button } from "@/components/shared/Button";
 import { isKnownScope, scopeLabel } from "@/lib/acr/scope-labels";
+import { consentSignInPath, isAbsoluteHttpUrl } from "@/lib/auth/consentRedirect";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 type State = "error" | "invalid" | "redirecting" | "refused" | "review" | "unavailable";
@@ -66,16 +67,6 @@ function copyOf(state: State): { readonly description: string; readonly title: s
     }
 }
 
-function isHttpUrl(value: unknown): value is string {
-    if (typeof value !== "string" || value.length === 0) return false;
-    try {
-        const protocol = new URL(value).protocol;
-        return protocol === "http:" || protocol === "https:";
-    } catch {
-        return false;
-    }
-}
-
 export function OAuthConsentDecision(props: Props) {
     const [state, setState] = useState<State>(props.initialState ?? "review");
     const [submitting, setSubmitting] = useState(false);
@@ -94,7 +85,14 @@ export function OAuthConsentDecision(props: Props) {
                 }),
                 headers: { "Content-Type": "application/json" },
                 method: "POST",
+                // The page sends no-referrer; same-origin keeps the Origin header the route checks.
+                referrerPolicy: "same-origin",
             });
+            if (response.status === 401) {
+                setState("redirecting");
+                window.location.assign(consentSignInPath(props.requestId));
+                return;
+            }
             if (!response.ok) {
                 setState(
                     response.status === 403
@@ -108,7 +106,7 @@ export function OAuthConsentDecision(props: Props) {
                 return;
             }
             const result = (await response.json()) as { redirect_to?: unknown };
-            if (!isHttpUrl(result.redirect_to)) {
+            if (!isAbsoluteHttpUrl(result.redirect_to)) {
                 setState("error");
                 return;
             }

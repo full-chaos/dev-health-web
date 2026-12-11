@@ -170,6 +170,13 @@ const REST_INPUT: Record<string, { query?: string; body?: Record<string, unknown
     "POST /api/acr/authorize [dev-health-web]": {
         body: { handle: "H".repeat(43), action: "preview" },
     },
+    "POST /api/oauth/consent [dev-health-web]": {
+        body: {
+            action: "approve",
+            request_id: "00000000-0000-4000-8000-000000000002",
+            csrf_token: "wrong-class-csrf",
+        },
+    },
     "POST /api/ask-dev/authorize [dev-health-web]": {
         body: { code_challenge: "C".repeat(43), state: "S".repeat(43) },
     },

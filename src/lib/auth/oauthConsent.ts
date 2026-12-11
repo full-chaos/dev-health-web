@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isAbsoluteHttpUrl } from "@/lib/auth/consentRedirect";
 import { getBackendUrl } from "@/lib/origin";
 import { deadlineFetch } from "@/lib/serverDeadline";
 
@@ -112,15 +113,6 @@ export async function describeConsent(input: {
     };
 }
 
-function isHttpUrl(value: string): boolean {
-    try {
-        const protocol = new URL(value).protocol;
-        return protocol === "http:" || protocol === "https:";
-    } catch {
-        return false;
-    }
-}
-
 export async function decideConsent(input: {
     readonly accessToken: string;
     readonly action: "approve" | "deny";
@@ -135,6 +127,6 @@ export async function decideConsent(input: {
     );
     if (typeof answer === "string") return { kind: "refused", reason: answer };
     const redirectTo = text((answer.body as Record<string, unknown> | null)?.["redirect_to"]);
-    if (!redirectTo || !isHttpUrl(redirectTo)) return UNAVAILABLE;
+    if (!redirectTo || !isAbsoluteHttpUrl(redirectTo)) return UNAVAILABLE;
     return { kind: "redirect", redirectTo };
 }

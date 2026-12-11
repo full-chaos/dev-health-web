@@ -13,12 +13,16 @@ const SHOTS = process.env.OAUTH_CONSENT_SHOTS ?? "";
 
 // next dev reports request.url on localhost although the page is served on the loopback IP host, so the
 // route's own-origin check (AUTH_URL unset) needs the Origin header it would see in production.
-async function sendOwnOrigin(page: Page) {
+async function sendOwnOrigin(page: Page): Promise<string[]> {
     const origin = `http://localhost:${process.env.PLAYWRIGHT_WEB_PORT ?? "3001"}`;
+    const sent: string[] = [];
     await page.route("**/api/oauth/consent", async (route) => {
+        // What the browser itself sent, before the override: never "null".
+        sent.push((await route.request().allHeaders())["origin"] ?? "none");
         const response = await route.fetch({ headers: { ...route.request().headers(), origin } });
         await route.fulfill({ response });
     });
+    return sent;
 }
 
 async function shots(page: Page, name: string) {
@@ -35,7 +39,7 @@ async function shots(page: Page, name: string) {
 test("an MCP client needs a consent click and lands on ACP's redirect after approve", async ({
     page,
 }) => {
-    await sendOwnOrigin(page);
+    const sent = await sendOwnOrigin(page);
     await page.goto(`/oauth/consent?request_id=${MCP}`);
 
     await expect(page.getByRole("heading", { name: "Example MCP Client" })).toBeVisible();
@@ -44,8 +48,10 @@ test("an MCP client needs a consent click and lands on ACP's redirect after appr
     await expect(page).toHaveURL(/\/oauth\/consent\?request_id=/);
     await shots(page, "consent-mcp");
 
+    const pageOrigin = new URL(page.url()).origin;
     await page.getByRole("button", { name: /approve/i }).click();
     await page.waitForURL(/\/health\?code=code-example/);
+    expect(sent).toEqual([pageOrigin]);
 });
 
 test("deny sends the browser to ACP's access_denied redirect", async ({ page }) => {
