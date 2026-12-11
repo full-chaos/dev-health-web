@@ -1,5 +1,6 @@
-import { RuleTester } from "eslint";
-import { afterAll, describe, it } from "vitest";
+import { ESLint, RuleTester } from "eslint";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
 
 import plugin from "../../eslint-plugin-design-lint/index.mjs";
 
@@ -58,6 +59,14 @@ tester.run("no-raw-palette-class", rule, {
             errors: [{ messageId: "staleDisable", line: 1 }],
         },
         {
+            code: 'export const s = "design-lint-disable-next-line no-raw-palette-class -- x";\nexport const a = "bg-red-500";',
+            errors: [{ messageId: "rawPalette", line: 2 }],
+        },
+        {
+            code: "export const a = `design-lint-disable-next-line no-raw-palette-class -- x\nbg-red-500`;",
+            errors: [{ messageId: "rawPalette", line: 2 }],
+        },
+        {
             code: `${DISABLE}\nexport const a = "p-2";\nexport const b = "bg-red-500";`,
             errors: [
                 { messageId: "staleDisable", line: 1 },
@@ -65,4 +74,32 @@ tester.run("no-raw-palette-class", rule, {
             ],
         },
     ],
+});
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const CONFIG_BUDGET_MS = 120_000;
+
+describe("eslint.config.mjs enables no-raw-palette-class", () => {
+    const severity = async (rel) => {
+        const eslint = new ESLint({ cwd: root });
+        const config = await eslint.calculateConfigForFile(`${root}/${rel}`);
+        return config?.rules?.["design-lint/no-raw-palette-class"]?.[0];
+    };
+
+    it(
+        "is an error for a src .tsx file",
+        async () => {
+            expect(await severity("src/components/__probe__.tsx")).toBe(2);
+        },
+        CONFIG_BUDGET_MS,
+    );
+
+    it(
+        "is off for a src test file and a __generated__ file",
+        async () => {
+            expect(await severity("src/components/__probe__.test.ts")).toBeUndefined();
+            expect(await severity("src/lib/graphql/__generated__/__probe__.ts")).toBeUndefined();
+        },
+        CONFIG_BUDGET_MS,
+    );
 });
