@@ -11,6 +11,8 @@ import plugin, {
 import {
     createGuardEslint,
     findStaleAllowlistEntries,
+    namesDesignLintHook,
+    pluginSourceProblems,
     lintForDesignHits,
     walkSrcFiles,
 } from "./design-lint-guard-helpers.mjs";
@@ -90,6 +92,24 @@ describe("allowlist entry form", () => {
 
 describe("stale allowlist entry", () => {
     it(
+        "a spare second entry for a line with one hit is stale",
+        async () => {
+            setAllowlistOverrideForTests({});
+            const hits = await lintForDesignHits(createGuardEslint(root), [
+                { filePath: PROBE, text: HIT },
+            ]);
+            expect(hits).toHaveLength(1);
+            const result = findStaleAllowlistEntries(
+                { [RULE]: [entry({ line: 1 }), entry({ line: 1 })] },
+                hits,
+                root,
+            );
+            expect(result.map((r) => `${r.rule}:${r.index}`)).toEqual([`${RULE}:1`]);
+        },
+        BUDGET_MS,
+    );
+
+    it(
         "an entry that matches no hit is reported",
         async () => {
             setAllowlistOverrideForTests({});
@@ -132,45 +152,49 @@ describe("stale allowlist entry", () => {
 });
 
 describe("allowlist source", () => {
-    const HOOK_NAMES = /setAllowlistOverrideForTests|design-lint\.allowlistOverrideForTests/u;
-    const CODE_FILE = /\.(?:[cm]?js|jsx|ts|tsx|json|ya?ml)$/u;
     const PLUGIN = "eslint-plugin-design-lint/index.mjs";
-    const namesHook = (file, text) =>
-        CODE_FILE.test(file) &&
-        file !== PLUGIN &&
-        !file.startsWith("scripts/__tests__/") &&
-        HOOK_NAMES.test(text);
+    const planted =
+        'import { setAllowlistOverrideForTests } from "./eslint-plugin-design-lint/index.mjs";';
 
-    it("the matcher sees a config file that calls the hook (control)", () => {
-        const planted =
-            'import { setAllowlistOverrideForTests } from "./eslint-plugin-design-lint/index.mjs";';
-        expect(namesHook("eslint.config.mjs", planted)).toBe(true);
-        expect(namesHook("ci/x.yml", "key: design-lint.allowlistOverrideForTests")).toBe(true);
-        expect(namesHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
-        expect(namesHook("docs/design-lint.md", planted)).toBe(false);
+    it("the matcher sees a non-test file that names the hook or its key (control)", () => {
+        expect(namesDesignLintHook("eslint.config.mjs", planted)).toBe(true);
+        expect(namesDesignLintHook("ci/run_tests.sh", "node --import=" + planted)).toBe(true);
+        expect(
+            namesDesignLintHook("Dockerfile", "ENV X=design-lint.allowlistOverrideForTests"),
+        ).toBe(true);
+        expect(
+            namesDesignLintHook("scripts/__tests__/design-lint-guard-helpers.mjs", planted),
+        ).toBe(true);
+        expect(namesDesignLintHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
+        expect(namesDesignLintHook("docs/design-lint.md", planted)).toBe(false);
+        expect(namesDesignLintHook(PLUGIN, planted)).toBe(false);
     });
 
-    it("no code or config file outside the tests and the plugin names the hook or its key", () => {
+    it("no tracked text file outside the test files, the docs and the plugin names the hook or its key", () => {
         const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
             .split("\0")
-            .filter((file) => file && CODE_FILE.test(file));
+            .filter(Boolean);
         expect(files.length).toBeGreaterThan(100);
         const offenders = files.filter((file) => {
             const full = join(root, file);
             if (!existsSync(full)) return false;
-            return namesHook(file, readFileSync(full, "utf8"));
+            const text = readFileSync(full, "utf8");
+            if (text.includes("\0")) return false;
+            return namesDesignLintHook(file, text);
         });
         expect(offenders).toEqual([]);
     });
 
-    it("the plugin reads no environment variable and sets the key only in the hook", () => {
+    it("the plugin check sees the planted variants (control)", () => {
         const source = readFileSync(join(root, PLUGIN), "utf8");
-        expect(source).not.toMatch(/process\.env/u);
-        expect(source.match(/globalThis\[OVERRIDE_KEY\]\s*=(?!=)/gu)).toHaveLength(1);
-        const hook = source.slice(source.indexOf("export function setAllowlistOverrideForTests"));
-        expect(hook.slice(0, hook.indexOf("\n}\n"))).toMatch(
-            /globalThis\[OVERRIDE_KEY\]\s*=(?!=)/u,
-        );
-        expect(source.match(/Symbol\.for\(/gu)).toHaveLength(1);
+        expect(pluginSourceProblems(source)).toEqual([]);
+        const variants = [
+            'import { env } from "node:process";',
+            "globalThis[OVERRIDE_KEY] ??= {};",
+            "Reflect.set(globalThis, OVERRIDE_KEY, {});",
+        ];
+        for (const variant of variants) {
+            expect(pluginSourceProblems(`${source}\n${variant}\n`)).not.toEqual([]);
+        }
     });
 });
