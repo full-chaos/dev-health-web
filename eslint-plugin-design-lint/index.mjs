@@ -133,7 +133,7 @@ export function allowlistEntryMatches(entry, relFile, line) {
     return entry.line === line && globToRegExp(entry.file).test(relFile);
 }
 
-// One entry hides one hit per file per rule run, the same budget as a disable comment.
+// One entry hides one hit of its rule on its line per file per rule run.
 function isAllowlisted(ruleName, filename, line, used) {
     const entries = loadAllowlist()[ruleName] ?? [];
     const rel = relativeFile(filename);

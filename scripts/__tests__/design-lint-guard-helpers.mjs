@@ -50,22 +50,53 @@ export function walkSrcFiles(dir, out = []) {
     return out;
 }
 
-// hits must come from a run with the allowlist off; returns every entry that matches no hit.
+// hits must come from a run with the allowlist off. Each hit takes the first unused matching
+// entry of its file (the plugin budget: one hit per entry per file); an entry no hit takes is stale.
 export function findStaleAllowlistEntries(allowlist, hits, root) {
     const stale = [];
     for (const [rule, entries] of Object.entries(allowlist)) {
-        entries.forEach((entry, index) => {
-            const matched = hits.some(
-                (hit) =>
-                    hit.ruleId === `design-lint/${rule}` &&
-                    allowlistEntryMatches(
-                        entry,
-                        relative(root, hit.file).split("\\").join("/"),
-                        hit.line,
-                    ),
+        const taken = new Set();
+        const usedByFile = new Map();
+        for (const hit of hits) {
+            if (hit.ruleId !== `design-lint/${rule}`) continue;
+            const rel = relative(root, hit.file).split("\\").join("/");
+            if (!usedByFile.has(rel)) usedByFile.set(rel, new Set());
+            const used = usedByFile.get(rel);
+            const index = entries.findIndex(
+                (entry, i) => !used.has(i) && allowlistEntryMatches(entry, rel, hit.line),
             );
-            if (!matched) stale.push({ rule, index, file: entry.file, line: entry.line });
+            if (index === -1) continue;
+            used.add(index);
+            taken.add(index);
+        }
+        entries.forEach((entry, index) => {
+            if (!taken.has(index)) stale.push({ rule, index, file: entry.file, line: entry.line });
         });
     }
     return stale;
+}
+
+const HOOK_NAMES = /setAllowlistOverrideForTests|design-lint\.allowlistOverrideForTests/u;
+const PLUGIN_FILE = "eslint-plugin-design-lint/index.mjs";
+const OVERRIDE_KEY_USES = 4;
+
+const HOOK_MATCHER_FILE = "scripts/__tests__/design-lint-guard-helpers.mjs";
+
+// Only the plugin, the docs, the test files and this matcher file may name the test hook or its key.
+export function namesDesignLintHook(file, text) {
+    if (file === PLUGIN_FILE || file === HOOK_MATCHER_FILE || file.endsWith(".md")) return false;
+    if (file.startsWith("scripts/__tests__/") && /\.test\./u.test(file)) return false;
+    return HOOK_NAMES.test(text);
+}
+
+// The plugin reads no process state, and names the key only at its 4 sites (the definition,
+// the 2 writes in the hook, the read in loadAllowlist).
+export function pluginSourceProblems(source) {
+    const problems = [];
+    if (/\bprocess\b/u.test(source)) problems.push('the plugin names "process"');
+    const uses = source.match(/\bOVERRIDE_KEY\b/gu)?.length ?? 0;
+    if (uses !== OVERRIDE_KEY_USES) {
+        problems.push(`OVERRIDE_KEY is used ${uses} times, not ${OVERRIDE_KEY_USES}`);
+    }
+    return problems;
 }

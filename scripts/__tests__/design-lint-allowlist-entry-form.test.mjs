@@ -162,9 +162,7 @@ describe("allowlist source", () => {
         expect(
             namesDesignLintHook("Dockerfile", "ENV X=design-lint.allowlistOverrideForTests"),
         ).toBe(true);
-        expect(
-            namesDesignLintHook("scripts/__tests__/design-lint-guard-helpers.mjs", planted),
-        ).toBe(true);
+        expect(namesDesignLintHook("scripts/__tests__/other-helper.mjs", planted)).toBe(true);
         expect(namesDesignLintHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
         expect(namesDesignLintHook("docs/design-lint.md", planted)).toBe(false);
         expect(namesDesignLintHook(PLUGIN, planted)).toBe(false);
