@@ -214,4 +214,37 @@ describe("OAuthConsentPage", () => {
         );
         expect(redirectMock).not.toHaveBeenCalled();
     });
+
+    it.each([
+        ["invalid_request", "invalid"],
+        ["refused", "refused"],
+        ["unavailable", "unavailable"],
+    ] as const)("maps a first-party approve refusal %s to the %s state", async (reason, state) => {
+        describeConsentMock.mockResolvedValue({
+            kind: "described",
+            description: { ...DESCRIBED.description, firstParty: true },
+        });
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason });
+
+        render(await OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }));
+
+        expect(screen.getByTestId("oauth-consent-decision")).toHaveAttribute(
+            "data-initial-state",
+            state,
+        );
+    });
+
+    it("sends the visitor to sign-in when a first-party approve answers session_not_live", async () => {
+        describeConsentMock.mockResolvedValue({
+            kind: "described",
+            description: { ...DESCRIBED.description, firstParty: true },
+        });
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_not_live" });
+
+        await expect(
+            OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
+        ).rejects.toThrow(
+            `NEXT_REDIRECT:/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+        );
+    });
 });

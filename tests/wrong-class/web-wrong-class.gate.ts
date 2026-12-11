@@ -153,6 +153,7 @@ const ACTION_ARGS: Record<string, unknown[]> = {
 // checks would otherwise pass as "a session got another answer than the anonymous refusal".
 const ACCEPT_REACHES: Record<string, string> = {
     "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite": `${BACKEND}/api/v1/auth/accept-invite`,
+    "POST /api/oauth/consent [dev-health-web]": `${BACKEND}/oauth/authorize`,
 };
 
 // Query and JSON body that get a route handler past its input checks to its guard.
@@ -498,6 +499,12 @@ async function restRow(row: ProfileRow): Promise<string[]> {
         }
         if (gatedByProxy && (signInRedirect(acceptProxy) || acceptProxy.backend.length > 0)) {
             problems.push(`${method} accept proxy: ${acceptProxy.answer}`);
+        }
+        const reaches = ACCEPT_REACHES[row.id];
+        if (reaches && !acceptHandler.backend.some((f) => f.url === reaches)) {
+            problems.push(
+                `${method} accept handler: a session did not reach ${reaches}: ${acceptHandler.answer}`,
+            );
         }
         if (acceptHandler.backend.length === 0 && acceptHandler.answer === none.handler.answer) {
             problems.push(

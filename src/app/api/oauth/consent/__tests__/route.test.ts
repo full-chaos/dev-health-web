@@ -164,4 +164,30 @@ describe("POST /api/oauth/consent", () => {
         expect(response.status).toBe(403);
         expect(decideConsentMock).not.toHaveBeenCalled();
     });
+
+    it("refuses Origin null (fail closed) before any ACP call", async () => {
+        const response = await call(
+            { action: "approve", csrf_token: "csrf-example-1", request_id: REQUEST_ID },
+            { origin: "null" },
+        );
+
+        expect(response.status).toBe(403);
+        expect(decideConsentMock).not.toHaveBeenCalled();
+    });
+
+    it("answers 401 with the sign-in path that keeps the consent URL when ACP says the session is not live", async () => {
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_not_live" });
+
+        const response = await call({
+            action: "approve",
+            csrf_token: "csrf-example-1",
+            request_id: REQUEST_ID,
+        });
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual({
+            error: "session_not_live",
+            sign_in: `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+        });
+    });
 });

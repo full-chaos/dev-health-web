@@ -146,4 +146,33 @@ describe("oauthConsent ACP calls", () => {
             expect(result).toEqual({ kind: "refused", reason: "unavailable" });
         },
     );
+
+    it.each([["https:client.example.test/callback"], ["HTTPS:/x"], ["http:client.example.test"]])(
+        "does not pass on an ambiguous redirect_to %s",
+        async (redirectTo) => {
+            answer(200, { redirect_to: redirectTo });
+
+            const result = await decideConsent({
+                accessToken: "token-example",
+                action: "approve",
+                csrfToken: "csrf-example-1",
+                requestId: REQUEST_ID,
+            });
+
+            expect(result).toEqual({ kind: "refused", reason: "unavailable" });
+        },
+    );
+
+    it("passes on an upper-case HTTPS scheme that is a full absolute URL", async () => {
+        answer(200, { redirect_to: "HTTPS://client.example.test/cb" });
+
+        const result = await decideConsent({
+            accessToken: "token-example",
+            action: "approve",
+            csrfToken: "csrf-example-1",
+            requestId: REQUEST_ID,
+        });
+
+        expect(result).toEqual({ kind: "redirect", redirectTo: "HTTPS://client.example.test/cb" });
+    });
 });
