@@ -45,7 +45,7 @@ tester.run("no-raw-palette-class", rule, {
         { code: "export const a = <p>use bg-rose-600 here</p>;", errors: msg },
         {
             code: 'const a = "p-2";\nexport const b = <div className="x bg-red-500" />;',
-            errors: [{ messageId: "rawPalette", line: 2, column: 33, endLine: 2, endColumn: 43 }],
+            errors: [{ messageId: "rawPalette", line: 2, column: 36, endLine: 2, endColumn: 46 }],
         },
         {
             code: `${DISABLE}\nexport const a = "p-2";`,

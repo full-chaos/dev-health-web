@@ -67,6 +67,16 @@ const eslintConfig = defineConfig([
             ],
         },
     },
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["**/__tests__/**", "**/__generated__/**", "**/*.test.*", "**/*.stories.*"],
+        plugins: {
+            "design-lint": designLint,
+        },
+        rules: {
+            "design-lint/no-raw-palette-class": "error",
+        },
+    },
     ...(enableDesignLint
         ? [
               {

@@ -15,7 +15,7 @@ const src = (p: string) =>
         .replace(/\s+/gu, " ");
 
 const IMPORT = 'import { Notice } from "@/components/ui/Notice";';
-const RED = /(?:bg|border)-(?:red-\d+|\(--negative\)\/(?:12|30))/u;
+const RED = /(?:bg|border)-\(--negative\)\/(?:12|30)/u;
 
 describe("sign-in surface banners", () => {
     for (const [file, text] of [
@@ -28,7 +28,6 @@ describe("sign-in surface banners", () => {
             expect(s).toContain(IMPORT);
             expect(s).toMatch(/<Notice variant="danger" live=\{false\} centered/u);
             expect(s).toContain(text);
-            expect(s).not.toMatch(/red-\d+/u);
         });
     }
     it("the sign-in social error keeps its width classes", () => {
@@ -72,7 +71,6 @@ describe("client banners", () => {
             expect(s.match(/<Notice variant="danger"/gu)?.length).toBe(count);
             expect(s).toContain(text);
             expect(s).not.toMatch(/role="alert"/u);
-            expect(s).not.toMatch(/border-red-\d+/u);
         });
     }
     it("the conflict banner keeps its production heading as the title", () => {
