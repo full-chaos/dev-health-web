@@ -36,10 +36,16 @@ tester.run("no-raw-palette-class", rule, {
         { code: 'export const a = clsx({ x: true }, "border-green-200");', errors: msg },
         { code: "export const a = `p-2 bg-amber-100 ${size}`;", errors: msg },
         { code: "export const a = `p-2 ${size} ring-pink-300`;", errors: msg },
-        { code: 'export const TONE = { warn: "text-orange-700", ok: "text-lime-600" };', errors: [msg[0], msg[0]] },
+        {
+            code: 'export const TONE = { warn: "text-orange-700", ok: "text-lime-600" };',
+            errors: [msg[0], msg[0]],
+        },
         { code: 'export const a = { cls: "fill-sky-400" };', errors: msg },
         { code: 'export const a = "p-2 " + "stroke-zinc-300";', errors: msg },
-        { code: 'export const a = <div className="hover:bg-slate-100 dark:text-gray-200" />;', errors: [msg[0], msg[0]] },
+        {
+            code: 'export const a = <div className="hover:bg-slate-100 dark:text-gray-200" />;',
+            errors: [msg[0], msg[0]],
+        },
         { code: 'export const a = <div className="bg-red-500/50" />;', errors: msg },
         { code: "export const a = /bg-teal-500/u;", errors: msg },
         { code: "export const a = <p>use bg-rose-600 here</p>;", errors: msg },
@@ -53,7 +59,10 @@ tester.run("no-raw-palette-class", rule, {
         },
         {
             code: `${DISABLE}\nexport const a = "p-2";\nexport const b = "bg-red-500";`,
-            errors: [{ messageId: "staleDisable", line: 1 }, { messageId: "rawPalette", line: 3 }],
+            errors: [
+                { messageId: "staleDisable", line: 1 },
+                { messageId: "rawPalette", line: 3 },
+            ],
         },
     ],
 });
