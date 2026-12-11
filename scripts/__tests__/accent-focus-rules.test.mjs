@@ -59,6 +59,25 @@ tester.run("no-orange-focus", plugin.rules["no-orange-focus"], {
     ],
 });
 
+tester.run("no-orange-focus message", plugin.rules["no-orange-focus"], {
+    valid: [],
+    invalid: [
+        {
+            code: str("focus:ring-(--accent)"),
+            errors: [
+                {
+                    message:
+                        "Focus ring or border 'focus:ring-(--accent)' uses the bare --accent token; use --accent-2.",
+                    line: 1,
+                    column: 19,
+                    endLine: 1,
+                    endColumn: 40,
+                },
+            ],
+        },
+    ],
+});
+
 tester.run("no-orange-text", plugin.rules["no-orange-text"], {
     valid: [
         { code: str("text-(--accent-text)") },

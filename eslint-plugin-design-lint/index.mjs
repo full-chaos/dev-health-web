@@ -209,7 +209,9 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                     for (const match of sourceCode.text.matchAll(re)) {
                         const token = tokenAt(match.index + match[0].length - 1);
                         if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
-                        const start = sourceCode.getLocFromIndex(match.index);
+                        const lead = /^[\s"'`:]/u.test(match[0]) ? 1 : 0;
+                        const found = match[0].slice(lead);
+                        const start = sourceCode.getLocFromIndex(match.index + lead);
                         const end = sourceCode.getLocFromIndex(match.index + match[0].length);
                         hitLines.add(start.line);
                         if (
@@ -220,7 +222,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                         context.report({
                             loc: { start, end },
                             messageId: "found",
-                            data: { value: match[0] },
+                            data: { value: found },
                         });
                     }
                     for (const comment of sourceCode.getAllComments()) {
