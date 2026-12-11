@@ -166,7 +166,8 @@ function isFormatterFunction(sourceCode, node) {
     });
 }
 
-// A disable counts only when it is a comment that ends on the line before the hit.
+// A disable counts only when it is a comment that ends on the line before the hit, and it
+// suppresses one hit: the caller deletes the line from the set when it uses it.
 function disableComments(sourceCode, disableRe) {
     const comments = sourceCode.getAllComments().filter((comment) => disableRe.test(comment.value));
     return {
@@ -225,7 +226,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                         const end = sourceCode.getLocFromIndex(match.index + match[0].length);
                         hitLines.add(start.line);
                         if (
-                            disabledLines.has(start.line) ||
+                            disabledLines.delete(start.line) ||
                             isAllowlisted(ruleName, filename, start.line)
                         )
                             continue;
@@ -290,7 +291,7 @@ const rules = {
                             const end = sourceCode.getLocFromIndex(from + match[0].length);
                             hitLines.add(start.line);
                             if (
-                                disabledLines.has(start.line) ||
+                                disabledLines.delete(start.line) ||
                                 isAllowlisted(ruleName, filename, start.line)
                             )
                                 continue;
