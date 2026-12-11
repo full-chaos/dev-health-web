@@ -31,7 +31,7 @@ const ORANGE_TEXT_RE =
     /(?<![\w-])(?:(?:hover|group-hover|focus|focus-visible):)?text-\(--accent\)(?![\w-])|(?<![\w-])text-accent(?![\w-])/gu;
 const FADED_MUTED_TEXT_RE = /text-\((?:--ink-muted|--text-muted)\)\/60/gu;
 const HEX_LITERAL = /#[0-9a-fA-F]{3,8}\b/u;
-const RGB_LITERAL = /\brgba?\(\s*\d/u;
+const RGB_LITERAL = /\brgba?\([^\S\n]*\d/u;
 const COLOUR_LITERAL_RE = new RegExp(`${HEX_LITERAL.source}|${RGB_LITERAL.source}`, "gu");
 const ORANGE_FOCUS_RE =
     /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:group|peer)-)?(?:focus|focus-visible|focus-within):(?:ring|border|outline)(?:-[0-9a-z]+)?-(?:\(--accent\)|\[var\(--accent\)\])(?![\w-])/gu;
