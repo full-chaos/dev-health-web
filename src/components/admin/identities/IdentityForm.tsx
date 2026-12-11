@@ -177,6 +177,7 @@ export function IdentityForm({
                                         onChange={(event) =>
                                             handleTeamToggle(team.team_id, event.target.checked)
                                         }
+                                        // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                                         className="h-4 w-4 rounded border-(--card-stroke) bg-(--card-80) text-(--accent) focus:ring-(--accent-2)"
                                     />
                                     <span className="text-sm">{team.name}</span>

@@ -77,6 +77,27 @@ const eslintConfig = defineConfig([
             "design-lint/no-raw-palette-class": "error",
         },
     },
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["**/__tests__/**", "**/*.test.*"],
+        plugins: {
+            "design-lint": designLint,
+        },
+        rules: {
+            "design-lint/no-orange-text": "error",
+            "design-lint/no-faded-muted-text": "error",
+        },
+    },
+    {
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["**/__generated__/**", "**/*.test.*"],
+        plugins: {
+            "design-lint": designLint,
+        },
+        rules: {
+            "design-lint/no-orange-focus": "error",
+        },
+    },
     ...(enableDesignLint
         ? [
               {

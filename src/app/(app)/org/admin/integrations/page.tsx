@@ -52,6 +52,7 @@ const LaunchDarklyIcon = () => (
 );
 
 const PagerDutyIcon = () => (
+    // design-lint-disable-next-line no-orange-text -- provider logo, a graphic, not link text
     <svg viewBox="0 0 24 24" className="h-8 w-8 fill-current text-(--accent)" aria-hidden="true">
         <path d="M4 3h8.4a5.6 5.6 0 1 1 0 11.2H8.2V21H4V3Zm4.2 3.8v3.6h4.2a1.8 1.8 0 1 0 0-3.6H8.2Z" />
     </svg>

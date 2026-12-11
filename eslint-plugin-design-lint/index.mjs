@@ -27,6 +27,11 @@ const RAW_PALETTE_RE =
 const DISABLE_PALETTE_RE =
     /design-lint-disable-next-line\s+(?:design-lint\/)?no-raw-palette-class\s+--\s+\S/u;
 const PALETTE_TOKEN_TYPES = new Set(["String", "Template", "JSXText", "RegularExpression"]);
+const ORANGE_TEXT_RE =
+    /(?<![\w-])(?:(?:hover|group-hover|focus|focus-visible):)?text-\(--accent\)(?![\w-])|(?<![\w-])text-accent(?![\w-])/gu;
+const FADED_MUTED_TEXT_RE = /text-\((?:--ink-muted|--text-muted)\)\/60/gu;
+const ORANGE_FOCUS_RE =
+    /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:group|peer)-)?(?:focus|focus-visible|focus-within):(?:ring|border|outline)(?:-[0-9a-z]+)?-(?:\(--accent\)|\[var\(--accent\)\])(?![\w-])/gu;
 const INTERNAL_PATTERNS = [
     { re: /\/api\//iu, label: "/api/" },
     { re: /api\/graphql/iu, label: "api/graphql" },
@@ -161,6 +166,16 @@ function isFormatterFunction(sourceCode, node) {
     });
 }
 
+// A disable counts only when it is a comment that ends on the line before the hit, and it
+// suppresses one hit: the caller deletes the line from the set when it uses it.
+function disableComments(sourceCode, disableRe) {
+    const comments = sourceCode.getAllComments().filter((comment) => disableRe.test(comment.value));
+    return {
+        comments,
+        disabledLines: new Set(comments.map((comment) => comment.loc.end.line + 1)),
+    };
+}
+
 function ruleMeta(description, messages) {
     return {
         type: "problem",
@@ -170,7 +185,86 @@ function ruleMeta(description, messages) {
     };
 }
 
+// Matches over the whole file text (as the former line scans did) and keeps only matches whose
+// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not checked.
+function sourceMatchRule({ ruleName, re, description, found }) {
+    const disableRe = new RegExp(
+        `design-lint-disable-next-line\\s+(?:${PLUGIN_NAME}/)?${ruleName}\\s+--\\s+\\S`,
+        "u",
+    );
+    return {
+        meta: ruleMeta(description, {
+            found,
+            staleDisable: `This design-lint-disable-next-line ${ruleName} comment suppresses nothing; remove it.`,
+        }),
+        create(context) {
+            const sourceCode = context.sourceCode;
+            const filename = context.filename ?? sourceCode.getFilename?.() ?? "";
+            return {
+                "Program:exit"() {
+                    const tokens = sourceCode.ast.tokens;
+                    const tokenAt = (index) => {
+                        let lo = 0;
+                        let hi = tokens.length - 1;
+                        while (lo <= hi) {
+                            const mid = (lo + hi) >> 1;
+                            const token = tokens[mid];
+                            if (index < token.range[0]) hi = mid - 1;
+                            else if (index >= token.range[1]) lo = mid + 1;
+                            else return token;
+                        }
+                        return null;
+                    };
+                    const hitLines = new Set();
+                    const { comments, disabledLines } = disableComments(sourceCode, disableRe);
+                    for (const match of sourceCode.text.matchAll(re)) {
+                        const token = tokenAt(match.index + match[0].length - 1);
+                        if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
+                        const lead = /^[\s"'`:]/u.test(match[0]) ? 1 : 0;
+                        const found = match[0].slice(lead);
+                        const start = sourceCode.getLocFromIndex(match.index + lead);
+                        const end = sourceCode.getLocFromIndex(match.index + match[0].length);
+                        hitLines.add(start.line);
+                        if (
+                            disabledLines.delete(start.line) ||
+                            isAllowlisted(ruleName, filename, start.line)
+                        )
+                            continue;
+                        context.report({
+                            loc: { start, end },
+                            messageId: "found",
+                            data: { value: found },
+                        });
+                    }
+                    for (const comment of comments) {
+                        if (!hitLines.has(comment.loc.end.line + 1))
+                            context.report({ loc: comment.loc, messageId: "staleDisable" });
+                    }
+                },
+            };
+        },
+    };
+}
+
 const rules = {
+    "no-orange-text": sourceMatchRule({
+        ruleName: "no-orange-text",
+        re: ORANGE_TEXT_RE,
+        description: "Disallow orange (--accent) text; links and actions use the action colour.",
+        found: "Orange text '{{value}}' is not for links or actions; use --accent-text for selection and eyebrows, --accent-2 for links.",
+    }),
+    "no-faded-muted-text": sourceMatchRule({
+        ruleName: "no-faded-muted-text",
+        re: FADED_MUTED_TEXT_RE,
+        description: "Disallow the 60 percent fade on the muted text tokens.",
+        found: "Use the muted text token without the 60 percent fade; found '{{value}}'.",
+    }),
+    "no-orange-focus": sourceMatchRule({
+        ruleName: "no-orange-focus",
+        re: ORANGE_FOCUS_RE,
+        description: "Disallow focus rings and focus borders that use the bare --accent token.",
+        found: "Focus ring or border '{{value}}' uses the bare --accent token; use --accent-2.",
+    }),
     "no-raw-palette-class": {
         meta: ruleMeta("Disallow raw Tailwind palette classes; use theme tokens.", {
             rawPalette:
@@ -185,11 +279,9 @@ const rules = {
             return {
                 "Program:exit"() {
                     const hitLines = new Set();
-                    const disableComments = sourceCode
-                        .getAllComments()
-                        .filter((comment) => DISABLE_PALETTE_RE.test(comment.value));
-                    const disabledLines = new Set(
-                        disableComments.map((comment) => comment.loc.end.line + 1),
+                    const { comments, disabledLines } = disableComments(
+                        sourceCode,
+                        DISABLE_PALETTE_RE,
                     );
                     for (const token of sourceCode.ast.tokens) {
                         if (!PALETTE_TOKEN_TYPES.has(token.type)) continue;
@@ -199,7 +291,7 @@ const rules = {
                             const end = sourceCode.getLocFromIndex(from + match[0].length);
                             hitLines.add(start.line);
                             if (
-                                disabledLines.has(start.line) ||
+                                disabledLines.delete(start.line) ||
                                 isAllowlisted(ruleName, filename, start.line)
                             )
                                 continue;
@@ -210,7 +302,7 @@ const rules = {
                             });
                         }
                     }
-                    for (const comment of disableComments) {
+                    for (const comment of comments) {
                         if (!hitLines.has(comment.loc.end.line + 1))
                             context.report({ loc: comment.loc, messageId: "staleDisable" });
                     }

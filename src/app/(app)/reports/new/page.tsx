@@ -162,6 +162,7 @@ export default function NewReportPage() {
                                     >
                                         <input
                                             type="checkbox"
+                                            // design-lint-disable-next-line no-orange-text -- checkbox checkmark colour, a graphic, not link text
                                             className="rounded border-(--card-stroke) text-(--accent) focus:ring-(--accent-2)"
                                             checked={selectedMetrics.has(value)}
                                             onChange={() => toggleMetric(value)}
