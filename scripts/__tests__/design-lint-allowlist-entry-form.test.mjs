@@ -11,6 +11,7 @@ import plugin, {
 import {
     createGuardEslint,
     findStaleAllowlistEntries,
+    hookProblemInFile,
     namesDesignLintHook,
     pluginSourceProblems,
     lintForDesignHits,
@@ -92,6 +93,25 @@ describe("allowlist entry form", () => {
 
 describe("stale allowlist entry", () => {
     it(
+        "a stale disable report on the line takes no entry",
+        async () => {
+            setAllowlistOverrideForTests({});
+            const text = `${HIT} // design-lint-disable-next-line ${RULE} -- synthetic reason`;
+            const hits = await lintForDesignHits(createGuardEslint(root), [
+                { filePath: PROBE, text },
+            ]);
+            expect(hits.filter((hit) => hit.line === 1)).toHaveLength(2);
+            const result = findStaleAllowlistEntries(
+                { [RULE]: [entry({ line: 1 }), entry({ line: 1 })] },
+                hits,
+                root,
+            );
+            expect(result.map((r) => `${r.rule}:${r.index}`)).toEqual([`${RULE}:1`]);
+        },
+        BUDGET_MS,
+    );
+
+    it(
         "a spare second entry for a line with one hit is stale",
         async () => {
             setAllowlistOverrideForTests({});
@@ -164,23 +184,36 @@ describe("allowlist source", () => {
         ).toBe(true);
         expect(namesDesignLintHook("scripts/__tests__/other-helper.mjs", planted)).toBe(true);
         expect(namesDesignLintHook("scripts/__tests__/x.test.mjs", planted)).toBe(false);
+        expect(namesDesignLintHook("scripts/__tests__/a.test.d/x.mjs", planted)).toBe(true);
+        expect(namesDesignLintHook("scripts/__tests__/lint-setup.test.cjs", planted)).toBe(true);
         expect(namesDesignLintHook("docs/design-lint.md", planted)).toBe(false);
         expect(namesDesignLintHook(PLUGIN, planted)).toBe(false);
     });
 
-    it("no tracked text file outside the test files, the docs and the plugin names the hook or its key", () => {
+    it("the file check reads UTF-16 with a BOM, skips binary types and names other NUL files (control)", () => {
+        const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(planted, "utf16le")]);
+        const be = Buffer.from(le);
+        be.swap16();
+        expect(hookProblemInFile("ci/x.txt", le)).toMatch(/names/u);
+        expect(hookProblemInFile("ci/x.txt", be)).toMatch(/names/u);
+        expect(hookProblemInFile("ci/x.txt", Buffer.from("a\0b"))).toMatch(/NUL/u);
+        expect(hookProblemInFile("public/x.png", Buffer.from("a\0b"))).toBeNull();
+        expect(hookProblemInFile("ci/x.sh", Buffer.from(planted))).toMatch(/names/u);
+        expect(hookProblemInFile("ci/x.sh", Buffer.from("echo ok"))).toBeNull();
+    });
+
+    it("no tracked file outside the allowed set names the hook or its key", () => {
         const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
             .split("\0")
             .filter(Boolean);
         expect(files.length).toBeGreaterThan(100);
-        const offenders = files.filter((file) => {
+        const problems = files.flatMap((file) => {
             const full = join(root, file);
-            if (!existsSync(full)) return false;
-            const text = readFileSync(full, "utf8");
-            if (text.includes("\0")) return false;
-            return namesDesignLintHook(file, text);
+            if (!existsSync(full)) return [];
+            const problem = hookProblemInFile(file, readFileSync(full));
+            return problem ? [`${file}: ${problem}`] : [];
         });
-        expect(offenders).toEqual([]);
+        expect(problems).toEqual([]);
     });
 
     it("the plugin check sees the planted variants (control)", () => {
