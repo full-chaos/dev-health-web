@@ -189,8 +189,9 @@ function ruleMeta(description, messages) {
 }
 
 // Matches over the whole file text (as the former line scans did) and keeps only matches whose
-// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not checked.
-function sourceMatchRule({ ruleName, re, description, found }) {
+// last character lies in a String, Template, JSXText or RegularExpression token, so comments are not
+// checked. With anyToken, a match in any token counts (a call such as rgba(0, 0, 0, 0.5) ends in a number).
+function sourceMatchRule({ ruleName, re, description, found, anyToken = false }) {
     const disableRe = new RegExp(
         `design-lint-disable-next-line\\s+(?:${PLUGIN_NAME}/)?${ruleName}\\s+--\\s+\\S`,
         "u",
@@ -222,7 +223,7 @@ function sourceMatchRule({ ruleName, re, description, found }) {
                     const { comments, disabledLines } = disableComments(sourceCode, disableRe);
                     for (const match of sourceCode.text.matchAll(re)) {
                         const token = tokenAt(match.index + match[0].length - 1);
-                        if (!token || !PALETTE_TOKEN_TYPES.has(token.type)) continue;
+                        if (!token || (!anyToken && !PALETTE_TOKEN_TYPES.has(token.type))) continue;
                         const lead = /^[\s"'`:]/u.test(match[0]) ? 1 : 0;
                         const found = match[0].slice(lead);
                         const start = sourceCode.getLocFromIndex(match.index + lead);
@@ -268,6 +269,7 @@ const rules = {
         description:
             "Disallow hex and rgb() colour literals in the chart modules; use chartTheme tokens.",
         found: "Colour literal '{{value}}'; chart colours come from the theme tokens through chartTheme.",
+        anyToken: true,
     }),
     "no-orange-focus": sourceMatchRule({
         ruleName: "no-orange-focus",
