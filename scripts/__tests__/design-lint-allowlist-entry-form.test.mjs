@@ -202,6 +202,33 @@ describe("allowlist source", () => {
         expect(hookProblemInFile("ci/x.sh", Buffer.from("echo ok"))).toBeNull();
     });
 
+    it("the file check scans the UTF-8 text of a file with a UTF-16 BOM too (control)", () => {
+        const body = Buffer.from(`\n${planted}`);
+        const even = body.length % 2 === 0 ? body : Buffer.concat([body, Buffer.from("\n")]);
+        const file = Buffer.concat([Buffer.from([0xff, 0xfe]), even]);
+        expect(hookProblemInFile("ci/x.sh", file)).toMatch(/names/u);
+    });
+
+    it("the file check names a BOM file whose UTF-16 text holds U+0000 (control)", () => {
+        const units = [...planted].map((c) => {
+            const unit = Buffer.alloc(4);
+            unit.writeUInt32LE(c.codePointAt(0));
+            return unit;
+        });
+        const utf32 = Buffer.concat([Buffer.from([0xff, 0xfe, 0, 0]), ...units]);
+        expect(hookProblemInFile("ci/x.txt", utf32)).toMatch(/U\+0000/u);
+    });
+
+    it("the file check names a BOM file with an odd byte count and does not throw (control)", () => {
+        for (const bom of [
+            [0xff, 0xfe],
+            [0xfe, 0xff],
+        ]) {
+            const odd = Buffer.concat([Buffer.from(bom), Buffer.from("abc")]);
+            expect(hookProblemInFile("ci/x.txt", odd)).toMatch(/odd byte count/u);
+        }
+    });
+
     it("no tracked file outside the allowed set names the hook or its key", () => {
         const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" })
             .split("\0")
