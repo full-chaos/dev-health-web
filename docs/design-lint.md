@@ -16,4 +16,8 @@
 
 `no-raw-palette-class` and the rules after it skip comments, report one finding per match (a disable comment hides only the first match on the next line), and report a `design-lint-disable-next-line <rule> -- reason` comment whose next line has no match.
 
-Suppress a single intentional violation with `// design-lint-disable-next-line <rule> -- reason` immediately above the flagged line. For shared exceptions, add an entry to `design-lint.allowlist.json` with `file`, optional `line`, and `reason`; broad allowlist entries must stay rare and documented.
+Suppress a single intentional violation with `// design-lint-disable-next-line <rule> -- reason` immediately above the flagged line. For shared exceptions, add an entry to `design-lint.allowlist.json` (see below); the file stays empty unless a documented exception needs it.
+
+## Allowlist entry form
+
+Each entry is `{"file": "<path or glob from the repo root>", "line": <integer >= 1>, "reason": "<why>"}` under its rule name. An entry hides only the hit of that rule on that line. An entry with no `file`, no `reason`, or a `line` that is not an integer >= 1 is refused: the plugin throws a message that names the rule and the entry index, and the lint fails. Two checks in `scripts/__tests__/design-lint-allowlist-entry-form.test.mjs` guard the file: one refuses malformed entries, and one runs the design-lint rules over `src` with the allowlist off and fails on each entry that matches no hit (a stale entry). Only test code can swap or turn off the allowlist, through `setAllowlistOverrideForTests`; no environment variable or config option does.
