@@ -27,7 +27,5 @@ export const requestFailedMessage = (status: number): string => `Request failed 
 
 export const graphQlErrorMessage = (message: string): string => `GraphQL error: ${message}`;
 
-export const validationFailedMessage = (details: string): string => `Validation failed: ${details}`;
-
 export const linearApiRequestFailedMessage = (status: number): string =>
     `Linear API request failed with status ${status}`;
