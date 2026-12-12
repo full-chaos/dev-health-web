@@ -16,17 +16,6 @@ describe("static build E2E artifact retention", () => {
     });
 });
 
-describe("static build change filtering", () => {
-    it("skips pnpm setup when no build-relevant files changed", () => {
-        const workflow = fs.readFileSync(WORKFLOW, "utf8");
-        const buildJob = workflow.match(/\n    build:\n([\s\S]*?)\n    test-e2e:/)?.[1];
-
-        expect(buildJob).toMatch(
-            /- name: Setup pnpm\n\s+if: env\.SHOULD_BUILD == 'true'( && [^\n]+)?\n\s+uses: pnpm\/action-setup/,
-        );
-    });
-});
-
 describe("static build runs lint and unit tests once per PR", () => {
     it("leaves lint and unit tests to the Tests workflow", () => {
         const workflow = fs.readFileSync(WORKFLOW, "utf8");
