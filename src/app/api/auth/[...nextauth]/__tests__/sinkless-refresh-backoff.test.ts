@@ -63,13 +63,6 @@ vi.mock("@/lib/redis", () => {
     return { getRedis: async () => client };
 });
 
-type MemoHooks = {
-    resetRefreshBackoffMemoForTests: () => void;
-    setRefreshBackoffMemoLimitForTests: (limit: number) => void;
-};
-// Loaded by a computed name: before the memo module exists, only the cells that need its hooks fail.
-const MEMO_MODULE = "@/lib/authRefreshBackoffMemo";
-
 // The Ops edge.
 const backend = vi.fn();
 type Route = (req: NextRequest) => Promise<Response>;
@@ -77,7 +70,7 @@ let GET: Route;
 let auth: typeof import("@/lib/auth").auth;
 let resetValidationMemoForTests: () => void;
 let resetImpersonationStatusForTests: () => void;
-let memoHooks: MemoHooks | undefined;
+let setRefreshBackoffMemoLimitForTests: (limit: number) => void;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
@@ -85,8 +78,7 @@ beforeAll(async () => {
     ({ auth } = await import("@/lib/auth"));
     ({ resetValidationMemoForTests } = await import("@/lib/authValidationMemo"));
     ({ resetImpersonationStatusForTests } = await import("@/lib/impersonationStatusMemo"));
-    memoHooks = (await import(/* @vite-ignore */ MEMO_MODULE).catch(() => undefined)) as
-        MemoHooks | undefined;
+    ({ setRefreshBackoffMemoLimitForTests } = await import("@/lib/authRefreshBackoffMemo"));
 }, 120_000);
 
 afterAll(() => {
@@ -103,13 +95,7 @@ beforeEach(() => {
     backend.mockReset();
     resetValidationMemoForTests();
     resetImpersonationStatusForTests();
-    memoHooks?.resetRefreshBackoffMemoForTests();
 });
-
-function requireMemoHooks(): MemoHooks {
-    expect(memoHooks, "the refresh back-off memo module loads").toBeDefined();
-    return memoHooks!;
-}
 
 const json = (body: unknown, code: number) =>
     new Response(JSON.stringify(body), {
@@ -419,7 +405,7 @@ describe("CHAOS-15260 the refresh back-off memo is bounded", () => {
     }
 
     it("BOUND at the cap, a new entry evicts the oldest insertion: its token calls Ops, the others do not", async () => {
-        requireMemoHooks().setRefreshBackoffMemoLimitForTests(3);
+        setRefreshBackoffMemoLimitForTests(3);
         const t = frozenNow();
         refreshAnswers(429, "600");
         const cookies: Record<string, string> = {};
@@ -440,7 +426,7 @@ describe("CHAOS-15260 the refresh back-off memo is bounded", () => {
     });
 
     it("BOUND at the cap, an expired entry is dropped before a live one is evicted", async () => {
-        requireMemoHooks().setRefreshBackoffMemoLimitForTests(3);
+        setRefreshBackoffMemoLimitForTests(3);
         const t = frozenNow();
         // REFRESH_2 waits the 5 s floor (deadline t + 5 min + 5 s); the others wait 600 s.
         refreshAnswers(429, (presented) => (presented === REFRESH_2 ? "1" : "600"));

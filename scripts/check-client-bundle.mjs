@@ -49,6 +49,7 @@ export const SERVER_ONLY_MODULES = [
         markers: ["/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout"],
     },
     { file: "src/lib/authValidationMemo.ts", markers: ["authValidationMemo"] },
+    { file: "src/lib/authRefreshBackoffMemo.ts", markers: ["authRefreshBackoffMemo"] },
     { file: "src/lib/authBrowserSession.ts", markers: ["unsupported_session_update"] },
     { file: "src/lib/impersonationStatusMemo.ts", markers: ["impersonationStatusShared"] },
     { file: "src/lib/sessionRefused.ts", markers: ["web:session-refused:"] },

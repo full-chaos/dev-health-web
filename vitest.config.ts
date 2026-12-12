@@ -36,6 +36,7 @@ export default defineConfig({
                     // resolver refuses for an external dependency. Inlined, Vite resolves it, so
                     // a test can run the real handlers (CHAOS-12088 session endpoint test).
                     server: { deps: { inline: ["next-auth"] } },
+                    setupFiles: ["src/test/refreshBackoffMemo.setup.ts"],
                     include: [
                         "src/lib/**/__tests__/**/*.test.ts",
                         "src/utils/**/__tests__/**/*.test.ts",

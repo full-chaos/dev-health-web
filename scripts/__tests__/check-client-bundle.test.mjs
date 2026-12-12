@@ -486,6 +486,7 @@ describe("the registry of server-only modules", () => {
             "src/lib/auth.ts",
             "src/lib/authServiceWire.ts",
             "src/lib/authValidationMemo.ts",
+            "src/lib/authRefreshBackoffMemo.ts",
             "src/lib/authBrowserSession.ts",
             "src/lib/impersonationStatusMemo.ts",
             "src/lib/sessionRefused.ts",
