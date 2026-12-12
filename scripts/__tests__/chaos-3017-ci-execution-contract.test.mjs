@@ -63,10 +63,22 @@ const UNIT_SHARD_COMMANDS = (label) => [
     `exec vitest run --shard=${label.replace("-", "/")} --coverage --coverage.reporter=text-summary --reporter=default --reporter=blob --outputFile.blob=test-results/vitest-shard/blob/blob-${label}.json`,
     `exec vitest run --merge-reports test-results/vitest-shard/blob --reporter=json --outputFile.json=test-results/vitest-shard/files/files-${label}.json`,
 ];
-const UNIT_MERGE_COMMANDS = [
-    "exec vitest run --merge-reports test-results/vitest-shard/blob --coverage --coverage.reporter=text --coverage.reporter=lcov",
-    "exec vitest list --filesOnly --json=test-results/vitest-shard/all-files.json",
+const UNIT_MERGE_COMMANDS = (root) => [
+    `exec vitest run --merge-reports ${root}/blob --coverage --coverage.reporter=text --coverage.reporter=lcov`,
+    `exec vitest list --filesOnly --json=${root}/all-files.json`,
 ];
+
+// A shard root under the OS temp dir holding the given number of blob files (plus one file that is not a blob).
+function unitShardRoot(blobs) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-root-"));
+    const blobDirectory = path.join(root, "blob");
+    fs.mkdirSync(blobDirectory);
+    for (let index = 1; index <= blobs; index += 1) {
+        fs.writeFileSync(path.join(blobDirectory, `blob-${index}-2.json`), "[]");
+    }
+    fs.writeFileSync(path.join(blobDirectory, "other.json"), "[]");
+    return root;
+}
 const E2E_STAGES = ["e2e-default", "e2e-onboarding", "e2e-context-fabric", "visual"];
 // Route-stress suites run inside the e2e-onboarding job (one runner, three sequential suites —
 // GitHub concurrency limits); Context Fabric has its own job (CHAOS-15386).
@@ -223,26 +235,68 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         expect(runStep(workflowJob, workflowCommand)).toBe(
             `            - run: ${workflowCommand}\n              id: unit-tests\n              env:\n                  VITEST_JUNIT_FILE: \${{ runner.temp }}/vitest-junit/junit.xml`,
         );
+        const steps = workflowJob.split(/\n(?= {12}- )/u);
+        const at = (text) => steps.findIndex((s) => s.includes(text));
+        // The gate runs on the default success() condition right after the download, before the merge and both
+        // product uploads: a red, cancelled or skipped shard or a missing blob writes no coverage-lcov or vitest-junit.
+        const gate = steps[at("- name: Check both shards passed")];
+        expect(gate).toBeDefined();
+        expect(gate).not.toMatch(/^ {14}if:/mu);
+        expect(at("- name: Download the shard reports")).toBe(
+            at("- name: Check both shards passed") - 1,
+        );
+        expect(at("- name: Check both shards passed")).toBeLessThan(
+            at(`- run: ${workflowCommand}`),
+        );
+        expect(runStep(workflowJob, workflowCommand)).not.toMatch(/^ {14}if:/mu);
+        for (const upload of ["Upload coverage lcov", "Upload vitest JUnit"]) {
+            expect(at(`- name: ${upload}`)).toBeGreaterThan(at(`- run: ${workflowCommand}`));
+            expect(step(workflowJob, upload)).toContain(
+                "if: always() && steps.unit-tests.outcome != 'skipped'",
+            );
+        }
         const union = step(workflowJob, "Check every unit test file ran in exactly one shard");
         expect(union).toContain("if: always() && steps.unit-tests.outcome != 'skipped'");
         expect(union).toContain(
             "run: node ci/check-unit-shard-union.mjs --full test-results/vitest-shard/all-files.json test-results/vitest-shard/files/files-1-2.json test-results/vitest-shard/files/files-2-2.json",
         );
 
-        const success = recordHarnessPackageCommands(["unit-merge"]);
-        expectSuccessfulProcess(success.result);
-        expect(success.commands).toEqual(UNIT_MERGE_COMMANDS);
-        const failed = recordHarnessPackageCommands(["unit-merge"], { failScript: "exec" });
-        expect(failed.result.status).toBe(42);
-        // A failed merge (failed tests) still writes the full list for the union check.
-        expect(failed.commands).toEqual(UNIT_MERGE_COMMANDS);
+        const root = unitShardRoot(2);
+        try {
+            const environment = { UNIT_SHARD_ROOT: root };
+            const success = recordHarnessPackageCommands(["unit-merge"], { environment });
+            expectSuccessfulProcess(success.result);
+            expect(success.commands).toEqual(UNIT_MERGE_COMMANDS(root));
+            const failed = recordHarnessPackageCommands(["unit-merge"], {
+                environment,
+                failScript: "exec",
+            });
+            expect(failed.result.status).toBe(42);
+            // A failed merge still writes the full list for the union check.
+            expect(failed.commands).toEqual(UNIT_MERGE_COMMANDS(root));
+        } finally {
+            fs.rmSync(root, { force: true, recursive: true });
+        }
+    });
 
-        const steps = workflowJob.split(/\n(?= {12}- )/u);
-        const last = steps.at(-1);
-        expect(last).toContain("- name: Check both shards passed");
-        expect(last).toMatch(/^ {14}if: always\(\)$/mu);
-        for (const upload of ["Upload coverage lcov", "Upload vitest JUnit"]) {
-            expect(steps.findIndex((s) => s.includes(`- name: ${upload}`))).toBeGreaterThan(0);
+    it.each([0, 1, 3])("unit-merge with %i blob files exits 1 before any vitest call", (blobs) => {
+        const root = unitShardRoot(blobs);
+        const bin = fs.mkdtempSync(path.join(os.tmpdir(), "unit-merge-bin-"));
+        const calls = path.join(bin, "calls.log");
+        fs.writeFileSync(path.join(bin, "pnpm"), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\n`, {
+            mode: 0o755,
+        });
+        try {
+            const result = runHarness(["unit-merge"], {
+                PATH: `${bin}:${process.env.PATH}`,
+                UNIT_SHARD_ROOT: root,
+            });
+            expect(result.status, result.stderr).toBe(1);
+            expect(result.stderr).toContain(`found ${blobs}; no merged report is written`);
+            expect(fs.existsSync(calls)).toBe(false);
+        } finally {
+            fs.rmSync(root, { force: true, recursive: true });
+            fs.rmSync(bin, { force: true, recursive: true });
         }
     });
 

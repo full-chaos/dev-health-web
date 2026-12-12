@@ -128,9 +128,11 @@ describe("vitest JUnit upload (CHAOS-13768)", () => {
             shardUploadStep,
             "an Upload the shard report step in the unit-shard job",
         ).toBeDefined();
+        // No run attempt in the name: a re-run shard overwrites its report, a shard not re-run keeps its passed one.
         expect(withField(shardUploadStep, "name")).toBe(
-            "unit-blob-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}",
+            "unit-blob-${{ github.run_id }}-${{ matrix.shard }}",
         );
+        expect(withField(shardUploadStep, "overwrite")).toBe("true");
         expect(withField(shardUploadStep, "path")).toBe("test-results/vitest-shard/");
         const { commands, result } = recordHarnessPackageCommands(["unit-shard", "1/2"]);
         expect(result.status, result.stderr).toBe(0);

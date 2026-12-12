@@ -261,7 +261,7 @@ run_unit() {
 # CHAOS-15423: the CI unit suite runs as shards (unit-shard N/T) and one merge job (unit-merge). Each shard writes a blob
 # report (results + raw coverage) and a JSON report of the files it ran, read back from that blob for the union check.
 # Only .json files go under UNIT_SHARD_ROOT: the shard artifacts must carry no .xml or .info member.
-UNIT_SHARD_ROOT="test-results/vitest-shard"
+UNIT_SHARD_ROOT="${UNIT_SHARD_ROOT:-test-results/vitest-shard}"
 
 run_unit_shard() {
   local shard="$1"
@@ -298,6 +298,12 @@ run_unit_shard() {
 run_unit_merge() {
   local status=0
   local rc
+  local blobs
+  blobs=$({ find "${UNIT_SHARD_ROOT}/blob" -maxdepth 1 -type f -name 'blob-*.json' 2>/dev/null || true; } | wc -l | tr -d ' ')
+  if [[ "${blobs}" != "2" ]]; then
+    echo "unit-merge needs exactly 2 shard blob files in ${UNIT_SHARD_ROOT}/blob, found ${blobs}; no merged report is written." >&2
+    return 1
+  fi
   echo "==> pnpm exec vitest run --merge-reports ${UNIT_SHARD_ROOT}/blob --coverage"
   pnpm exec vitest run --merge-reports "${UNIT_SHARD_ROOT}/blob" --coverage \
     --coverage.reporter=text --coverage.reporter=lcov || status=$?

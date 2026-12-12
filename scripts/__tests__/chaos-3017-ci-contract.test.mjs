@@ -148,7 +148,7 @@ describe("CHAOS-3017 CI contracts", () => {
         expect(merge).toMatch(/^        name: Unit tests \(merge\)$/mu);
         expect(merge).toMatch(/^        needs: \[changes, unit-shard\]$/mu);
         expect(step(merge, "Download the shard reports")).toContain(
-            "pattern: unit-blob-${{ github.run_id }}-${{ github.run_attempt }}-*",
+            "pattern: unit-blob-${{ github.run_id }}-*",
         );
         expect(step(merge, "Upload coverage lcov")).toContain(
             "name: coverage-lcov-${{ github.run_id }}-${{ github.run_attempt }}",
