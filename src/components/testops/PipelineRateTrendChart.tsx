@@ -2,7 +2,7 @@
 
 // Two independent line series on one chart: the success rate and the failure rate of completed
 // pipeline runs (the approved "CI and test health" / "Pipeline trends" chart). `TimeseriesChart`
-// draws one series and `StackedAreaChart` stacks, which would misstate two rates that have their
+// draws one series and a stacked chart would misstate two rates that have their
 // own denominators, so this uses the `Chart` primitive directly, as the security trend chart does.
 // Two series draw no area fill (concept rule: an area fill only for a single series).
 
