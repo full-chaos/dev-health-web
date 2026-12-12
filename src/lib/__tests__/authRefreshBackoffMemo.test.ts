@@ -84,11 +84,11 @@ describe("the refresh back-off memo", () => {
         expect([...memo().keys()]).toEqual([1, 3, 4].map((n) => sha256(`refresh-unit-${n}`)));
     });
 
-    it("keeping a token again makes it the newest insertion", () => {
+    it("keeping a token again with an earlier deadline makes it the newest insertion", () => {
         setRefreshBackoffMemoLimitForTests(2);
         keepRefreshBackoff(["refresh-unit-1"], backoff(NOW + FIVE_MIN + 600_000), NOW);
         keepRefreshBackoff(["refresh-unit-2"], backoff(NOW + FIVE_MIN + 600_000), NOW);
-        keepRefreshBackoff(["refresh-unit-1"], backoff(NOW + FIVE_MIN + 700_000), NOW);
+        keepRefreshBackoff(["refresh-unit-1"], backoff(NOW + FIVE_MIN + 500_000), NOW);
         keepRefreshBackoff(["refresh-unit-3"], backoff(NOW + FIVE_MIN + 600_000), NOW);
         expect([...memo().keys()]).toEqual([1, 3].map((n) => sha256(`refresh-unit-${n}`)));
     });

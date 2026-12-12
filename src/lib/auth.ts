@@ -464,12 +464,16 @@ const nextAuth = NextAuth({
             if (endDelegationWithoutAdmin(token, now)) markSessionChanged();
             clearHandoffUnconfirmed(token);
             const refreshState: {
+                presented?: string;
                 held?: { readonly kept: RefreshBackoff; readonly answer: RefreshResult };
             } = {};
             const refreshAdmin = async (): Promise<RefreshResult> => {
                 // Any refresh outcome changes the session state the cookie must carry.
                 markSessionChanged();
                 const refreshToken = token.refresh_token as string;
+                // The arms key the back-off on this credential: a pair handoff may replace token.refresh_token after
+                // the step's refresh.
+                refreshState.presented = refreshToken;
                 // A back-off this process kept for the refresh token (a read with no response sink could
                 // not write it to the cookie) is applied below with no Ops call. The step sees a transient answer.
                 const kept = heldRefreshBackoff(refreshToken, now);
@@ -785,7 +789,7 @@ const nextAuth = NextAuth({
                     token.expires_at = until;
                     token.error = "refresh_rate_limited";
                     keepRefreshBackoff(
-                        [token.refresh_token as string],
+                        [refreshState.presented as string],
                         { until, error: "refresh_rate_limited", failures },
                         now,
                     );
@@ -797,7 +801,7 @@ const nextAuth = NextAuth({
                     // credential the answer already rotated replaces the spent one.
                     token.access_token = undefined;
                     setServiceToken(token, {});
-                    const presented = token.refresh_token as string;
+                    const presented = refreshState.presented as string;
                     if (refreshed.refreshToken) token.refresh_token = refreshed.refreshToken;
                     const failures = ((token.refresh_failures as number | undefined) ?? 0) + 1;
                     token.refresh_failures = failures;

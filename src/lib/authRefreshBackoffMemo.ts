@@ -19,17 +19,18 @@ let memoLimit = REFRESH_BACKOFF_MEMO_MAX;
 
 /**
  * The back-off kept for this refresh token while its retry time (until - the refresh skew of a token with no access
- * token, as the cookie's own check) has not passed. An entry past its until is deleted.
+ * token, as the cookie's own check) has not passed. An entry past its retry time can never be held again: it is
+ * deleted.
  */
 export function heldRefreshBackoff(refreshToken: string, now: number): RefreshBackoff | undefined {
     const key = refreshBackoffKey(refreshToken);
     const kept = backoffMemo.get(key);
     if (kept === undefined) return undefined;
-    if (now > kept.until) {
+    if (!held(kept, now)) {
         backoffMemo.delete(key);
         return undefined;
     }
-    return now <= kept.until - refreshSkewMs(undefined) ? kept : undefined;
+    return kept;
 }
 
 export function keepRefreshBackoff(
@@ -39,6 +40,10 @@ export function keepRefreshBackoff(
 ): void {
     for (const refreshToken of refreshTokens) {
         const key = refreshBackoffKey(refreshToken);
+        const kept = backoffMemo.get(key);
+        // Parallel reads of one answer each draw their own jitter: a held entry keeps the earlier deadline, with the
+        // failure count written beside it, so a hit never moves a cookie's deadline later.
+        if (kept !== undefined && held(kept, now) && kept.until <= backoff.until) continue;
         backoffMemo.delete(key);
         makeRoom(now);
         backoffMemo.set(key, backoff);
@@ -61,12 +66,16 @@ export function setRefreshBackoffMemoLimitForTests(limit: number): void {
 function makeRoom(now: number): void {
     if (backoffMemo.size < memoLimit) return;
     for (const [key, kept] of backoffMemo) {
-        if (now > kept.until) backoffMemo.delete(key);
+        if (!held(kept, now)) backoffMemo.delete(key);
     }
     for (const key of backoffMemo.keys()) {
         if (backoffMemo.size < memoLimit) return;
         backoffMemo.delete(key);
     }
+}
+
+function held(kept: RefreshBackoff, now: number): boolean {
+    return now <= kept.until - refreshSkewMs(undefined);
 }
 
 // Synchronous: the refresh call starts in the same turn as before, so parallel reads still share one refresh.
