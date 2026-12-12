@@ -90,8 +90,7 @@ export function step(workflowJob, stepName) {
     const nextStepOffset = lines
         .slice(nameLine + 1)
         .findIndex(
-            (line) =>
-                line.match(/^\s*/u)[0].length === stepIndent && line.trim().startsWith("- name: "),
+            (line) => line.match(/^\s*/u)[0].length === stepIndent && line.trim().startsWith("- "),
         );
     const stepEnd = nextStepOffset === -1 ? lines.length : nameLine + nextStepOffset + 1;
     return lines.slice(nameLine, stepEnd).join("\n");

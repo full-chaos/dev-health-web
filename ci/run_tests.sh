@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: ci/run_tests.sh <format|quality|build|unit|auth-profiles-gate|e2e|e2e-default|e2e-customer-push|e2e-navigation|e2e-onboarding|e2e-context-fabric|e2e-visual|pagerduty-final-qa|live-e2e|live-e2e-guided|live-e2e-auth-journeys|live-e2e-auth-sso|live-e2e-auth-social|live-e2e-two-pass|live-e2e-web-decisions|live-e2e-web-decisions-classes|live-e2e-web-decisions-admin-users|design-lint|ci> [current/total]" >&2
+  echo "Usage: ci/run_tests.sh <format|quality|build|unit|unit-shard|unit-merge|auth-profiles-gate|e2e|e2e-default|e2e-customer-push|e2e-navigation|e2e-onboarding|e2e-context-fabric|e2e-visual|pagerduty-final-qa|live-e2e|live-e2e-guided|live-e2e-auth-journeys|live-e2e-auth-sso|live-e2e-auth-social|live-e2e-two-pass|live-e2e-web-decisions|live-e2e-web-decisions-classes|live-e2e-web-decisions-admin-users|design-lint|ci> [current/total]" >&2
 }
 
 if [[ $# -lt 1 || $# -gt 2 ]]; then
@@ -12,9 +12,9 @@ fi
 
 tier="$1"
 
-if [[ "${tier}" == "e2e-default" ]]; then
+if [[ "${tier}" == "e2e-default" || "${tier}" == "unit-shard" ]]; then
   if [[ $# -ne 2 ]]; then
-    echo "e2e-default requires a shard in current/total form." >&2
+    echo "${tier} requires a shard in current/total form." >&2
     usage
     exit 1
   fi
@@ -258,6 +258,66 @@ run_unit() {
   fi
 }
 
+# CHAOS-15423: the CI unit suite runs as shards (unit-shard N/T) and one merge job (unit-merge). Each shard writes a blob
+# report (results + raw coverage) and a JSON report of the files it ran, read back from that blob for the union check.
+# Only .json files go under UNIT_SHARD_ROOT: the shard artifacts must carry no .xml or .info member.
+UNIT_SHARD_ROOT="${UNIT_SHARD_ROOT:-test-results/vitest-shard}"
+
+run_unit_shard() {
+  local shard="$1"
+  if [[ ! "${shard}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || (( BASH_REMATCH[1] > BASH_REMATCH[2] )); then
+    echo "Invalid unit shard '${shard}'; expected current/total with positive integers." >&2
+    return 1
+  fi
+  local label="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
+  local status=0
+  local rc
+  local args=(
+    run "--shard=${shard}" --coverage --coverage.reporter=text-summary
+    --reporter=default --reporter=blob "--outputFile.blob=${UNIT_SHARD_ROOT}/blob/blob-${label}.json"
+  )
+  rm -rf "${UNIT_SHARD_ROOT}"
+  # The run attempt that wrote this report: the merge job refuses an older shard report when a shard is not green.
+  mkdir -p "${UNIT_SHARD_ROOT}/attempt"
+  printf '%s\n' "${GITHUB_RUN_ATTEMPT:-0}" > "${UNIT_SHARD_ROOT}/attempt/attempt-${label}.json"
+  echo "==> pnpm exec vitest ${args[*]}"
+  # Same CHAOS-8789 log copy as run_unit.
+  if [[ -n "${RUNNER_TEMP:-}" ]]; then
+    pnpm exec vitest "${args[@]}" 2>&1 | tee "${RUNNER_TEMP}/unit.log" || status=$?
+  else
+    pnpm exec vitest "${args[@]}" || status=$?
+  fi
+  echo "==> pnpm exec vitest run --merge-reports ${UNIT_SHARD_ROOT}/blob --reporter=json"
+  pnpm exec vitest run --merge-reports "${UNIT_SHARD_ROOT}/blob" --reporter=json \
+    "--outputFile.json=${UNIT_SHARD_ROOT}/files/files-${label}.json" || {
+    rc=$?
+    if (( status == 0 )); then status=${rc}; fi
+  }
+  return "${status}"
+}
+
+# The merged report: text + lcov coverage of all shards, and the JUnit file when VITEST_JUNIT_FILE is set (the
+# config's reporters apply, as in run_unit). The full file list is written for the union check even when tests failed.
+run_unit_merge() {
+  local status=0
+  local rc
+  local blobs
+  blobs=$({ find "${UNIT_SHARD_ROOT}/blob" -maxdepth 1 -type f -name 'blob-*.json' 2>/dev/null || true; } | wc -l | tr -d ' ')
+  if [[ "${blobs}" != "2" ]]; then
+    echo "unit-merge needs exactly 2 shard blob files in ${UNIT_SHARD_ROOT}/blob, found ${blobs}; no merged report is written." >&2
+    return 1
+  fi
+  echo "==> pnpm exec vitest run --merge-reports ${UNIT_SHARD_ROOT}/blob --coverage"
+  pnpm exec vitest run --merge-reports "${UNIT_SHARD_ROOT}/blob" --coverage \
+    --coverage.reporter=text --coverage.reporter=lcov || status=$?
+  echo "==> pnpm exec vitest list --filesOnly --json=${UNIT_SHARD_ROOT}/all-files.json"
+  pnpm exec vitest list --filesOnly "--json=${UNIT_SHARD_ROOT}/all-files.json" || {
+    rc=$?
+    if (( status == 0 )); then status=${rc}; fi
+  }
+  return "${status}"
+}
+
 # CHAOS-3273 Wave 0: guardrail G-1's web-side CI gate
 # (ci/gate_web_auth_profiles.ts). WEB_ENDPOINT_PROFILE_SCHEMA/
 # WEB_CREDENTIAL_CLASSES, when set, must name the pinned ops-owned contract
@@ -458,6 +518,12 @@ case "${tier}" in
     ;;
   unit)
     run_unit
+    ;;
+  unit-shard)
+    run_unit_shard "$2"
+    ;;
+  unit-merge)
+    run_unit_merge
     ;;
   auth-profiles-gate)
     run_auth_profiles_gate

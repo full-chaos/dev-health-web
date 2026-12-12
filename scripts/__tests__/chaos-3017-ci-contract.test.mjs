@@ -126,6 +126,38 @@ describe("CHAOS-3017 CI contracts", () => {
         );
     });
 
+    // CHAOS-15423: the "test" aggregate still needs only "unit"; that merge job fails when a shard did not pass.
+    it("fans the unit suite into two independent shards and one merge job named unit", () => {
+        const workflow = contents(TESTS_WORKFLOW);
+        const shards = job(workflow, "unit-shard");
+        expect(shards).toMatch(/fail-fast: false/);
+        expect(matrixShardLabels(shards)).toEqual(["1/2", "2/2"]);
+        expect(shards).not.toMatch(/^\s+(?:exclude|include):/mu);
+        expect(shards).toMatch(
+            /^        name: Unit tests \(shard \$\{\{ matrix\.shard \}\}\/2\)$/mu,
+        );
+        for (const name of [
+            "Read the pinned ask-dev commit",
+            "Check out ask-dev at the pinned commit",
+            "Install ask-dev dependencies",
+            "Ask Dev request-builder differential oracle",
+        ]) {
+            expect(step(shards, name), name).toMatch(/^ {14}if: matrix\.shard == 1$/mu);
+        }
+        const merge = job(workflow, "unit");
+        expect(merge).toMatch(/^        name: Unit tests \(merge\)$/mu);
+        expect(merge).toMatch(/^        needs: \[changes, unit-shard\]$/mu);
+        expect(step(merge, "Download the shard reports")).toContain(
+            "pattern: unit-blob-${{ github.run_id }}-*",
+        );
+        expect(step(merge, "Upload coverage lcov")).toContain(
+            "name: coverage-lcov-${{ github.run_id }}-${{ github.run_attempt }}",
+        );
+        expect(step(merge, "Upload vitest JUnit")).toContain(
+            "name: vitest-junit-${{ github.run_id }}-${{ github.run_attempt }}",
+        );
+    });
+
     it("compares Playwright tests by stable identity instead of source coordinates", () => {
         const original =
             "[authenticated] › app-shell.spec.ts:3:5 › app shell renders chart sections";

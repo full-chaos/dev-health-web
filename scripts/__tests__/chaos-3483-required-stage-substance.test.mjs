@@ -18,6 +18,7 @@
 // actually invokes a test runner. A future stage wired to `echo TODO` fails
 // here, whatever it is called.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -60,6 +61,15 @@ function aggregatorStages() {
     const stages = match[1].split(",").map((value) => value.trim());
     // `changes` is the selector, not a stage that runs work.
     return stages.filter((stage) => stage !== "changes");
+}
+
+function twoBlobShardRoot() {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-root-"));
+    fs.mkdirSync(path.join(root, "blob"));
+    for (const label of ["1-2", "2-2"]) {
+        fs.writeFileSync(path.join(root, "blob", `blob-${label}.json`), "[]");
+    }
+    return root;
 }
 
 function harnessInvocations(stageJob) {
@@ -105,7 +115,17 @@ describe("CHAOS-3483 required stages do substantive work", () => {
         expect(invocations.length, `${stage} never invokes ci/run_tests.sh`).toBeGreaterThan(0);
 
         for (const args of invocations) {
-            const { commands, result } = recordHarnessPackageCommands(args);
+            // CHAOS-15423: unit-merge refuses to run vitest unless the 2 shard blobs are there.
+            const shardRoot = args[0] === "unit-merge" ? twoBlobShardRoot() : undefined;
+            let recorded;
+            try {
+                recorded = recordHarnessPackageCommands(args, {
+                    environment: shardRoot ? { UNIT_SHARD_ROOT: shardRoot } : {},
+                });
+            } finally {
+                if (shardRoot) fs.rmSync(shardRoot, { force: true, recursive: true });
+            }
+            const { commands, result } = recorded;
             expect(result.error, `${stage}: ${args.join(" ")}`).toBeUndefined();
             expect(
                 commands.filter(Boolean).length,
