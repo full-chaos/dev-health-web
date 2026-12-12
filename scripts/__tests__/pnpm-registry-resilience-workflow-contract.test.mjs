@@ -24,6 +24,7 @@ const callers = {
         "unit",
         "e2e-default",
         "e2e-onboarding",
+        "e2e-context-fabric",
         "visual",
         "design-lint",
     ],

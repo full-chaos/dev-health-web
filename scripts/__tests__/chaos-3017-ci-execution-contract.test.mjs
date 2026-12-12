@@ -66,13 +66,14 @@ const GENERAL_TIERS = [
         tier: "unit",
     },
 ];
-const E2E_STAGES = ["e2e-default", "e2e-onboarding", "visual"];
-// Route-stress suites and Context Fabric run inside the e2e-onboarding job
-// (one runner, four sequential suites — GitHub concurrency limits).
+const E2E_STAGES = ["e2e-default", "e2e-onboarding", "e2e-context-fabric", "visual"];
+// Route-stress suites run inside the e2e-onboarding job (one runner, three sequential suites —
+// GitHub concurrency limits); Context Fabric has its own job (CHAOS-15386).
 const DEDICATED_E2E = [
     ["e2e-onboarding", "e2e-customer-push"],
     ["e2e-onboarding", "e2e-navigation"],
     ["e2e-onboarding", "e2e-onboarding"],
+    ["e2e-context-fabric", "e2e-context-fabric"],
 ];
 const E2E_HARNESS_CASES = [
     ...["1/5", "2/5", "3/5", "4/5", "5/5"].map((shard) => ({
@@ -229,13 +230,13 @@ describe("CHAOS-3017 executable CI boundaries", () => {
             );
         }
 
-        // Context Fabric runs as the fourth step of the onboarding job.
+        // CHAOS-15386: Context Fabric is the one suite of its own job, not a step of the onboarding job.
+        expect(job(workflow, "e2e-onboarding")).not.toContain("e2e-context-fabric");
         expect(
-            runStep(job(workflow, "e2e-onboarding"), "bash ci/run_tests.sh e2e-context-fabric"),
+            runStep(job(workflow, "e2e-context-fabric"), "bash ci/run_tests.sh e2e-context-fabric"),
         ).toBe(
             [
                 "            - run: bash ci/run_tests.sh e2e-context-fabric",
-                "              if: ${{ !cancelled() }}",
                 "              env:",
                 "                  PLAYWRIGHT_RESULTS_DIR: test-results/playwright-context-fabric",
             ].join("\n"),

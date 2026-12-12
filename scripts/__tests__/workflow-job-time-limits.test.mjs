@@ -47,6 +47,7 @@ describe("workflow job time limits (CHAOS-8530)", () => {
             "unit",
             "e2e-default",
             "e2e-onboarding",
+            "e2e-context-fabric",
             "visual-image",
             "visual",
             "design-lint",

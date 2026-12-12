@@ -467,11 +467,10 @@ jobs:
                   retention-days: 90
 
     e2e-onboarding:
-        # Route-stress suites and Context Fabric run sequentially in this job rather
-        # than as separate runners. GitHub's concurrency limits make every
-        # extra parallel job a queue liability, and run_tests.sh isolates all
-        # four suites regardless of which runner hosts them.
-        name: E2E tests (route stress + onboarding + Context Fabric)
+        # The route-stress suites and onboarding run sequentially in this job rather than as separate runners: GitHub's
+        # concurrency limits make every extra parallel job a queue liability, and run_tests.sh isolates each suite.
+        # CHAOS-15386: Context Fabric has its own job; extra-runner cost measured: queue 3 s median, 87 s worst (12 runs, 12-11/12).
+        name: E2E tests (route stress + onboarding)
         needs: [changes]
         if: needs.changes.outputs.e2e == 'true'
         runs-on: ubuntu-latest
@@ -500,42 +499,84 @@ jobs:
               if: ${{ !cancelled() }}
               env:
                   PLAYWRIGHT_RESULTS_DIR: test-results/playwright-onboarding
-            - run: bash ci/run_tests.sh e2e-context-fabric
-              if: ${{ !cancelled() }}
-              env:
-                  PLAYWRIGHT_RESULTS_DIR: test-results/playwright-context-fabric
             - name: Upload Playwright report
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               with:
-                  name: playwright-report-onboarding-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
+                  name: playwright-report-onboarding-${{ github.run_id }}-${{ github.run_attempt }}
                   path: |
                       test-results/playwright-customer-push-html/
                       test-results/playwright-navigation-html/
                       test-results/playwright-onboarding-html/
-                      test-results/playwright-context-fabric-html/
                   if-no-files-found: warn
                   retention-days: 90
             - name: Upload Playwright raw results and JUnit
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               with:
-                  name: playwright-results-onboarding-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
+                  name: playwright-results-onboarding-${{ github.run_id }}-${{ github.run_attempt }}
                   path: |
                       test-results/playwright-customer-push/
                       test-results/playwright-navigation/
                       test-results/playwright-onboarding/
-                      test-results/playwright-context-fabric/
                   if-no-files-found: warn
                   retention-days: 90
             # CHAOS-14495: the raw results artifact is over the product sync's 100 MiB artifact limit (traces and videos), so the
-            # sync skips it whole; the four junit.xml files also go up alone, a few KB.
+            # sync skips it whole; the three junit.xml files also go up alone, a few KB.
             - name: Upload the onboarding JUnit files alone
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               with:
                   name: playwright-junit-onboarding-${{ github.run_id }}-${{ github.run_attempt }}
                   path: test-results/playwright-*/*/junit.xml
+                  if-no-files-found: warn
+                  retention-days: 14
+
+    e2e-context-fabric:
+        # CHAOS-15386: the Context Fabric production suite (its own next build, then Playwright on the standalone server)
+        # in its own job, so it runs beside the onboarding job and not after its three suites.
+        name: E2E tests (Context Fabric production)
+        needs: [changes]
+        if: needs.changes.outputs.e2e == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
+              timeout-minutes: 3
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: 22
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
+            - run: bash ci/run_tests.sh e2e-context-fabric
+              env:
+                  PLAYWRIGHT_RESULTS_DIR: test-results/playwright-context-fabric
+            - name: Upload Playwright report
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: playwright-report-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: test-results/playwright-context-fabric-html/
+                  if-no-files-found: warn
+                  retention-days: 90
+            - name: Upload Playwright raw results and JUnit
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: playwright-results-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: test-results/playwright-context-fabric/
+                  if-no-files-found: warn
+                  retention-days: 90
+            # CHAOS-14495: the raw results artifact is over the product sync's 100 MiB artifact limit, so the junit.xml also
+            # goes up alone.
+            - name: Upload the Context Fabric JUnit file alone
+              if: always()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: playwright-junit-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
+                  path: test-results/playwright-context-fabric/*/junit.xml
                   if-no-files-found: warn
                   retention-days: 14
 
@@ -645,7 +686,7 @@ jobs:
         # CHAOS-12871: `visual` (the Ask Dev rich-view baselines) is required here like the other
         # path-filtered e2e jobs, so no ruleset change is needed. It needs `visual-image`: a failed
         # image step leaves `visual` skipped, which fails the e2e check below.
-        needs: [changes, format, quality, build, unit, e2e-default, e2e-onboarding, visual]
+        needs: [changes, format, quality, build, unit, e2e-default, e2e-onboarding, e2e-context-fabric, visual]
         if: always()
         runs-on: ubuntu-latest
         timeout-minutes: 5
@@ -667,12 +708,12 @@ jobs:
             - name: Check E2E test stages
               if: needs.changes.result == 'success' && needs.changes.outputs.e2e == 'true'
               run: |
-                  if [[ "${{ needs.e2e-default.result }}" != 'success' || "${{ needs.e2e-onboarding.result }}" != 'success' || "${{ needs.visual.result }}" != 'success' ]]; then
+                  if [[ "${{ needs.e2e-default.result }}" != 'success' || "${{ needs.e2e-onboarding.result }}" != 'success' || "${{ needs.e2e-context-fabric.result }}" != 'success' || "${{ needs.visual.result }}" != 'success' ]]; then
                     exit 1
                   fi
             - name: Check E2E test stages were skipped
               if: needs.changes.result == 'success' && needs.changes.outputs.code == 'true' && needs.changes.outputs.e2e != 'true'
               run: |
-                  if [[ "${{ needs.e2e-default.result }}" != 'skipped' || "${{ needs.e2e-onboarding.result }}" != 'skipped' || "${{ needs.visual.result }}" != 'skipped' ]]; then
+                  if [[ "${{ needs.e2e-default.result }}" != 'skipped' || "${{ needs.e2e-onboarding.result }}" != 'skipped' || "${{ needs.e2e-context-fabric.result }}" != 'skipped' || "${{ needs.visual.result }}" != 'skipped' ]]; then
                     exit 1
                   fi

@@ -8,11 +8,11 @@ const SUITES = [
     ["customer-push", "e2e-customer-push"],
     ["navigation", "e2e-navigation"],
     ["onboarding", "e2e-onboarding"],
-    ["context-fabric", "e2e-context-fabric"],
 ];
 
-// CHAOS-14495: run_tests.sh empties the results and report roots at the start of each suite, so four suites on one root
+// CHAOS-14495: run_tests.sh empties the results and report roots at the start of each suite, so three suites on one root
 // leave only the last suite's junit.xml; and a plain `run:` step is skipped after the first red suite.
+// CHAOS-15386: Context Fabric runs in its own job (e2e-context-fabric) with its own artifacts.
 describe("CHAOS-14495 e2e-onboarding JUnit", () => {
     const onboarding = () => job(contents(WORKFLOW), "e2e-onboarding");
 
@@ -33,7 +33,7 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
         },
     );
 
-    it("gives the four suites four different roots", () => {
+    it("gives the three suites three different roots", () => {
         const roots = SUITES.map(
             ([, tier]) =>
                 /PLAYWRIGHT_RESULTS_DIR: (\S+)/u.exec(
@@ -59,7 +59,7 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
         expect(results).not.toMatch(/path: test-results\/playwright\/$/mu);
     });
 
-    it("also uploads the four junit.xml files alone, always, as a small artifact the sync can read", () => {
+    it("also uploads the three junit.xml files alone, always, as a small artifact the sync can read", () => {
         const block = step(onboarding(), "Upload the onboarding JUnit files alone");
         expect(block).toMatch(/^ {14}if: always\(\)$/mu);
         expect(block).toMatch(
@@ -69,5 +69,25 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
         // the raw results artifact is over the sync's 100 MiB per-artifact limit and is skipped whole; the sync's
         // excluded name prefixes are go-images-, go-test-timings-, go-junit-part-
         expect(block).not.toMatch(/name: (go-images-|go-test-timings-|go-junit-part-)/u);
+    });
+
+    it("runs Context Fabric in its own job and uploads its report, results and junit.xml, always", () => {
+        const contextFabric = job(contents(WORKFLOW), "e2e-context-fabric");
+        expect(onboarding()).not.toContain("context-fabric");
+        expect(runStep(contextFabric, "bash ci/run_tests.sh e2e-context-fabric")).toMatch(
+            /^ {18}PLAYWRIGHT_RESULTS_DIR: test-results\/playwright-context-fabric$/mu,
+        );
+        const report = step(contextFabric, "Upload Playwright report");
+        const results = step(contextFabric, "Upload Playwright raw results and JUnit");
+        const junit = step(contextFabric, "Upload the Context Fabric JUnit file alone");
+        for (const block of [report, results, junit]) {
+            expect(block).toMatch(/^ {14}if: always\(\)$/mu);
+        }
+        expect(report).toMatch(/path: test-results\/playwright-context-fabric-html\/$/mu);
+        expect(results).toMatch(/path: test-results\/playwright-context-fabric\/$/mu);
+        expect(junit).toMatch(
+            /name: playwright-junit-context-fabric-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/mu,
+        );
+        expect(junit).toMatch(/path: test-results\/playwright-context-fabric\/\*\/junit\.xml$/mu);
     });
 });
