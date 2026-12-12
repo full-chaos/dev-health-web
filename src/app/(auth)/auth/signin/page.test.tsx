@@ -218,4 +218,28 @@ describe("SignInPage", () => {
             vi.unstubAllEnvs();
         }
     });
+
+    it("shows the form with the callbackUrl, not a redirect, when a consent re-auth meets a session that still reads", async () => {
+        authMock.mockResolvedValue({ user: { needs_onboarding: false } });
+
+        const ui = await renderPage({
+            callbackUrl: "/oauth/consent?request_id=abc",
+            reauth: "consent",
+        });
+        render(ui as React.ReactElement);
+
+        expect(redirectMock).not.toHaveBeenCalled();
+        expect(screen.getByTestId("login-form")).toHaveAttribute(
+            "data-callback-url",
+            "/oauth/consent?request_id=abc",
+        );
+    });
+
+    it("still redirects a signed-in user for any other reauth value", async () => {
+        authMock.mockResolvedValue({ user: { needs_onboarding: false } });
+
+        await expect(renderPage({ callbackUrl: "/acr/device", reauth: "other" })).rejects.toThrow(
+            "NEXT_REDIRECT:/acr/device",
+        );
+    });
 });

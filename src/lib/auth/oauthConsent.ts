@@ -15,7 +15,8 @@ export type ConsentDescription = {
     readonly scope: string;
 };
 
-export type ConsentRefusal = "invalid_request" | "refused" | "session_not_live" | "unavailable";
+export type ConsentRefusal =
+    "invalid_request" | "refused" | "session_ended" | "session_not_live" | "unavailable";
 
 export type DescribeResult =
     | { readonly kind: "described"; readonly description: ConsentDescription }
@@ -27,10 +28,59 @@ export type DecideResult =
 
 const UNAVAILABLE = { kind: "refused", reason: "unavailable" } as const;
 
-function refusalOf(status: number): ConsentRefusal {
-    if (status === 400) return "invalid_request";
-    if (status === 403) return "refused";
-    if (status === 401) return "session_not_live";
+const MAX_REFUSAL_BODY_BYTES = 4096;
+const SESSION_ENDED_CODES = new Set(["session_revoked", "session_expired"]);
+
+async function boundedText(response: Response): Promise<string | undefined> {
+    const reader = response.body?.getReader();
+    if (!reader) return undefined;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > MAX_REFUSAL_BODY_BYTES) {
+                await reader.cancel();
+                return undefined;
+            }
+            chunks.push(value);
+        }
+    } catch {
+        return undefined;
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, at);
+        at += chunk.byteLength;
+    }
+    return new TextDecoder().decode(bytes);
+}
+
+// Only a 401 that says the session itself ended (not an expired access token a refresh can save) is "session_ended".
+async function sessionRefusal(response: Response): Promise<ConsentRefusal> {
+    const raw = await boundedText(response);
+    if (raw === undefined) return "session_not_live";
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        const code =
+            typeof parsed === "object" && parsed !== null
+                ? (parsed as Record<string, unknown>)["reason_code"]
+                : undefined;
+        return typeof code === "string" && SESSION_ENDED_CODES.has(code)
+            ? "session_ended"
+            : "session_not_live";
+    } catch {
+        return "session_not_live";
+    }
+}
+
+async function refusalOf(response: Response): Promise<ConsentRefusal> {
+    if (response.status === 400) return "invalid_request";
+    if (response.status === 403) return "refused";
+    if (response.status === 401) return sessionRefusal(response);
     return "unavailable";
 }
 
@@ -54,7 +104,7 @@ async function post(
     } catch {
         return "unavailable";
     }
-    if (!response.ok) return refusalOf(response.status);
+    if (!response.ok) return refusalOf(response);
     try {
         return { body: await response.json() };
     } catch {

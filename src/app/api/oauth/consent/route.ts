@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
-import { consentSignInPath } from "@/lib/auth/consentRedirect";
+import { consentReauth } from "@/lib/auth/consentReauth";
 import { decideConsent } from "@/lib/auth/oauthConsent";
 import { serviceBearer } from "@/lib/authServiceOutcome";
 import { logger } from "@/lib/logger";
@@ -84,9 +84,13 @@ export async function POST(request: Request): Promise<NextResponse> {
             return answer(400, "invalid_request");
         case "refused":
             return answer(403, "refused");
+        case "session_ended":
         case "session_not_live":
             return NextResponse.json(
-                { error: "session_not_live", sign_in: consentSignInPath(requestId) },
+                {
+                    error: "session_not_live",
+                    sign_in: await consentReauth(result.reason, accessToken, requestId),
+                },
                 { headers: HEADERS, status: 401 },
             );
         case "unavailable":

@@ -121,7 +121,7 @@ describe("OAuthConsentDecision", () => {
 
         await waitFor(() =>
             expect(assign).toHaveBeenCalledWith(
-                `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+                `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
             ),
         );
     });
@@ -163,5 +163,65 @@ describe("OAuthConsentDecision", () => {
         fireEvent.click(screen.getByRole("button", { name: "Deny" }));
 
         await waitFor(() => expect(assign).toHaveBeenCalledWith("HTTPS://client.example.test/cb"));
+    });
+});
+
+describe("OAuthConsentDecision 401 re-auth", () => {
+    const OWN_REAUTH = `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`;
+
+    beforeEach(() => {
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { ...window.location, assign },
+            writable: true,
+        });
+    });
+
+    afterEach(() => {
+        assign.mockReset();
+        vi.unstubAllGlobals();
+    });
+
+    async function approveWith401(body: unknown) {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(JSON.stringify(body), { status: 401 })),
+        );
+        render(<OAuthConsentDecision {...PROPS} />);
+        fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+        await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    }
+
+    it("follows the sign_in path the route answered when it starts with /auth/signin?", async () => {
+        const signIn =
+            "/auth/signin?reauth=consent&callbackUrl=%2Foauth%2Fconsent%3Frequest_id%3Dx";
+        await approveWith401({ error: "session_not_live", sign_in: signIn });
+
+        expect(assign).toHaveBeenCalledWith(signIn);
+    });
+
+    it.each([
+        ["an absolute URL", "https://evil.example/auth/signin?x"],
+        ["a protocol-relative URL", "//evil.example/auth/signin?x"],
+        ["another path", "/dashboard"],
+        ["the sign-in path with no query", "/auth/signin"],
+        ["a number", 7],
+        ["nothing", undefined],
+    ])("does not follow %s and goes to its own re-auth path", async (_name, signIn) => {
+        await approveWith401({ error: "session_not_live", sign_in: signIn });
+
+        expect(assign).toHaveBeenCalledWith(OWN_REAUTH);
+    });
+
+    it("goes to its own re-auth path when the 401 answer is not JSON", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("<html>synthetic</html>", { status: 401 })),
+        );
+        render(<OAuthConsentDecision {...PROPS} />);
+        fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+        await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+
+        expect(assign).toHaveBeenCalledWith(OWN_REAUTH);
     });
 });

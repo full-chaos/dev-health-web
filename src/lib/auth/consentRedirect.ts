@@ -10,6 +10,18 @@ export function isAbsoluteHttpUrl(value: unknown): value is string {
     }
 }
 
+const CONSENT_SIGN_IN_PREFIX = "/auth/signin?";
+
+// reauth=consent lets the sign-in page show the form while the web session still reads as valid.
+export function consentReauthPath(requestId: string): string {
+    const callback = encodeURIComponent(`/oauth/consent?request_id=${requestId}`);
+    return `${CONSENT_SIGN_IN_PREFIX}reauth=consent&callbackUrl=${callback}`;
+}
+
+export function isConsentSignInPath(value: unknown): value is string {
+    return typeof value === "string" && value.startsWith(CONSENT_SIGN_IN_PREFIX);
+}
+
 export function consentSignInPath(requestId: string): string {
     return `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${requestId}`)}`;
 }

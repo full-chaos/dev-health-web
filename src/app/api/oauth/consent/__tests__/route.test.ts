@@ -2,10 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.fn();
 const decideConsentMock = vi.fn();
+const markSessionRefusedMock = vi.fn(async (_token: unknown) => undefined);
 
 vi.mock("@/lib/auth", () => ({ auth: () => authMock() }));
 vi.mock("@/lib/auth/oauthConsent", () => ({
     decideConsent: (input: unknown) => decideConsentMock(input),
+}));
+
+vi.mock("@/lib/sessionRefused", () => ({
+    markSessionRefused: (token: unknown) => markSessionRefusedMock(token),
 }));
 
 import { POST } from "../route";
@@ -187,7 +192,91 @@ describe("POST /api/oauth/consent", () => {
         expect(response.status).toBe(401);
         expect(await response.json()).toEqual({
             error: "session_not_live",
-            sign_in: `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+            sign_in: `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
         });
+    });
+});
+
+describe("POST /api/oauth/consent 401 re-auth", () => {
+    const REAUTH = `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`;
+
+    beforeEach(() => {
+        authMock.mockResolvedValue({
+            access_token: "token-example",
+            user: { id: "user-1", org_id: "org-1" },
+        });
+    });
+
+    afterEach(() => vi.clearAllMocks());
+
+    it.each([
+        ["session_ended", 1],
+        ["session_not_live", 0],
+    ] as const)(
+        "answers 401 with the re-auth path for %s and marks %s time(s)",
+        async (reason, marks) => {
+            decideConsentMock.mockResolvedValue({ kind: "refused", reason });
+
+            const response = await call({
+                action: "approve",
+                csrf_token: "csrf-example-1",
+                request_id: REQUEST_ID,
+            });
+
+            expect(response.status).toBe(401);
+            expect(await response.json()).toEqual({ error: "session_not_live", sign_in: REAUTH });
+            expect(markSessionRefusedMock).toHaveBeenCalledTimes(marks);
+            if (marks > 0) expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
+        },
+    );
+
+    it("holds the 401 answer until the session mark has landed", async () => {
+        let release: () => void = () => undefined;
+        markSessionRefusedMock.mockImplementationOnce(
+            () =>
+                new Promise<undefined>((resolve) => {
+                    release = () => resolve(undefined);
+                }),
+        );
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
+        const settled = vi.fn();
+
+        const answer = call({
+            action: "approve",
+            csrf_token: "csrf-example-1",
+            request_id: REQUEST_ID,
+        }).then((response) => {
+            settled();
+            return response;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
+        expect(settled).not.toHaveBeenCalled();
+        release();
+        expect((await answer).status).toBe(401);
+        expect(settled).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["invalid_request", "refused", "unavailable"] as const)(
+        "never marks for a %s refusal",
+        async (reason) => {
+            decideConsentMock.mockResolvedValue({ kind: "refused", reason });
+
+            await call({ action: "deny", csrf_token: "csrf-example-1", request_id: REQUEST_ID });
+
+            expect(markSessionRefusedMock).not.toHaveBeenCalled();
+        },
+    );
+
+    it("never marks for an impersonating session", async () => {
+        authMock.mockResolvedValue({
+            access_token: "token-example",
+            user: { id: "user-1", org_id: "org-2", is_impersonating: true },
+        });
+
+        await call({ action: "approve", csrf_token: "csrf-example-1", request_id: REQUEST_ID });
+
+        expect(markSessionRefusedMock).not.toHaveBeenCalled();
     });
 });

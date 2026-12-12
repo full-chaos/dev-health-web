@@ -8,12 +8,16 @@ const authMock = vi.fn();
 const describeConsentMock = vi.fn();
 const decideConsentMock = vi.fn();
 const getCurrentOrgMock = vi.fn();
+const markSessionRefusedMock = vi.fn(async (_token: unknown) => undefined);
 
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirectMock(url) }));
 vi.mock("@/lib/auth", () => ({ auth: () => authMock() }));
 vi.mock("@/lib/auth/oauthConsent", () => ({
     describeConsent: (input: unknown) => describeConsentMock(input),
     decideConsent: (input: unknown) => decideConsentMock(input),
+}));
+vi.mock("@/lib/sessionRefused", () => ({
+    markSessionRefused: (token: unknown) => markSessionRefusedMock(token),
 }));
 vi.mock("@/lib/admin/server/orgs", () => ({ getCurrentOrg: () => getCurrentOrgMock() }));
 vi.mock("@/components/oauth/OAuthConsentDecision", () => ({
@@ -196,7 +200,7 @@ describe("OAuthConsentPage", () => {
 
         await expect(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
-        ).rejects.toThrow("NEXT_REDIRECT:/auth/signin?callbackUrl=");
+        ).rejects.toThrow("NEXT_REDIRECT:/auth/signin?reauth=consent&callbackUrl=");
     });
 
     it("renders unavailable, not a redirect, when the first-party approve fails", async () => {
@@ -244,7 +248,123 @@ describe("OAuthConsentPage", () => {
         await expect(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
         ).rejects.toThrow(
-            `NEXT_REDIRECT:/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+            `NEXT_REDIRECT:/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
         );
+    });
+});
+
+describe("OAuthConsentPage session refusal marks", () => {
+    const REAUTH = `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`;
+    const FIRST_PARTY = {
+        kind: "described",
+        description: { ...DESCRIBED.description, firstParty: true },
+    } as const;
+
+    beforeEach(() => {
+        authMock.mockResolvedValue({
+            access_token: "token-example",
+            user: { id: "user-1", org_id: "org-1", real_org_id: "org-1" },
+        });
+        describeConsentMock.mockResolvedValue(DESCRIBED);
+        getCurrentOrgMock.mockResolvedValue({ data: { id: "org-1", name: "Example Org" } });
+    });
+
+    afterEach(() => vi.clearAllMocks());
+
+    function holdMark(): () => void {
+        let release: () => void = () => undefined;
+        markSessionRefusedMock.mockImplementationOnce(
+            () =>
+                new Promise<undefined>((resolve) => {
+                    release = () => resolve(undefined);
+                }),
+        );
+        return () => release();
+    }
+
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    async function expectRedirectOnlyAfterMark(run: Promise<unknown>, release: () => void) {
+        run.catch(() => undefined);
+        await flush();
+        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
+        expect(redirectMock).not.toHaveBeenCalled();
+        release();
+        await expect(run).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
+        expect(redirectMock).toHaveBeenCalledTimes(1);
+    }
+
+    it("marks the session with its access token, before the redirect, when describe says the session ended", async () => {
+        const release = holdMark();
+        describeConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
+
+        await expectRedirectOnlyAfterMark(
+            OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
+            release,
+        );
+
+        expect(markSessionRefusedMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("marks the session, before the redirect, when a first-party approve says the session ended", async () => {
+        const release = holdMark();
+        describeConsentMock.mockResolvedValue(FIRST_PARTY);
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
+
+        await expectRedirectOnlyAfterMark(
+            OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
+            release,
+        );
+    });
+
+    it("sends a 401 that does not end the session to re-auth with no mark (describe)", async () => {
+        describeConsentMock.mockResolvedValue({ kind: "refused", reason: "session_not_live" });
+
+        await expect(
+            OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
+        ).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
+
+        expect(markSessionRefusedMock).not.toHaveBeenCalled();
+    });
+
+    it("sends a 401 that does not end the session to re-auth with no mark (first-party approve)", async () => {
+        describeConsentMock.mockResolvedValue(FIRST_PARTY);
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_not_live" });
+
+        await expect(
+            OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
+        ).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
+
+        expect(markSessionRefusedMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["invalid_request", "invalid"],
+        ["refused", "refused"],
+        ["unavailable", "unavailable"],
+    ] as const)("keeps the %s state with no flag and no mark", async (reason, state) => {
+        describeConsentMock.mockResolvedValue({ kind: "refused", reason });
+
+        render(await OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }));
+
+        expect(screen.getByTestId("oauth-consent-decision")).toHaveAttribute(
+            "data-initial-state",
+            state,
+        );
+        expect(redirectMock).not.toHaveBeenCalled();
+        expect(markSessionRefusedMock).not.toHaveBeenCalled();
+    });
+
+    it("makes no ACP call and no mark for an impersonating session", async () => {
+        authMock.mockResolvedValue({
+            access_token: "token-example",
+            user: { id: "user-1", org_id: "org-2", real_org_id: "org-1", is_impersonating: true },
+        });
+
+        render(await OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }));
+
+        expect(describeConsentMock).not.toHaveBeenCalled();
+        expect(decideConsentMock).not.toHaveBeenCalled();
+        expect(markSessionRefusedMock).not.toHaveBeenCalled();
     });
 });
