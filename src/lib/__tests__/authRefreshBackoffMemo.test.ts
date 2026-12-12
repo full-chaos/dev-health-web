@@ -38,17 +38,17 @@ describe("the refresh back-off memo", () => {
         expect(JSON.stringify([...memo().entries()])).not.toContain("refresh-unit-1");
     });
 
-    it("an entry is held up to until - 5 min (the retry time), not after it, and is deleted only once past until", () => {
+    it("an entry is held up to until - 5 min (the retry time); a read after it deletes the entry", () => {
         const until = NOW + FIVE_MIN + 120_000;
         keepRefreshBackoff(["refresh-unit-1"], backoff(until), NOW);
 
         expect(heldRefreshBackoff("refresh-unit-1", until - FIVE_MIN)).toEqual(backoff(until));
-        expect(heldRefreshBackoff("refresh-unit-1", until - FIVE_MIN + 1)).toBeUndefined();
-        expect(memo().size, "inside [retry time, until] the entry stays").toBe(1);
-        expect(heldRefreshBackoff("refresh-unit-1", until)).toBeUndefined();
         expect(memo().size).toBe(1);
-        expect(heldRefreshBackoff("refresh-unit-1", until + 1)).toBeUndefined();
-        expect(memo().size, "past until the read deletes the entry").toBe(0);
+        expect(heldRefreshBackoff("refresh-unit-1", until - FIVE_MIN + 1)).toBeUndefined();
+        expect(
+            memo().size,
+            "past the retry time the entry can never be held: the read deletes it",
+        ).toBe(0);
     });
 
     it("another refresh token is not held by the first one's entry", () => {
@@ -91,5 +91,43 @@ describe("the refresh back-off memo", () => {
         keepRefreshBackoff(["refresh-unit-1"], backoff(NOW + FIVE_MIN + 700_000), NOW);
         keepRefreshBackoff(["refresh-unit-3"], backoff(NOW + FIVE_MIN + 600_000), NOW);
         expect([...memo().keys()]).toEqual([1, 3].map((n) => sha256(`refresh-unit-${n}`)));
+    });
+});
+
+describe("the refresh back-off memo keeps the earlier deadline while an entry is held", () => {
+    const kept = (until: number, failures: number) =>
+        ({ until, error: "refresh_unavailable", failures }) as const;
+
+    it("a second keep with a later deadline, while the entry is held, keeps the earlier deadline and its failure count", () => {
+        keepRefreshBackoff(["refresh-unit-1"], kept(NOW + FIVE_MIN + 60_000, 1), NOW);
+        keepRefreshBackoff(["refresh-unit-1"], kept(NOW + FIVE_MIN + 600_000, 2), NOW);
+        expect(heldRefreshBackoff("refresh-unit-1", NOW)).toEqual(kept(NOW + FIVE_MIN + 60_000, 1));
+    });
+
+    it("control: a second keep with an earlier deadline replaces the held entry", () => {
+        keepRefreshBackoff(["refresh-unit-1"], kept(NOW + FIVE_MIN + 600_000, 1), NOW);
+        keepRefreshBackoff(["refresh-unit-1"], kept(NOW + FIVE_MIN + 60_000, 2), NOW);
+        expect(heldRefreshBackoff("refresh-unit-1", NOW)).toEqual(kept(NOW + FIVE_MIN + 60_000, 2));
+    });
+
+    it("control: a keep after the retry time of the old entry replaces it", () => {
+        keepRefreshBackoff(["refresh-unit-1"], kept(NOW + FIVE_MIN + 60_000, 1), NOW);
+        const later = NOW + 60_000 + 1;
+        keepRefreshBackoff(["refresh-unit-1"], kept(later + FIVE_MIN + 600_000, 2), later);
+        expect(heldRefreshBackoff("refresh-unit-1", later)).toEqual(
+            kept(later + FIVE_MIN + 600_000, 2),
+        );
+    });
+});
+
+describe("the refresh back-off memo bound drops entries that can never be held", () => {
+    it("at the cap an entry past its retry time (but not past until) is dropped before a held one is evicted", () => {
+        setRefreshBackoffMemoLimitForTests(3);
+        keepRefreshBackoff(["refresh-unit-1"], backoff(NOW + FIVE_MIN + 600_000), NOW);
+        keepRefreshBackoff(["refresh-unit-2"], backoff(NOW + FIVE_MIN + 10_000), NOW);
+        keepRefreshBackoff(["refresh-unit-3"], backoff(NOW + FIVE_MIN + 600_000), NOW);
+        // refresh-unit-2 is past its retry time (until - 5 min) and still before its until.
+        keepRefreshBackoff(["refresh-unit-4"], backoff(NOW + FIVE_MIN + 600_000), NOW + 10_001);
+        expect([...memo().keys()]).toEqual([1, 3, 4].map((n) => sha256(`refresh-unit-${n}`)));
     });
 });

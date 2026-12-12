@@ -67,15 +67,17 @@ vi.mock("@/lib/redis", () => {
 const backend = vi.fn();
 type Route = (req: NextRequest) => Promise<Response>;
 let GET: Route;
+let POST: Route;
 let auth: typeof import("@/lib/auth").auth;
+let sealSessionHandoff: typeof import("@/lib/auth").sealSessionHandoff;
 let resetValidationMemoForTests: () => void;
 let resetImpersonationStatusForTests: () => void;
 let setRefreshBackoffMemoLimitForTests: (limit: number) => void;
 
 beforeAll(async () => {
     vi.stubGlobal("fetch", backend);
-    ({ GET } = (await import("../route")) as unknown as { GET: Route });
-    ({ auth } = await import("@/lib/auth"));
+    ({ GET, POST } = (await import("../route")) as unknown as { GET: Route; POST: Route });
+    ({ auth, sealSessionHandoff } = await import("@/lib/auth"));
     ({ resetValidationMemoForTests } = await import("@/lib/authValidationMemo"));
     ({ resetImpersonationStatusForTests } = await import("@/lib/impersonationStatusMemo"));
     ({ setRefreshBackoffMemoLimitForTests } = await import("@/lib/authRefreshBackoffMemo"));
@@ -445,5 +447,84 @@ describe("the refresh back-off memo is bounded", () => {
             }),
             "BOUND the oldest live entry (REFRESH_1) is kept",
         ).toEqual({ [REFRESH_1]: 0, [REFRESH_3]: 0, [REFRESH_4]: 0 });
+    });
+});
+
+describe("the refresh back-off is kept for the credential the refresh presented", () => {
+    /** POST /api/auth/session (an update) that applies a sealed handoff: the session cookie it writes, decoded. */
+    async function updateRead(cookie: string, sessionHandoff: string): Promise<JWT | null> {
+        const csrfRes = await GET(
+            new NextRequest(`${ORIGIN}/api/auth/csrf`, { headers: { cookie } }),
+        );
+        const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+        const csrfCookie = csrfRes.headers
+            .getSetCookie()
+            .map((line) => line.split(";")[0])
+            .find((pair) => pair.startsWith("authjs.csrf-token="));
+        const res = await POST(
+            new NextRequest(`${ORIGIN}/api/auth/session`, {
+                method: "POST",
+                headers: { cookie: `${cookie}; ${csrfCookie}`, "content-type": "application/json" },
+                body: JSON.stringify({ csrfToken, data: { sessionHandoff } }),
+            }),
+        );
+        const pair = res.headers
+            .getSetCookie()
+            .map((line) => line.split(";")[0])
+            .find((p) => p.startsWith(`${COOKIE}=`) && p.length > COOKIE.length + 1);
+        return pair
+            ? await decode({ secret: SECRET, salt: COOKIE, token: pair.slice(COOKIE.length + 1) })
+            : null;
+    }
+
+    it("a pair handoff installed after the step's refresh answered 503: the presented token holds the entry, the new pair's token none", async () => {
+        const t = frozenNow();
+        freezeClockAt(t);
+        refreshAnswers(503);
+        const refreshOnly = backend.getMockImplementation()!;
+        backend.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) =>
+            new URL(String(input)).pathname.endsWith("/impersonate/stop")
+                ? json({ status: "stopped" }, 200)
+                : refreshOnly(input, init),
+        );
+        const nowS = t / 1000;
+        // The delegated token has run out; the administrator access token is live but inside its 5 min skew, so the
+        // impersonation step refreshes it, then stops the delegation with it.
+        const cookie = await cookieOf({
+            ...ADMIN,
+            access_token: mint({ sid: ADMIN_SID, iat: nowS - 3000, exp: nowS + 60 }),
+            refresh_token: REFRESH_1,
+            expires_at: t + 60_000,
+            last_validated: t,
+            imp_access_token: mint({
+                sid: DELEGATED_SID,
+                exp: inSeconds(-1),
+                sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+            }),
+            imp_expires_at: t - 1_000,
+            impersonated_user_id: "target-1",
+        });
+        const handoff = await sealSessionHandoff(
+            "activeOrg",
+            {
+                access_token: "access-pair-2",
+                refresh_token: REFRESH_2,
+                expires_in: 3600,
+                user: { org_id: "org-2", role: "admin" },
+            },
+            "admin-1",
+        );
+
+        backend.mockClear();
+        const written = await updateRead(cookie, handoff);
+        expect(refreshCalls(), "control: the step refreshed once (503)").toHaveLength(1);
+        expect(
+            { refresh: written?.refresh_token, error: written?.error },
+            "control: the pair was installed after the step's refresh",
+        ).toEqual({ refresh: REFRESH_2, error: "refresh_unavailable" });
+        expect(
+            { presented: memoHas(REFRESH_1), installed: memoHas(REFRESH_2) },
+            "the entry is keyed on the token the refresh presented",
+        ).toEqual({ presented: true, installed: false });
     });
 });
