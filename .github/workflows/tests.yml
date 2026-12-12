@@ -57,6 +57,7 @@ jobs:
                         - 'eslint-plugin-design-lint/**'
                         - 'scripts/**'
                         - 'design-lint.allowlist.json'
+                        - 'knip.json'
                         - 'postcss.config.*'
                         - 'codegen.ts'
                         - 'instrumentation.ts'
