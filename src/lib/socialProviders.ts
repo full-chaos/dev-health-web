@@ -22,6 +22,7 @@ type SocialEnv = {
 
 const PROVIDER_ORDER: readonly SocialProviderKey[] = ["github", "google", "gitlab"];
 // Per process, not per bundle: the route handlers and the page render are separate bundles (processMemo).
+// Bounded by design: keys are at most the configured provider names.
 const warned = processMemo<true>("socialProviderWarned");
 
 // JS trim() keeps some Unicode White_Space (U+0085 NEXT LINE): a value made only of White_Space is unset.

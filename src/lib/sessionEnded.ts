@@ -30,6 +30,7 @@ export function endedKey(sid: string): string {
 
 type Operation = "mark" | "check";
 // Per process, not per bundle: Next compiles the proxy and the route handlers into separate bundles.
+// Bounded by design: only 2 fixed keys are ever written.
 const warnState = processMemo<number>("sessionEndedWarn");
 
 function unavailable(
