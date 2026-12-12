@@ -10,6 +10,7 @@ import {
     isConsentSignInPath,
 } from "@/lib/auth/consentRedirect";
 import { CTA_LABELS } from "@/lib/design/cta";
+import { logger } from "@/lib/logger";
 
 type State = "error" | "invalid" | "redirecting" | "refused" | "review" | "unavailable";
 
@@ -71,6 +72,23 @@ function copyOf(state: State): { readonly description: string; readonly title: s
     }
 }
 
+// An unreadable answer gives undefined, so the caller takes its own re-auth path; the log names no body text.
+async function signInOf(response: Response): Promise<unknown> {
+    try {
+        return ((await response.json()) as { sign_in?: unknown } | null)?.sign_in;
+    } catch (error: unknown) {
+        logger.warn(
+            {
+                error: error instanceof Error ? error.name : typeof error,
+                module: "oauth-consent",
+                status: response.status,
+            },
+            "consent sign-in answer unreadable",
+        );
+        return undefined;
+    }
+}
+
 export function OAuthConsentDecision(props: Props) {
     const [state, setState] = useState<State>(props.initialState ?? "review");
     const [submitting, setSubmitting] = useState(false);
@@ -94,10 +112,7 @@ export function OAuthConsentDecision(props: Props) {
                 referrerPolicy: "same-origin",
             });
             if (response.status === 401) {
-                const answered = (await response.json().catch(() => null)) as {
-                    sign_in?: unknown;
-                } | null;
-                const signIn = answered?.sign_in;
+                const signIn = await signInOf(response);
                 setState("redirecting");
                 window.location.assign(
                     isConsentSignInPath(signIn) ? signIn : consentReauthPath(props.requestId),

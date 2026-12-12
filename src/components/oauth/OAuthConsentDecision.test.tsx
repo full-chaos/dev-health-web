@@ -212,4 +212,16 @@ describe("OAuthConsentDecision 401 re-auth", () => {
 
         expect(assign).toHaveBeenCalledWith(OWN_REAUTH);
     });
+
+    it("goes to its own re-auth path when the 401 answer is not JSON", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response("<html>synthetic</html>", { status: 401 })),
+        );
+        render(<OAuthConsentDecision {...PROPS} />);
+        fireEvent.click(screen.getByRole("button", { name: /approve/i }));
+        await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+
+        expect(assign).toHaveBeenCalledWith(OWN_REAUTH);
+    });
 });
