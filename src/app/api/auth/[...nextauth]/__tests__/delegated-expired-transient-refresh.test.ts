@@ -362,7 +362,7 @@ describe("delegated-expired cleanup: the raw session callback output inside the 
     );
 });
 
-describe("CHAOS-14962 delegated-expired cleanup: the unchanged written cookie retries at expires_at - 5 min", () => {
+describe("delegated-expired cleanup: the unchanged written cookie retries at expires_at - 5 min", () => {
     it.each([
         [429, "120"],
         [503, undefined],
@@ -397,6 +397,65 @@ describe("CHAOS-14962 delegated-expired cleanup: the unchanged written cookie re
             vi.setSystemTime(retryAt + 1);
             await sessionRead(pair!);
             expect(refreshCalls(), "D2 one refresh call 1 ms after the retry time").toHaveLength(1);
+        },
+    );
+});
+
+describe("a transient refresh error with a live delegated token: the raw session callback output", () => {
+    it.each(["refresh_rate_limited", "refresh_unavailable"] as const)(
+        "D3-live %s: the session callback serves no bearer even while the delegated and administrator tokens are live",
+        async (transientError) => {
+            const now = Date.now();
+            const token = {
+                ...ADMIN,
+                name: "Admin",
+                email: "admin@example.test",
+                access_token: mint({ sid: ADMIN_SID, exp: inSeconds(3000) }),
+                refresh_token: ADMIN_REFRESH,
+                expires_at: now + 3_000_000,
+                last_validated: now,
+                imp_access_token: mint({
+                    sid: DELEGATED_SID,
+                    exp: inSeconds(3000),
+                    sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+                }),
+                imp_expires_at: now + 3_000_000,
+                impersonated_user_id: "target-1",
+                error: transientError,
+            } as JWT;
+
+            const sessionCallback = captured.config?.callbacks?.session as unknown as (params: {
+                session: { user: Record<string, unknown>; expires: string };
+                token: JWT;
+            }) => Promise<Record<string, unknown>>;
+            expect(sessionCallback, "control: the Auth.js config was captured").toBeTypeOf(
+                "function",
+            );
+            const served = await sessionCallback({
+                session: {
+                    user: { name: token.name, email: token.email },
+                    expires: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                },
+                token,
+            });
+            expect(
+                { impersonating: (served.user as { is_impersonating?: boolean }).is_impersonating },
+                "control: the served session is the impersonated view",
+            ).toEqual({ impersonating: true });
+            expect(
+                {
+                    access_token: served.access_token,
+                    session_access_token: served.session_access_token,
+                    admin_access_token: served.admin_access_token,
+                    error: served.error,
+                },
+                "D3-live the error alone keeps every bearer out of the session",
+            ).toEqual({
+                access_token: undefined,
+                session_access_token: undefined,
+                admin_access_token: undefined,
+                error: transientError,
+            });
         },
     );
 });

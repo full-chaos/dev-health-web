@@ -239,7 +239,7 @@ async function sinklessBackoff(
     return cookie;
 }
 
-describe("CHAOS-15260 a read with no response sink keeps the refresh back-off", () => {
+describe("a read with no response sink keeps the refresh back-off", () => {
     it.each([
         ["an administrator session", expiredAdmin],
         ["a delegated-expired session", expiredDelegated],
@@ -392,7 +392,7 @@ describe("CHAOS-15260 a read with no response sink keeps the refresh back-off", 
     });
 });
 
-describe("CHAOS-15260 the refresh back-off memo is bounded", () => {
+describe("the refresh back-off memo is bounded", () => {
     /** Route reads of each cookie in turn, at the current clock: the refresh calls each made. */
     async function callsPerRead(cookies: Record<string, string>) {
         const calls: Record<string, number> = {};

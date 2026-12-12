@@ -21,7 +21,7 @@ beforeEach(() => {
     resetRefreshBackoffMemoForTests();
 });
 
-describe("CHAOS-15260 the refresh back-off memo", () => {
+describe("the refresh back-off memo", () => {
     it("the key is the SHA-256 (hex) of the refresh token; no token is kept in a key or a value", () => {
         const kept = {
             until: NOW + FIVE_MIN + 120_000,
