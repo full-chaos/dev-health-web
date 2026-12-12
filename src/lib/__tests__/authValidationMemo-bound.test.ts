@@ -107,18 +107,19 @@ describe("validation memo bound", () => {
         const gate = new Promise<Response>((resolve) => {
             release = resolve;
         });
-        const fetchMock = vi.fn(async () => gate);
+        const fetchMock = vi.fn(async (..._args: unknown[]) => gate);
         vi.stubGlobal("fetch", fetchMock);
         setValidationMemoLimitForTests(2);
 
         const reads = [validate("x", T0), validate("x", T0), validate("x", T0)];
         const other = validate("y", T0);
         const third = validate("z", T0);
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
         release(answer(true));
         await Promise.all([...reads, other, third]);
 
         const xCalls = fetchMock.mock.calls.filter(([, init]) =>
-            String((init as { body?: string }).body).includes("synthetic-access-x"),
+            String((init as { body?: string } | undefined)?.body).includes("synthetic-access-x"),
         );
         expect(xCalls).toHaveLength(1);
     });
