@@ -17,6 +17,12 @@ import { getServerEnv } from "@/lib/config";
 import { configuredSocialProviders, type ConfiguredSocialProvider } from "@/lib/socialProviders";
 import { resolveActiveOrgId } from "@/lib/impersonation";
 import {
+    forgetRefreshBackoff,
+    heldRefreshBackoff,
+    keepRefreshBackoff,
+    type RefreshBackoff,
+} from "@/lib/authRefreshBackoffMemo";
+import {
     applyBackendValidationMemo,
     refuseSession,
     VALIDATION_INTERVAL_MS,
@@ -457,15 +463,35 @@ const nextAuth = NextAuth({
             const now = Date.now();
             if (endDelegationWithoutAdmin(token, now)) markSessionChanged();
             clearHandoffUnconfirmed(token);
-            const refreshAdmin = async () => {
+            const refreshState: {
+                presented?: string;
+                held?: { readonly kept: RefreshBackoff; readonly answer: RefreshResult };
+            } = {};
+            const refreshAdmin = async (): Promise<RefreshResult> => {
                 // Any refresh outcome changes the session state the cookie must carry.
                 markSessionChanged();
+                const refreshToken = token.refresh_token as string;
+                // The arms key the back-off on this credential: a pair handoff may replace token.refresh_token after
+                // the step's refresh.
+                refreshState.presented = refreshToken;
+                // A back-off this process kept for the refresh token (a read with no response sink could
+                // not write it to the cookie) is applied below with no Ops call. The step sees a transient answer.
+                const kept = heldRefreshBackoff(refreshToken, now);
+                if (kept) {
+                    refreshState.held = { kept, answer: { kind: "transient" } };
+                    return refreshState.held.answer;
+                }
                 const env = getServerEnv();
-                return refreshSession(token.refresh_token as string, {
+                const answer = await refreshSession(refreshToken, {
                     issuer: env.AUTH_ACCESS_TOKEN_ISSUER,
                     backendUrl: getBackendUrl(),
                     clientIp: await refreshClientIp(),
                 });
+                // The credential is spent or refused: its kept back-off goes.
+                if (answer.kind === "rotated" || answer.kind === "terminal") {
+                    forgetRefreshBackoff(refreshToken);
+                }
+                return answer;
             };
             const applyRotated = (refreshed: Extract<RefreshResult, { kind: "rotated" }>) => {
                 // Single-use rotation: only the credential this answer carries is kept.
@@ -698,6 +724,16 @@ const nextAuth = NextAuth({
                     : tokenExpired && token.refresh_token
                       ? await refreshAdmin()
                       : undefined;
+            const held = refreshState.held;
+            if (refreshed && held && refreshed === held.answer) {
+                // The outcome the arm below wrote, as it was: the deadline and the failure count do not move.
+                token.access_token = undefined;
+                setServiceToken(token, {});
+                token.refresh_failures = held.kept.failures;
+                token.expires_at = held.kept.until;
+                token.error = held.kept.error;
+                return token;
+            }
             if (refreshed) {
                 if (refreshed.kind === "rotated") {
                     applyRotated(refreshed);
@@ -749,8 +785,14 @@ const nextAuth = NextAuth({
                               );
                     // From the answer's headers, not the request start or the body: a slow 429 must
                     // neither shorten nor lengthen the wait.
-                    token.expires_at = (refreshed.receivedAt ?? Date.now()) + 5 * 60 * 1000 + delay;
+                    const until = (refreshed.receivedAt ?? Date.now()) + 5 * 60 * 1000 + delay;
+                    token.expires_at = until;
                     token.error = "refresh_rate_limited";
+                    keepRefreshBackoff(
+                        [refreshState.presented as string],
+                        { until, error: "refresh_rate_limited", failures },
+                        now,
+                    );
                     return token;
                 } else {
                     // 5xx/network, or a refresh that could not be judged now: drop the access
@@ -759,6 +801,7 @@ const nextAuth = NextAuth({
                     // credential the answer already rotated replaces the spent one.
                     token.access_token = undefined;
                     setServiceToken(token, {});
+                    const presented = refreshState.presented as string;
                     if (refreshed.refreshToken) token.refresh_token = refreshed.refreshToken;
                     const failures = ((token.refresh_failures as number | undefined) ?? 0) + 1;
                     token.refresh_failures = failures;
@@ -785,8 +828,14 @@ const nextAuth = NextAuth({
                     const jitteredDelay =
                         REFRESH_BACKOFF_FLOOR +
                         Math.random() * (cappedDelay - REFRESH_BACKOFF_FLOOR);
-                    token.expires_at = now + 5 * 60 * 1000 + jitteredDelay;
+                    const until = now + 5 * 60 * 1000 + jitteredDelay;
+                    token.expires_at = until;
                     token.error = "refresh_unavailable";
+                    keepRefreshBackoff(
+                        refreshed.refreshToken ? [presented, refreshed.refreshToken] : [presented],
+                        { until, error: "refresh_unavailable", failures },
+                        now,
+                    );
                     return token;
                 }
             }

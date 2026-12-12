@@ -207,11 +207,11 @@ describe("CHAOS-14962 delegated-expired cleanup: a transient refresh error keeps
             ).toBe("no bearer");
             expect(refreshCalls(), "R3-3 no refresh inside the back-off").toHaveLength(0);
 
-            // After the back-off the next read refreshes again (the retry).
+            // After the back-off the next read refreshes again (the retry). The clock moves past the retry time
+            // (expires_at - 5 min) and the written cookie is replayed: this process keeps the back-off too.
             backend.mockClear();
-            const retry = await sessionRead(
-                await cookieOf({ ...written, expires_at: Date.now() - 1_000 }),
-            );
+            freezeClockAt((written?.expires_at as number) - FIVE_MIN + 1);
+            const retry = await sessionRead(pair!);
             const retried = await decodePair(writtenPair(retry));
             expect(
                 refreshCalls(),
@@ -352,6 +352,104 @@ describe("delegated-expired cleanup: the raw session callback output inside the 
                     error: served.error,
                 },
                 "D3 the raw session output serves no bearer (delegated, service or administrator)",
+            ).toEqual({
+                access_token: undefined,
+                session_access_token: undefined,
+                admin_access_token: undefined,
+                error: transientError,
+            });
+        },
+    );
+});
+
+describe("delegated-expired cleanup: the unchanged written cookie retries at expires_at - 5 min", () => {
+    it.each([
+        [429, "120"],
+        [503, undefined],
+        ["network", undefined],
+    ] as const)(
+        "D2 refresh %s: the same written cookie makes no call 1 ms before the retry time and one call 1 ms after it",
+        async (answer, retryAfter) => {
+            const now = frozenNow();
+            refreshAnswers(answer, retryAfter);
+            freezeClockAt(now);
+            const delegated = mint({
+                sid: DELEGATED_SID,
+                exp: inSeconds(-1),
+                sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+            });
+            const pair = writtenPair(
+                await sessionRead(await cookieOf(bothExpired(now, delegated))),
+            );
+            expect(refreshCalls(), `control: the cleanup refresh answered ${answer}`).toHaveLength(
+                1,
+            );
+            const written = await decodePair(pair);
+            // No access token: the refresh skew is the full 5 min (refreshSkew.ts).
+            const retryAt = (written?.expires_at as number) - FIVE_MIN;
+
+            backend.mockClear();
+            vi.setSystemTime(retryAt - 1);
+            await sessionRead(pair!);
+            expect(refreshCalls(), "D2 no refresh call 1 ms before the retry time").toHaveLength(0);
+
+            backend.mockClear();
+            vi.setSystemTime(retryAt + 1);
+            await sessionRead(pair!);
+            expect(refreshCalls(), "D2 one refresh call 1 ms after the retry time").toHaveLength(1);
+        },
+    );
+});
+
+describe("a transient refresh error with a live delegated token: the raw session callback output", () => {
+    it.each(["refresh_rate_limited", "refresh_unavailable"] as const)(
+        "D3-live %s: the session callback serves no bearer even while the delegated and administrator tokens are live",
+        async (transientError) => {
+            const now = Date.now();
+            const token = {
+                ...ADMIN,
+                name: "Admin",
+                email: "admin@example.test",
+                access_token: mint({ sid: ADMIN_SID, exp: inSeconds(3000) }),
+                refresh_token: ADMIN_REFRESH,
+                expires_at: now + 3_000_000,
+                last_validated: now,
+                imp_access_token: mint({
+                    sid: DELEGATED_SID,
+                    exp: inSeconds(3000),
+                    sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+                }),
+                imp_expires_at: now + 3_000_000,
+                impersonated_user_id: "target-1",
+                error: transientError,
+            } as JWT;
+
+            const sessionCallback = captured.config?.callbacks?.session as unknown as (params: {
+                session: { user: Record<string, unknown>; expires: string };
+                token: JWT;
+            }) => Promise<Record<string, unknown>>;
+            expect(sessionCallback, "control: the Auth.js config was captured").toBeTypeOf(
+                "function",
+            );
+            const served = await sessionCallback({
+                session: {
+                    user: { name: token.name, email: token.email },
+                    expires: new Date(now + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                },
+                token,
+            });
+            expect(
+                { impersonating: (served.user as { is_impersonating?: boolean }).is_impersonating },
+                "control: the served session is the impersonated view",
+            ).toEqual({ impersonating: true });
+            expect(
+                {
+                    access_token: served.access_token,
+                    session_access_token: served.session_access_token,
+                    admin_access_token: served.admin_access_token,
+                    error: served.error,
+                },
+                "D3-live the error alone keeps every bearer out of the session",
             ).toEqual({
                 access_token: undefined,
                 session_access_token: undefined,
