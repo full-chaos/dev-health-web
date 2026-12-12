@@ -277,6 +277,9 @@ run_unit_shard() {
     --reporter=default --reporter=blob "--outputFile.blob=${UNIT_SHARD_ROOT}/blob/blob-${label}.json"
   )
   rm -rf "${UNIT_SHARD_ROOT}"
+  # The run attempt that wrote this report: the merge job refuses an older shard report when a shard is not green.
+  mkdir -p "${UNIT_SHARD_ROOT}/attempt"
+  printf '%s\n' "${GITHUB_RUN_ATTEMPT:-0}" > "${UNIT_SHARD_ROOT}/attempt/attempt-${label}.json"
   echo "==> pnpm exec vitest ${args[*]}"
   # Same CHAOS-8789 log copy as run_unit.
   if [[ -n "${RUNNER_TEMP:-}" ]]; then

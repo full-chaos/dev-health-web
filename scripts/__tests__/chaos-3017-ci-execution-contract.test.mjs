@@ -223,7 +223,7 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         },
     );
 
-    it("merges the shard reports in the unit job and fails it after the uploads when a shard did not pass", () => {
+    it("merges the shard reports in the unit job, uploads a red merge too, and fails it last when a shard did not pass", () => {
         const workflowJob = job(contents(TESTS_WORKFLOW), "unit");
         const workflowCommand = "bash ci/run_tests.sh unit-merge";
         expect(workflowJob).not.toContain("continue-on-error:");
@@ -237,24 +237,23 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         );
         const steps = workflowJob.split(/\n(?= {12}- )/u);
         const at = (text) => steps.findIndex((s) => s.includes(text));
-        // The gate runs on the default success() condition right after the download, before the merge and both
-        // product uploads: a red, cancelled or skipped shard or a missing blob writes no coverage-lcov or vitest-junit.
-        const gate = steps[at("- name: Check both shards passed")];
-        expect(gate).toBeDefined();
-        expect(gate).not.toMatch(/^ {14}if:/mu);
-        expect(at("- name: Download the shard reports")).toBe(
-            at("- name: Check both shards passed") - 1,
-        );
-        expect(at("- name: Check both shards passed")).toBeLessThan(
-            at(`- run: ${workflowCommand}`),
-        );
-        expect(runStep(workflowJob, workflowCommand)).not.toMatch(/^ {14}if:/mu);
+        const gateName = "- name: Check the shard reports can be merged";
+        const mergeRun = `- run: ${workflowCommand}`;
+        // Download, gate (default success()), merge (default success()), then the uploads on the merge outcome, and
+        // last the shard result check on always(): a gate pass with a red shard still uploads the red JUnit and lcov.
+        expect(at("- name: Download the shard reports")).toBe(at(gateName) - 1);
+        expect(at(gateName)).toBe(at(mergeRun) - 1);
+        expect(steps[at(gateName)]).not.toMatch(/^ {14}if:/mu);
+        expect(steps[at(mergeRun)]).not.toMatch(/^ {14}if:/mu);
         for (const upload of ["Upload coverage lcov", "Upload vitest JUnit"]) {
-            expect(at(`- name: ${upload}`)).toBeGreaterThan(at(`- run: ${workflowCommand}`));
+            expect(at(`- name: ${upload}`)).toBeGreaterThan(at(mergeRun));
             expect(step(workflowJob, upload)).toContain(
                 "if: always() && steps.unit-tests.outcome != 'skipped'",
             );
         }
+        const last = steps.at(-1);
+        expect(last).toContain("- name: Check both shards passed");
+        expect(last).toMatch(/^ {14}if: always\(\)$/mu);
         const union = step(workflowJob, "Check every unit test file ran in exactly one shard");
         expect(union).toContain("if: always() && steps.unit-tests.outcome != 'skipped'");
         expect(union).toContain(
@@ -300,41 +299,96 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         }
     });
 
+    // The gate step, run as GitHub runs it. markers: the run attempt each shard report carries (null: no marker).
     it.each([
-        ["success", 2, 0],
-        ["failure", 2, 1],
-        ["cancelled", 2, 1],
-        ["skipped", 0, 1],
-        ["success", 1, 1],
-        ["success", 0, 1],
-        ["success", 3, 1],
-        ["success", null, 1],
-    ])("the shard check with result %s and %s blob files exits %i", (shardResult, blobs, want) => {
-        const script = stepRun(job(contents(TESTS_WORKFLOW), "unit"), "Check both shards passed");
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-check-"));
-        try {
-            // null: no shard report was downloaded at all.
-            if (blobs !== null) {
-                const blobDirectory = path.join(directory, "test-results/vitest-shard/blob");
-                fs.mkdirSync(blobDirectory, { recursive: true });
-                for (let index = 1; index <= blobs; index += 1) {
-                    fs.writeFileSync(path.join(blobDirectory, `blob-${index}-2.json`), "[]");
-                }
-                fs.writeFileSync(path.join(blobDirectory, "other.json"), "[]");
-            }
-            // The shell GitHub runs a step with.
-            const result = spawnSync(
-                "bash",
-                ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
-                {
-                    cwd: directory,
-                    encoding: "utf8",
-                    env: { ...process.env, SHARD_RESULT: shardResult },
-                },
+        ["success", 2, [1, 1], 1, 0],
+        ["failure", 2, [2, 2], 2, 0],
+        ["cancelled", 2, [3, 3], 3, 0],
+        ["success", 2, [1, 2], 2, 0],
+        ["failure", 2, [1, 2], 2, 1],
+        ["failure", 2, [2, null], 2, 1],
+        ["skipped", 0, [], 1, 1],
+        ["failure", 1, [2], 2, 1],
+        ["success", 1, [1], 1, 1],
+        ["success", 0, [], 1, 1],
+        ["success", 3, [1, 1, 1], 1, 1],
+        ["success", null, [], 1, 1],
+    ])(
+        "the merge gate with result %s, %s blobs, markers %j at attempt %i exits %i",
+        (shardResult, blobs, markers, runAttempt, want) => {
+            const script = stepRun(
+                job(contents(TESTS_WORKFLOW), "unit"),
+                "Check the shard reports can be merged",
             );
-            expect(result.status, result.stdout + result.stderr).toBe(want);
+            const directory = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-gate-"));
+            try {
+                // null: no shard report was downloaded at all.
+                if (blobs !== null) {
+                    const root = path.join(directory, "test-results/vitest-shard");
+                    fs.mkdirSync(path.join(root, "blob"), { recursive: true });
+                    fs.mkdirSync(path.join(root, "attempt"), { recursive: true });
+                    for (let index = 1; index <= blobs; index += 1) {
+                        fs.writeFileSync(path.join(root, "blob", `blob-${index}-2.json`), "[]");
+                        const marker = markers[index - 1];
+                        if (marker !== null) {
+                            fs.writeFileSync(
+                                path.join(root, "attempt", `attempt-${index}-2.json`),
+                                `${marker}\n`,
+                            );
+                        }
+                    }
+                    fs.writeFileSync(path.join(root, "blob", "other.json"), "[]");
+                }
+                const result = spawnSync(
+                    "bash",
+                    ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+                    {
+                        cwd: directory,
+                        encoding: "utf8",
+                        env: {
+                            ...process.env,
+                            RUN_ATTEMPT: String(runAttempt),
+                            SHARD_RESULT: shardResult,
+                        },
+                    },
+                );
+                expect(result.status, result.stdout + result.stderr).toBe(want);
+            } finally {
+                fs.rmSync(directory, { force: true, recursive: true });
+            }
+        },
+    );
+
+    it.each([
+        ["success", 0],
+        ["failure", 1],
+        ["cancelled", 1],
+        ["skipped", 1],
+    ])("the last step with shard result %s exits %i", (shardResult, want) => {
+        const script = stepRun(job(contents(TESTS_WORKFLOW), "unit"), "Check both shards passed");
+        const result = spawnSync(
+            "bash",
+            ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+            {
+                encoding: "utf8",
+                env: { ...process.env, SHARD_RESULT: shardResult },
+            },
+        );
+        expect(result.status, result.stdout + result.stderr).toBe(want);
+    });
+
+    it("each shard report carries the run attempt that wrote it", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-marker-"));
+        try {
+            const { result } = recordHarnessPackageCommands(["unit-shard", "2/2"], {
+                environment: { GITHUB_RUN_ATTEMPT: "7", UNIT_SHARD_ROOT: root },
+            });
+            expectSuccessfulProcess(result);
+            expect(fs.readFileSync(path.join(root, "attempt", "attempt-2-2.json"), "utf8")).toBe(
+                "7\n",
+            );
         } finally {
-            fs.rmSync(directory, { force: true, recursive: true });
+            fs.rmSync(root, { force: true, recursive: true });
         }
     });
 

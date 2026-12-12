@@ -429,7 +429,8 @@ jobs:
 
     unit:
         # CHAOS-15423: merges the shard reports into the one lcov and the one JUnit file the product reads, under the
-        # same artifact names as the unsharded job. It merges only when both shards passed and both blobs are here.
+        # same artifact names as the unsharded job. A red shard's cases still reach the JUnit upload; the job then fails in
+        # its last step.
         name: Unit tests (merge)
         needs: [changes, unit-shard]
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
@@ -451,17 +452,31 @@ jobs:
                   pattern: unit-blob-${{ github.run_id }}-*
                   path: test-results/vitest-shard
                   merge-multiple: true
-            # A failed, cancelled or skipped shard, or a missing blob, stops the job here: no merged report and no
-            # coverage-lcov or vitest-junit artifact is written from one shard. A red shard's cases are in its own log.
-            - name: Check both shards passed
+            # Merge only reports of this attempt's shard runs: exactly 2 blobs, and when a shard is not green each report
+            # carries this run attempt (a red or dead shard of this attempt never leaves an older report in place). A
+            # passed shard that "re-run failed jobs" did not re-run keeps its report. A red merge still uploads both files.
+            - name: Check the shard reports can be merged
               id: shard-gate
               env:
                   SHARD_RESULT: ${{ needs.unit-shard.result }}
+                  RUN_ATTEMPT: ${{ github.run_attempt }}
               run: |
-                  blobs=$(find test-results/vitest-shard/blob -type f -name 'blob-*.json' 2>/dev/null | wc -l | tr -d ' ' || true)
-                  echo "unit-shard result: ${SHARD_RESULT}; blob files: ${blobs}"
-                  if [[ "${SHARD_RESULT}" != 'success' || "${blobs}" != '2' ]]; then
+                  root=test-results/vitest-shard
+                  blobs=$(find "${root}/blob" -type f -name 'blob-*.json' 2>/dev/null | wc -l | tr -d ' ' || true)
+                  echo "unit-shard result: ${SHARD_RESULT}; blob files: ${blobs}; run attempt: ${RUN_ATTEMPT}"
+                  if [[ "${blobs}" != '2' ]]; then
                     exit 1
+                  fi
+                  if [[ "${SHARD_RESULT}" != 'success' ]]; then
+                    for blob in "${root}"/blob/blob-*.json; do
+                      label=$(basename "${blob}" .json)
+                      label=${label#blob-}
+                      attempt=$( { tr -d '[:space:]' < "${root}/attempt/attempt-${label}.json"; } 2>/dev/null || true)
+                      echo "shard ${label} report attempt: ${attempt:-none}"
+                      if [[ "${attempt}" != "${RUN_ATTEMPT}" ]]; then
+                        exit 1
+                      fi
+                    done
                   fi
             - run: bash ci/run_tests.sh unit-merge
               id: unit-tests
@@ -488,6 +503,15 @@ jobs:
                   path: ${{ runner.temp }}/vitest-junit/junit.xml
                   if-no-files-found: error
                   retention-days: 14
+            - name: Check both shards passed
+              if: always()
+              env:
+                  SHARD_RESULT: ${{ needs.unit-shard.result }}
+              run: |
+                  echo "unit-shard result: ${SHARD_RESULT}"
+                  if [[ "${SHARD_RESULT}" != 'success' ]]; then
+                    exit 1
+                  fi
 
     e2e-default:
         name: E2E tests (default, shard ${{ matrix.shard }}/5)
