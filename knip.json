@@ -1,0 +1,10 @@
+{
+    "$schema": "https://unpkg.com/knip@6/schema.json",
+    "entry": ["src/app/**/*.demo.{ts,tsx}", "src/test/server-only.ts"],
+    "project": ["src/**/*.{ts,tsx}"],
+    "ignore": [
+        "src/lib/graphql/__generated__/**",
+        "src/lib/navigation/__fixtures__/**",
+        "src/components/navigation/LensSelector.tsx"
+    ]
+}
