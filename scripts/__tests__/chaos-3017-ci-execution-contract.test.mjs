@@ -59,9 +59,9 @@ const GENERAL_TIERS = [
     },
 ];
 const UNIT_COMMAND = "exec vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov";
-const UNIT_SHARD_COMMANDS = (label) => [
-    `exec vitest run --shard=${label.replace("-", "/")} --coverage --coverage.reporter=text-summary --reporter=default --reporter=blob --outputFile.blob=test-results/vitest-shard/blob/blob-${label}.json`,
-    `exec vitest run --merge-reports test-results/vitest-shard/blob --reporter=json --outputFile.json=test-results/vitest-shard/files/files-${label}.json`,
+const UNIT_SHARD_COMMANDS = (label, root) => [
+    `exec vitest run --shard=${label.replace("-", "/")} --coverage --coverage.reporter=text-summary --reporter=default --reporter=blob --outputFile.blob=${root}/blob/blob-${label}.json`,
+    `exec vitest run --merge-reports ${root}/blob --reporter=json --outputFile.json=${root}/files/files-${label}.json`,
 ];
 const UNIT_MERGE_COMMANDS = (root) => [
     `exec vitest run --merge-reports ${root}/blob --coverage --coverage.reporter=text --coverage.reporter=lcov`,
@@ -204,14 +204,26 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         );
         expect(matrixShardLabels(workflowJob)).toEqual(["1/2", "2/2"]);
 
-        for (const shard of ["1/2", "2/2"]) {
-            const success = recordHarnessPackageCommands(["unit-shard", shard]);
-            expectSuccessfulProcess(success.result);
-            expect(success.commands).toEqual(UNIT_SHARD_COMMANDS(shard.replace("/", "-")));
-            const failed = recordHarnessPackageCommands(["unit-shard", shard], {
-                failScript: "exec",
-            });
-            expect(failed.result.status, shard).toBe(42);
+        // A temp shard root: run_unit_shard clears its root, and in CI this file runs inside a real shard.
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-root-"));
+        try {
+            const environment = { UNIT_SHARD_ROOT: root };
+            for (const shard of ["1/2", "2/2"]) {
+                const success = recordHarnessPackageCommands(["unit-shard", shard], {
+                    environment,
+                });
+                expectSuccessfulProcess(success.result);
+                expect(success.commands).toEqual(
+                    UNIT_SHARD_COMMANDS(shard.replace("/", "-"), root),
+                );
+                const failed = recordHarnessPackageCommands(["unit-shard", shard], {
+                    environment,
+                    failScript: "exec",
+                });
+                expect(failed.result.status, shard).toBe(42);
+            }
+        } finally {
+            fs.rmSync(root, { force: true, recursive: true });
         }
     });
 

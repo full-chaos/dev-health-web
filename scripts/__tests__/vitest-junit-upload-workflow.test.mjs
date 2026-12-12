@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -134,16 +135,28 @@ describe("vitest JUnit upload (CHAOS-13768)", () => {
         );
         expect(withField(shardUploadStep, "overwrite")).toBe("true");
         expect(withField(shardUploadStep, "path")).toBe("test-results/vitest-shard/");
-        const { commands, result } = recordHarnessPackageCommands(["unit-shard", "1/2"]);
-        expect(result.status, result.stderr).toBe(0);
-        const written = commands.flatMap((command) =>
-            [...command.matchAll(/--outputFile\.\w+=(\S+)/gu)].map((match) => match[1]),
-        );
-        expect(written).toEqual([
-            "test-results/vitest-shard/blob/blob-1-2.json",
-            "test-results/vitest-shard/files/files-1-2.json",
-        ]);
-        expect(commands.join("\n")).not.toMatch(/reporter=(lcov|junit)\b/u);
+        // A temp shard root: run_unit_shard clears its root, and in CI this file runs inside a real shard.
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-root-"));
+        try {
+            const { commands, result } = recordHarnessPackageCommands(["unit-shard", "1/2"], {
+                environment: { UNIT_SHARD_ROOT: root },
+            });
+            expect(result.status, result.stderr).toBe(0);
+            const written = commands.flatMap((command) =>
+                [...command.matchAll(/--outputFile\.\w+=(\S+)/gu)].map((match) => match[1]),
+            );
+            expect(written).toEqual([`${root}/blob/blob-1-2.json`, `${root}/files/files-1-2.json`]);
+            expect(commands.join("\n")).not.toMatch(/reporter=(lcov|junit)\b/u);
+            const files = fs
+                .readdirSync(root, { recursive: true })
+                .filter((entry) => fs.statSync(path.join(root, entry)).isFile());
+            expect(
+                files.every((file) => file.endsWith(".json")),
+                files.join(", "),
+            ).toBe(true);
+        } finally {
+            fs.rmSync(root, { force: true, recursive: true });
+        }
     });
 
     it("a Tests run uploads fewer than the sync's per-run cap", () => {
