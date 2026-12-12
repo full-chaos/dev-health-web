@@ -510,7 +510,9 @@ jobs:
                       test-results/playwright-onboarding-html/
                   if-no-files-found: warn
                   retention-days: 90
-            - name: Upload Playwright raw results and JUnit
+            # CHAOS-14495: each JUnit file goes up once, in the junit-only artifact below. The raw results artifact excludes
+            # junit.xml, so the product sync reads each JUnit file once, whatever the size of the raw results.
+            - name: Upload Playwright raw results
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               with:
@@ -519,10 +521,11 @@ jobs:
                       test-results/playwright-customer-push/
                       test-results/playwright-navigation/
                       test-results/playwright-onboarding/
+                      !test-results/playwright-customer-push/**/junit.xml
+                      !test-results/playwright-navigation/**/junit.xml
+                      !test-results/playwright-onboarding/**/junit.xml
                   if-no-files-found: warn
                   retention-days: 90
-            # CHAOS-14495: the raw results artifact is over the product sync's 100 MiB artifact limit (traces and videos), so the
-            # sync skips it whole; the three junit.xml files also go up alone, a few KB.
             - name: Upload the onboarding JUnit files alone
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

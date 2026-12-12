@@ -47,7 +47,7 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
     });
 
     it("uploads the results and the report root of every suite, always", () => {
-        const results = step(onboarding(), "Upload Playwright raw results and JUnit");
+        const results = step(onboarding(), "Upload Playwright raw results");
         const report = step(onboarding(), "Upload Playwright report");
         for (const block of [results, report]) {
             expect(block).toMatch(/^ {14}if: always\(\)$/mu);
@@ -66,9 +66,15 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
             /name: playwright-junit-onboarding-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/mu,
         );
         expect(block).toMatch(/path: test-results\/playwright-\*\/\*\/junit\.xml$/mu);
-        // the raw results artifact is over the sync's 100 MiB per-artifact limit and is skipped whole; the sync's
-        // excluded name prefixes are go-images-, go-test-timings-, go-junit-part-
+        // the sync's excluded name prefixes are go-images-, go-test-timings-, go-junit-part-
         expect(block).not.toMatch(/name: (go-images-|go-test-timings-|go-junit-part-)/u);
+    });
+
+    it("keeps every junit.xml out of the raw results artifact, so the sync reads each JUnit file once", () => {
+        const results = step(onboarding(), "Upload Playwright raw results");
+        for (const [name] of SUITES) {
+            expect(results).toContain(`!test-results/playwright-${name}/**/junit.xml`);
+        }
     });
 
     it("runs Context Fabric in its own job and uploads its report, results and junit.xml, always", () => {
