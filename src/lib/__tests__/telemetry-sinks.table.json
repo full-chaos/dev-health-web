@@ -179,6 +179,10 @@
         "log": 1,
         "sentry": 0
     },
+    "src/components/oauth/OAuthConsentDecision.tsx": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/components/settings/ChangePasswordSettings.tsx": {
         "log": 1,
         "sentry": 0
