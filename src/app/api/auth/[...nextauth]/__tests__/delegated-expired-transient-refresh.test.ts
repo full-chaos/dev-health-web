@@ -288,24 +288,26 @@ describe("delegated-expired cleanup: the written back-off deadline", () => {
     });
 
     it.each([
-        [429, "refresh_rate_limited"],
-        [503, "refresh_unavailable"],
-        ["network", "refresh_unavailable"],
+        [429, "refresh_rate_limited", 0, 5_000],
+        [429, "refresh_rate_limited", 1, 60_000],
+        [503, "refresh_unavailable", 0, 5_000],
+        [503, "refresh_unavailable", 1, 60_000],
+        ["network", "refresh_unavailable", 0, 5_000],
+        ["network", "refresh_unavailable", 1, 60_000],
     ] as const)(
-        "D1 refresh %s with no Retry-After: expires_at is in [now + 5 min + 5 s, now + 5 min + 60 s] (failures 1)",
-        async (answer, transientError) => {
+        "D1 refresh %s (%s) with no Retry-After, jitter draw %s: expires_at is now + 5 min + %s ms (failures 1)",
+        async (answer, transientError, draw, wait) => {
             const now = frozenNow();
-            const written = await backoffRead(answer, undefined, now);
-            expect(written.error).toBe(transientError);
-            expect(written.refresh_failures).toBe(1);
-            expect(
-                written.expires_at,
-                "D1 the jittered deadline is past the 5 s floor",
-            ).toBeGreaterThanOrEqual(now + FIVE_MIN + 5_000);
-            expect(
-                written.expires_at,
-                "D1 the jittered deadline is within the 60 s first step",
-            ).toBeLessThanOrEqual(now + FIVE_MIN + 60_000);
+            // The jitter draw is pinned: 0 gives the 5 s floor, 1 gives the 60 s first step.
+            const random = vi.spyOn(Math, "random").mockReturnValue(draw);
+            try {
+                const written = await backoffRead(answer, undefined, now);
+                expect(written.error).toBe(transientError);
+                expect(written.refresh_failures).toBe(1);
+                expect(written.expires_at, "D1 the jittered deadline").toBe(now + FIVE_MIN + wait);
+            } finally {
+                random.mockRestore();
+            }
         },
     );
 });
