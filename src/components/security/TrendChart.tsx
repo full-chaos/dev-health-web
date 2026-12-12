@@ -3,7 +3,7 @@
 // Chart primitive choice: uses the Chart (ECharts) primitive directly with two
 // "line" series — one for opened alerts (negative token) and one for fixed (positive token).
 // Two series draw no area fill (concept rule: an area fill only for a single series).
-// The project has TimeseriesChart and StackedAreaChart but neither supports two
+// The project has TimeseriesChart but it does not support two
 // independent (non-stacked) series out of the box. Using Chart directly keeps
 // the implementation thin and avoids stacking, which would misrepresent the data.
 

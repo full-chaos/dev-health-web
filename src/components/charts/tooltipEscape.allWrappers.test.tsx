@@ -15,9 +15,7 @@ import { NestedPieChart2D } from "./NestedPieChart2D";
 import { QuadrantChart } from "./QuadrantChart";
 import { SankeyChart } from "./SankeyChart";
 import { SparklineChart } from "./SparklineChart";
-import { StackedAreaChart } from "./StackedAreaChart";
 import { SunburstChart } from "./SunburstChart";
-import { TransitionHeatmapChart } from "./TransitionHeatmapChart";
 import { TreemapChart } from "./TreemapChart";
 import { WorkGraphExplorer } from "./WorkGraphExplorer";
 
@@ -264,30 +262,6 @@ const CASES: Case[] = [
             fromChart(<SparklineChart data={[1, 2]} categories={[h, h]} />, [
                 { axisValue: h, value: 1, marker: MARKER },
             ]),
-    },
-    {
-        name: "StackedAreaChart",
-        run: (h) =>
-            fromChart(
-                <StackedAreaChart
-                    data={[{ date: h, values: { [h]: 1 } }]}
-                    series={[{ name: h }]}
-                    unit={h}
-                />,
-                [{ axisValue: h, dataIndex: 0, seriesName: h, value: 1, color: h }],
-            ),
-    },
-    {
-        name: "TransitionHeatmapChart",
-        run: (h) =>
-            fromChart(
-                <TransitionHeatmapChart
-                    data={[{ fromStatus: h, toStatus: h, count: 5 }]}
-                    unit={h}
-                    showSmallTransitions
-                />,
-                { value: [0, 0, 5, 0, h, h] },
-            ),
     },
     {
         name: "SunburstChart",
