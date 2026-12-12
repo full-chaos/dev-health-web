@@ -276,7 +276,7 @@ async function backoffRead(answer: Answer, retryAfter: string | undefined, at: n
 /** A whole second, so the minted token times and the frozen clock agree. */
 const frozenNow = () => Math.floor(Date.now() / 1000) * 1000;
 
-describe("CHAOS-14962 delegated-expired cleanup: the written back-off deadline", () => {
+describe("delegated-expired cleanup: the written back-off deadline", () => {
     it("D1 refresh 429 with Retry-After 120: expires_at is receivedAt + 5 min + 120 s exactly", async () => {
         const receivedAt = frozenNow();
         const written = await backoffRead(429, "120", receivedAt);
@@ -310,7 +310,7 @@ describe("CHAOS-14962 delegated-expired cleanup: the written back-off deadline",
     );
 });
 
-describe("CHAOS-14962 delegated-expired cleanup: the raw session callback output inside the back-off", () => {
+describe("delegated-expired cleanup: the raw session callback output inside the back-off", () => {
     it.each([
         [429, "refresh_rate_limited"],
         [503, "refresh_unavailable"],
