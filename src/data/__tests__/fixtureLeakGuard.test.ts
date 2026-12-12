@@ -57,11 +57,7 @@ const BARE_UUID =
  * curated names only — no functional UUIDs — so they are also scanned for bare
  * UUID literals.
  */
-const RENDERED_LABEL_FILES = [
-    "src/data/devHealthOpsSample.ts",
-    "src/lib/workGraph/demo.ts",
-    "src/data/devHealthOpsTranslations.ts",
-];
+const RENDERED_LABEL_FILES = ["src/data/devHealthOpsSample.ts", "src/lib/workGraph/demo.ts"];
 
 /**
  * MSW mock responses that drive demo/e2e screens. These legitimately contain
