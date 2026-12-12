@@ -49,12 +49,86 @@ jobs:
                         - 'instrumentation.ts'
                         - 'sentry.*.config.ts'
 
+    build-dho:
+        # CHAOS-15396: dho is built ONCE per run, from ONE dev-health-ops commit, and every live-e2e job runs that same file.
+        # The ops ref is resolved here only (the same rule as before: the branch of the same name if it exists, else main);
+        # each live-e2e job checks out the commit recorded here and refuses a dho whose sha256 differs (no rebuild, no
+        # fallback). CHAOS-7001: the go-api and query-api planes are two subcommands of this ONE binary (`dho api`,
+        # `dho query-api`), the same binary prod runs -- never a separate build.
+        needs: [changes]
+        if: needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        outputs:
+            commit: ${{ steps.dho.outputs.commit }}
+            sha256: ${{ steps.dho.outputs.sha256 }}
+            artifact: ${{ steps.dho.outputs.artifact }}
+        steps:
+            - name: Resolve dev-health-ops ref
+              id: ops-ref
+              shell: bash
+              run: |
+                  ref="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
+                  if git ls-remote --exit-code --heads https://github.com/full-chaos/dev-health-ops.git "${ref}" >/dev/null 2>&1; then
+                    echo "ref=${ref}" >> "${GITHUB_OUTPUT}"
+                  else
+                    echo "ref=main" >> "${GITHUB_OUTPUT}"
+                  fi
+
+            - name: Checkout dev-health-ops
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: full-chaos/dev-health-ops
+                  path: dev-health-ops
+                  ref: ${{ steps.ops-ref.outputs.ref }}
+                  persist-credentials: false
+
+            - name: Setup Go
+              uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+              with:
+                  go-version-file: dev-health-ops/go.mod
+                  cache-dependency-path: dev-health-ops/go.sum
+
+            - name: Build dev-health-ops go binary (dho)
+              id: dho
+              shell: bash
+              working-directory: dev-health-ops
+              run: |
+                  set -euo pipefail
+                  commit="$(git rev-parse HEAD)"
+                  out="${RUNNER_TEMP}/dho-build"
+                  mkdir -p "${out}"
+                  go build -o "${out}/dho" ./cmd/dho
+                  sum="$(sha256sum "${out}/dho" | cut -d' ' -f1)"
+                  grep -Eq '^[0-9a-f]{40}$' <<<"${commit}"
+                  grep -Eq '^[0-9a-f]{64}$' <<<"${sum}"
+                  echo "dev-health-ops commit: ${commit}"
+                  echo "dho sha256: ${sum}"
+                  {
+                    echo "commit=${commit}"
+                    echo "sha256=${sum}"
+                    echo "artifact=dho-${commit}-${sum:0:16}"
+                  } >> "${GITHUB_OUTPUT}"
+
+            - name: Upload dho
+              # The name binds the commit and the sha256. Artifact names are scoped to this run, so overwrite can only replace
+              # this run's own upload (a re-run of all jobs uploads the same name again).
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: ${{ steps.dho.outputs.artifact }}
+                  path: ${{ runner.temp }}/dho-build/dho
+                  if-no-files-found: error
+                  retention-days: 1
+                  overwrite: true
+
     live-e2e:
         # Three jobs, each with its own stack boot: the live tier, the guided-onboarding tier and the web decisions tier (flip
         # F11) share no login rate-limit window, process or state (auth-service allows 10 logins per address and account in
         # 15 min). The "live" job keeps the check name live-e2e.
         name: ${{ matrix.tier == 'web-decisions' && 'live-e2e-web-decisions' || matrix.tier == 'web-decisions-classes' && 'live-e2e-web-decisions-classes' || matrix.tier == 'web-decisions-admin-users' && 'live-e2e-web-decisions-admin-users' || matrix.tier == 'guided' && 'live-e2e-guided' || matrix.tier == 'auth-journeys' && 'live-e2e-auth-journeys' || matrix.tier == 'auth-sso' && 'live-e2e-auth-sso' || matrix.tier == 'auth-social' && 'live-e2e-auth-social' || 'live-e2e' }}
-        needs: [changes]
+        needs: [changes, build-dho]
         if: needs.changes.outputs.code == 'true'
         strategy:
             fail-fast: false
@@ -122,23 +196,13 @@ jobs:
             - name: Checkout web
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-            - name: Resolve dev-health-ops ref
-              id: ops-ref
-              shell: bash
-              run: |
-                  ref="${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
-                  if git ls-remote --exit-code --heads https://github.com/full-chaos/dev-health-ops.git "${ref}" >/dev/null 2>&1; then
-                    echo "ref=${ref}" >> "${GITHUB_OUTPUT}"
-                  else
-                    echo "ref=main" >> "${GITHUB_OUTPUT}"
-                  fi
-
             - name: Checkout dev-health-ops
+              # CHAOS-15396: the exact commit build-dho built dho from (not the ref, which can move during the run).
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   repository: full-chaos/dev-health-ops
                   path: dev-health-ops
-                  ref: ${{ steps.ops-ref.outputs.ref }}
+                  ref: ${{ needs.build-dho.outputs.commit }}
 
             - name: Set up pnpm
               uses: ./.github/actions/setup-pnpm
@@ -155,12 +219,40 @@ jobs:
                   go-version-file: dev-health-ops/go.mod
                   cache-dependency-path: dev-health-ops/go.sum
 
-            - name: Build dev-health-ops go binary (dho)
-              # CHAOS-7001: the go-api and query-api planes below are two subcommands of this
-              # ONE binary (`dho api`, `dho query-api`), the same binary prod/bigboy run --
-              # never a separate build.
-              run: go build -o /tmp/dho ./cmd/dho
-              working-directory: dev-health-ops
+            - name: Download dho (built once per run by build-dho)
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: ${{ needs.build-dho.outputs.artifact }}
+                  path: ${{ runner.temp }}/dho-shared
+
+            - name: Verify dho and the dev-health-ops commit
+              # CHAOS-15396: the job FAILS when the file is missing, its sha256 differs from build-dho's, or the checked-out
+              # ops commit differs from the one dho was built from. No rebuild, no fallback. The go-api and query-api planes
+              # below are two subcommands of this ONE binary (CHAOS-7001).
+              env:
+                  WANT_COMMIT: ${{ needs.build-dho.outputs.commit }}
+                  WANT_SHA256: ${{ needs.build-dho.outputs.sha256 }}
+              run: |
+                  set -euo pipefail
+                  file="${RUNNER_TEMP}/dho-shared/dho"
+                  head="$(git -C dev-health-ops rev-parse HEAD)"
+                  echo "dev-health-ops commit: ${head} (build-dho: ${WANT_COMMIT})"
+                  if [ ! -f "${file}" ]; then
+                    echo "::error::dho not found at ${file}"
+                    exit 1
+                  fi
+                  sum="$(sha256sum "${file}" | cut -d' ' -f1)"
+                  echo "dho sha256: ${sum} (build-dho: ${WANT_SHA256})"
+                  if [ -z "${WANT_SHA256}" ] || [ "${sum}" != "${WANT_SHA256}" ]; then
+                    echo "::error::dho sha256 ${sum} differs from build-dho's ${WANT_SHA256}"
+                    exit 1
+                  fi
+                  if [ -z "${WANT_COMMIT}" ] || [ "${head}" != "${WANT_COMMIT}" ]; then
+                    echo "::error::dev-health-ops HEAD ${head} differs from build-dho's commit ${WANT_COMMIT}"
+                    exit 1
+                  fi
+                  install -m 0755 "${file}" /tmp/dho
+                  test "$(sha256sum /tmp/dho | cut -d' ' -f1)" = "${WANT_SHA256}"
 
             - name: Check GraphQL schema drift
               # The Go gqlgen schema is the source of truth; the ops repo pins it byte-for-byte

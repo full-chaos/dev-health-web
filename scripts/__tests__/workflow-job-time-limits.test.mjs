@@ -53,7 +53,7 @@ describe("workflow job time limits (CHAOS-8530)", () => {
             "test",
         ],
         "build.yml": ["changes", "build"],
-        "live-e2e.yml": ["changes", "live-e2e"],
+        "live-e2e.yml": ["changes", "build-dho", "live-e2e"],
         "build-docker.yml": ["changes", "build", "merge"],
         "build-static.yml": ["changes", "build", "test-e2e"],
         "governance-src-test-policy.yml": ["enforce-src-test-policy"],
