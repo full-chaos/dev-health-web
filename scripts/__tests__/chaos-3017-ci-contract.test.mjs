@@ -56,6 +56,7 @@ describe("CHAOS-3017 CI contracts", () => {
             "unit",
             "e2e-default",
             "e2e-onboarding",
+            "e2e-context-fabric",
             // CHAOS-12871: the Ask Dev rich-view baselines are required through the aggregate.
             "visual",
         ]);
@@ -105,8 +106,8 @@ describe("CHAOS-3017 CI contracts", () => {
         expect(defaultE2e).toMatch(
             /^            - run: bash ci\/run_tests\.sh e2e-default \$\{\{ matrix\.shard \}\}\/5$/mu,
         );
-        // Route-stress suites and Context Fabric share the onboarding runner
-        // (GitHub concurrency limits); all suites must still run, in one job.
+        // Route-stress suites share the onboarding runner (GitHub concurrency limits); all three
+        // must still run, in one job. Context Fabric runs in its own job (CHAOS-15386).
         expect(job(workflow, "e2e-onboarding")).toMatch(
             /^            - run: bash ci\/run_tests\.sh e2e-customer-push$/mu,
         );
@@ -116,7 +117,11 @@ describe("CHAOS-3017 CI contracts", () => {
         expect(job(workflow, "e2e-onboarding")).toMatch(
             /^            - run: bash ci\/run_tests\.sh e2e-onboarding$/mu,
         );
-        expect(job(workflow, "e2e-onboarding")).toMatch(
+        expect(job(workflow, "e2e-onboarding")).not.toContain("e2e-context-fabric");
+        expect(job(workflow, "e2e-context-fabric")).toMatch(
+            /^        if: needs\.changes\.outputs\.e2e == 'true'$/mu,
+        );
+        expect(job(workflow, "e2e-context-fabric")).toMatch(
             /^            - run: bash ci\/run_tests\.sh e2e-context-fabric$/mu,
         );
     });
@@ -208,10 +213,11 @@ describe("CHAOS-3017 CI contracts", () => {
             ...workflow.matchAll(/^\s+name: (playwright-(?:report|results)-[^\n]+)$/gm),
         ].map(([, name]) => name);
 
-        expect(names).toHaveLength(4);
+        expect(names).toHaveLength(6);
         expect(new Set(names).size).toBe(names.length);
         expect(names.join("\n")).toContain("default-${{ matrix.shard }}");
-        expect(names.join("\n")).toContain("onboarding-context-fabric");
+        expect(names.join("\n")).toContain("playwright-report-onboarding-${{");
+        expect(names.join("\n")).toContain("playwright-results-context-fabric-${{");
     });
 
     it("runs static E2E only for tags and manual dispatch", () => {
