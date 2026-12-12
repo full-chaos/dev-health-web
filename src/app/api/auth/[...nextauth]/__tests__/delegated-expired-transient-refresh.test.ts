@@ -361,3 +361,42 @@ describe("delegated-expired cleanup: the raw session callback output inside the 
         },
     );
 });
+
+describe("CHAOS-14962 delegated-expired cleanup: the unchanged written cookie retries at expires_at - 5 min", () => {
+    it.each([
+        [429, "120"],
+        [503, undefined],
+        ["network", undefined],
+    ] as const)(
+        "D2 refresh %s: the same written cookie makes no call 1 ms before the retry time and one call 1 ms after it",
+        async (answer, retryAfter) => {
+            const now = frozenNow();
+            refreshAnswers(answer, retryAfter);
+            freezeClockAt(now);
+            const delegated = mint({
+                sid: DELEGATED_SID,
+                exp: inSeconds(-1),
+                sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+            });
+            const pair = writtenPair(
+                await sessionRead(await cookieOf(bothExpired(now, delegated))),
+            );
+            expect(refreshCalls(), `control: the cleanup refresh answered ${answer}`).toHaveLength(
+                1,
+            );
+            const written = await decodePair(pair);
+            // No access token: the refresh skew is the full 5 min (refreshSkew.ts).
+            const retryAt = (written?.expires_at as number) - FIVE_MIN;
+
+            backend.mockClear();
+            vi.setSystemTime(retryAt - 1);
+            await sessionRead(pair!);
+            expect(refreshCalls(), "D2 no refresh call 1 ms before the retry time").toHaveLength(0);
+
+            backend.mockClear();
+            vi.setSystemTime(retryAt + 1);
+            await sessionRead(pair!);
+            expect(refreshCalls(), "D2 one refresh call 1 ms after the retry time").toHaveLength(1);
+        },
+    );
+});
