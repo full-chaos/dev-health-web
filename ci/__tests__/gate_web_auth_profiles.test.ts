@@ -1,6 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+    readFileSync,
+    mkdtempSync,
+    mkdirSync,
+    writeFileSync,
+    rmSync,
+    copyFileSync,
+    cpSync,
+    lstatSync,
+    readdirSync,
+    symlinkSync,
+} from "node:fs";
+import { resolve, join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import {
@@ -12,6 +23,10 @@ import {
     type GateInputs,
 } from "../gate_web_auth_profiles";
 import {
+    CACHE_SYMBOLS,
+    ENTITLEMENT_SYMBOLS,
+    GUARD_SYMBOLS,
+    RESOLVER_SYMBOLS,
     verifyEntitlementSymbols,
     verifyGuardSymbols,
     discoverRoutes,
@@ -814,6 +829,152 @@ function envWithout(...keys: string[]): NodeJS.ProcessEnv {
     for (const k of keys) delete env[k];
     return env;
 }
+
+// CHAOS-15419: the spawned cases below run the real script, and main() discovers every route and server action
+// under --root before it reads any contract input (ci/gate_web_auth_profiles.ts main()). On the whole web tree that
+// discovery is most of each spawn. buildGateFixture() makes a small web root from the real repo at test time:
+// - the files the symbol arrays name, at the same paths, so verify*Symbols() find every symbol;
+// - the files the kept rows' anchors name (readSourceFromDisk() reads them under --root);
+// - tsconfig.json (compilerOptions() reads it under --root for the @/ path alias the guard walk follows);
+// - node_modules as a symlink to the real one (verifyCacheSymbols() resolves next/cache, react and next/headers
+//   through it; the gate only reads);
+// - the real profile document with the same top-level fields and only the rows whose source.file was copied.
+// Discovery ids are relative to the process cwd (ci/discover_web_routes.ts), so a run on it has cwd = its root.
+const GATE_PROFILE_REL = "contracts/auth/v1/endpoint-profiles.web.json";
+
+type GateFixture = { root: string; profile: string; symbolFiles: string[]; anchorFiles: string[] };
+
+/** The union of the `file` fields of the four symbol arrays, sorted. */
+function symbolArrayFiles(): string[] {
+    const files = new Set<string>();
+    for (const list of [GUARD_SYMBOLS, ENTITLEMENT_SYMBOLS, CACHE_SYMBOLS, RESOLVER_SYMBOLS]) {
+        for (const entry of list) if ("file" in entry) files.add(entry.file);
+    }
+    return [...files].sort();
+}
+
+function fixtureSymbolFiles(): string[] {
+    // PLANTED DEFECT (CHAOS-15419 red-first commit): a hand list that omits src/lib/admin/server/orgs.ts.
+    return [
+        "src/lib/acr/ops.ts",
+        "src/lib/admin/server/_shared.ts",
+        "src/lib/admin/server/canonicalIncidentIngestion.ts",
+        "src/lib/areaSignals/ai.ts",
+        "src/lib/areaSignals/diagnose.ts",
+        "src/lib/areaSignals/govern.ts",
+        "src/lib/areaSignals/improve.ts",
+        "src/lib/auth.ts",
+        "src/lib/billing/actions/_shared.ts",
+        "src/lib/feature-flags/fetchers.ts",
+    ];
+}
+
+function anchorPathOf(validator: unknown): string | null {
+    if (!validator || typeof validator !== "object") return null;
+    const anchor = (validator as { anchor?: unknown }).anchor;
+    if (!anchor || typeof anchor !== "object") return null;
+    const path = (anchor as { path?: unknown }).path;
+    return typeof path === "string" ? path : null;
+}
+
+function buildGateFixture(): GateFixture {
+    const root = mkdtempSync(join(tmpdir(), "gate-fixture-"));
+    const symbolFiles = fixtureSymbolFiles();
+    const doc = JSON.parse(readFileSync(resolve(WEB_ROOT, GATE_PROFILE_REL), "utf8")) as {
+        rows: {
+            source?: { file?: unknown };
+            primary_validator?: unknown;
+            reachable_validators?: unknown[];
+        }[];
+    };
+    const rows = doc.rows.filter((row) => symbolFiles.includes(String(row.source?.file)));
+    const anchorFiles = [
+        ...new Set(
+            rows
+                .flatMap((row) => [row.primary_validator, ...(row.reachable_validators ?? [])])
+                .map(anchorPathOf)
+                .filter((p): p is string => p !== null && !symbolFiles.includes(p)),
+        ),
+    ].sort();
+    for (const rel of [...symbolFiles, ...anchorFiles, "tsconfig.json"]) {
+        mkdirSync(dirname(join(root, rel)), { recursive: true });
+        copyFileSync(resolve(WEB_ROOT, rel), join(root, rel));
+    }
+    symlinkSync(resolve(WEB_ROOT, "node_modules"), join(root, "node_modules"), "dir");
+    const profile = join(root, GATE_PROFILE_REL);
+    mkdirSync(dirname(profile), { recursive: true });
+    writeFileSync(profile, JSON.stringify({ ...doc, rows }, null, 4));
+    return { root, profile, symbolFiles, anchorFiles };
+}
+
+/** Regular files under root, relative, sorted; symlinks (node_modules) are not followed. */
+function regularFilesUnder(root: string, dir = ""): string[] {
+    const out: string[] = [];
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+        const rel = dir ? `${dir}/${entry.name}` : entry.name;
+        if (entry.isDirectory()) out.push(...regularFilesUnder(root, rel));
+        else if (entry.isFile()) out.push(rel);
+    }
+    return out.sort();
+}
+
+describe("gate_web_auth_profiles: the fixture web root of the spawned cases (CHAOS-15419)", () => {
+    const scriptPath = resolve(WEB_ROOT, "ci/gate_web_auth_profiles.ts");
+    const tsxBin = resolve(WEB_ROOT, "node_modules/.bin/tsx");
+    let fixture: GateFixture;
+    beforeAll(() => {
+        fixture = buildGateFixture();
+    });
+    afterAll(() => {
+        rmSync(fixture.root, { recursive: true, force: true });
+    });
+
+    function runOn(root: string, profile: string): ReturnType<typeof spawnSync> {
+        return spawnSync(
+            tsxBin,
+            [scriptPath, "--root", root, "--profile", profile, "--allow-missing-contract-inputs"],
+            { cwd: root, encoding: "utf8", env: envWithout("CI", "GITHUB_ACTIONS") },
+        );
+    }
+
+    it("control: the fixture run discovers real surfaces and passes with 0 violations", () => {
+        const result = runOn(fixture.root, fixture.profile);
+        const pass = /^PASS: (\d+) routes \+ (\d+) server actions, 0 violations\.$/m.exec(
+            String(result.stdout),
+        );
+        expect(pass, String(result.stderr)).not.toBeNull();
+        expect(Number(pass?.[1]) + Number(pass?.[2])).toBeGreaterThan(0);
+        expect(result.status).toBe(0);
+    }, 60_000);
+
+    it("control: a copy of the fixture without one symbol file fails naming the unverified symbol", () => {
+        const copy = mkdtempSync(join(tmpdir(), "gate-fixture-copy-"));
+        try {
+            cpSync(fixture.root, copy, { recursive: true });
+            const removed = fixture.symbolFiles[0];
+            rmSync(join(copy, removed));
+            const result = runOn(copy, join(copy, GATE_PROFILE_REL));
+            expect(result.status).toBe(1);
+            expect(result.stderr).toMatch(/\[[a-z_]+_unverified\] .*/);
+            expect(result.stderr).toContain(`${removed}#`);
+        } finally {
+            rmSync(copy, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it("control: the fixture holds the files the symbol arrays name, the kept rows' anchors and tsconfig.json", () => {
+        expect(fixture.symbolFiles).toEqual(symbolArrayFiles());
+        expect(regularFilesUnder(fixture.root)).toEqual(
+            [
+                ...symbolArrayFiles(),
+                ...fixture.anchorFiles,
+                "tsconfig.json",
+                GATE_PROFILE_REL,
+            ].sort(),
+        );
+        expect(lstatSync(join(fixture.root, "node_modules")).isSymbolicLink()).toBe(true);
+    });
+});
 
 describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (spawns the real script)", () => {
     const scriptPath = resolve(WEB_ROOT, "ci/gate_web_auth_profiles.ts");
