@@ -470,7 +470,7 @@ const nextAuth = NextAuth({
                 // Any refresh outcome changes the session state the cookie must carry.
                 markSessionChanged();
                 const refreshToken = token.refresh_token as string;
-                // CHAOS-15260: a back-off this process kept for the refresh token (a read with no response sink could
+                // A back-off this process kept for the refresh token (a read with no response sink could
                 // not write it to the cookie) is applied below with no Ops call. The step sees a transient answer.
                 const kept = heldRefreshBackoff(refreshToken, now);
                 if (kept) {

@@ -1,5 +1,5 @@
 /**
- * CHAOS-15260: a session read that cannot write the session cookie (a server component's auth(), no request, no
+ * A session read that cannot write the session cookie (a server component's auth(), no request, no
  * response sink) must still keep the refresh back-off. The refresh arm writes the back-off on the token only, so the
  * next read carries the old cookie; the back-off is also kept per process, keyed by a hash of the refresh token.
  */

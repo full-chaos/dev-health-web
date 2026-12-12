@@ -208,7 +208,7 @@ describe("CHAOS-14962 delegated-expired cleanup: a transient refresh error keeps
             expect(refreshCalls(), "R3-3 no refresh inside the back-off").toHaveLength(0);
 
             // After the back-off the next read refreshes again (the retry). The clock moves past the retry time
-            // (expires_at - 5 min) and the written cookie is replayed: this process keeps the back-off too (CHAOS-15260).
+            // (expires_at - 5 min) and the written cookie is replayed: this process keeps the back-off too.
             backend.mockClear();
             freezeClockAt((written?.expires_at as number) - FIVE_MIN + 1);
             const retry = await sessionRead(pair!);

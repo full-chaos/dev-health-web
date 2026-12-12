@@ -12,7 +12,7 @@ export type RefreshBackoff = {
     readonly failures: number;
 };
 
-// CHAOS-15260: a read with no response sink (a server component's auth()) cannot write the back-off to the cookie,
+// A read with no response sink (a server component's auth()) cannot write the back-off to the cookie,
 // so it is also kept here, per process, keyed by the SHA-256 of the refresh token.
 const backoffMemo = processMemo<RefreshBackoff>("authRefreshBackoffMemo");
 let memoLimit = REFRESH_BACKOFF_MEMO_MAX;
