@@ -840,6 +840,8 @@ function envWithout(...keys: string[]): NodeJS.ProcessEnv {
 //   through it; the gate only reads);
 // - the real profile document with the same top-level fields and only the rows whose source.file was copied.
 // Discovery ids are relative to the process cwd (ci/discover_web_routes.ts), so a run on it has cwd = its root.
+// The whole tree stays covered: "gate_web_auth_profiles: real repo state" (below) runs discovery on it in process,
+// and the Quality job runs this script on it with the pinned contract inputs (bash ci/run_tests.sh auth-profiles-gate).
 const GATE_PROFILE_REL = "contracts/auth/v1/endpoint-profiles.web.json";
 
 type GateFixture = { root: string; profile: string; symbolFiles: string[]; anchorFiles: string[] };
@@ -967,17 +969,25 @@ describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (
     // Under `taskset -c 0-3 vitest --maxWorkers=32` the slowest ran 58.5 s (tier-branch-5.json of
     // fcs-12901): 58.5 s x 1.5 = 88 s, rounded to 90 s, under the 120 s cap.
     const SPAWN_CLI_TIMEOUT_MS = 90_000;
+    // CHAOS-15419: each case runs on the fixture web root (buildGateFixture()); its controls are above.
+    let fixture: GateFixture;
+    beforeAll(() => {
+        fixture = buildGateFixture();
+    });
+    afterAll(() => {
+        rmSync(fixture.root, { recursive: true, force: true });
+    });
 
     it(
         "exits 1 (not 0) under CI=true with no --credential-classes/--schema and no sibling ops checkout",
         () => {
             const env = envWithout("GITHUB_ACTIONS");
             env.CI = "true";
-            const result = spawnSync(tsxBin, [scriptPath, "--root", WEB_ROOT], {
-                cwd: WEB_ROOT,
-                encoding: "utf8",
-                env,
-            });
+            const result = spawnSync(
+                tsxBin,
+                [scriptPath, "--root", fixture.root, "--profile", fixture.profile],
+                { cwd: fixture.root, encoding: "utf8", env },
+            );
             expect(result.status).toBe(1);
             expect(result.stderr).toMatch(/^FAIL:/m);
             expect(result.stderr).toContain("credential-classes.json");
@@ -990,11 +1000,11 @@ describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (
         "exits non-zero locally (CI unset) with missing inputs and no opt-out flag",
         () => {
             const env = envWithout("CI", "GITHUB_ACTIONS");
-            const result = spawnSync(tsxBin, [scriptPath, "--root", WEB_ROOT], {
-                cwd: WEB_ROOT,
-                encoding: "utf8",
-                env,
-            });
+            const result = spawnSync(
+                tsxBin,
+                [scriptPath, "--root", fixture.root, "--profile", fixture.profile],
+                { cwd: fixture.root, encoding: "utf8", env },
+            );
             expect(result.status).toBe(1);
             expect(result.stderr).toMatch(/^FAIL:/m);
             expect(result.stderr).toContain("--allow-missing-contract-inputs");
@@ -1008,8 +1018,15 @@ describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (
             const env = envWithout("CI", "GITHUB_ACTIONS");
             const result = spawnSync(
                 tsxBin,
-                [scriptPath, "--root", WEB_ROOT, "--allow-missing-contract-inputs"],
-                { cwd: WEB_ROOT, encoding: "utf8", env },
+                [
+                    scriptPath,
+                    "--root",
+                    fixture.root,
+                    "--profile",
+                    fixture.profile,
+                    "--allow-missing-contract-inputs",
+                ],
+                { cwd: fixture.root, encoding: "utf8", env },
             );
             expect(result.status).toBe(0);
             expect(result.stderr).toMatch(/^WARN:/m);
@@ -1026,8 +1043,15 @@ describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (
             env.CI = "true";
             const result = spawnSync(
                 tsxBin,
-                [scriptPath, "--root", WEB_ROOT, "--allow-missing-contract-inputs"],
-                { cwd: WEB_ROOT, encoding: "utf8", env },
+                [
+                    scriptPath,
+                    "--root",
+                    fixture.root,
+                    "--profile",
+                    fixture.profile,
+                    "--allow-missing-contract-inputs",
+                ],
+                { cwd: fixture.root, encoding: "utf8", env },
             );
             expect(result.status).toBe(1);
             expect(result.stderr).toMatch(/^FAIL:/m);
@@ -2271,7 +2295,16 @@ describe("gate_web_auth_profiles: the credential-classes schema is compiled with
         const scriptPath = resolve(WEB_ROOT, "ci/gate_web_auth_profiles.ts");
         const tsxBin = resolve(WEB_ROOT, "node_modules/.bin/tsx");
 
-        // The gate is run on the real web inventory with an ops-shaped contract directory: only the credential-classes
+        // CHAOS-15419: the gate is run on the fixture web root (buildGateFixture(); its controls are above).
+        let fixture: GateFixture;
+        beforeAll(() => {
+            fixture = buildGateFixture();
+        });
+        afterAll(() => {
+            rmSync(fixture.root, { recursive: true, force: true });
+        });
+
+        // The gate is run on the web inventory with an ops-shaped contract directory: only the credential-classes
         // schema is supplied (the other inputs are skipped by the explicit opt-out, which lists them), so the exit
         // status is decided by compiling that schema with its references. The class ids of the inventory are listed
         // so the closed-vocabulary check on the rows has nothing to say.
@@ -2324,7 +2357,9 @@ describe("gate_web_auth_profiles: the credential-classes schema is compiled with
                     [
                         opts.script ?? scriptPath,
                         "--root",
-                        WEB_ROOT,
+                        fixture.root,
+                        "--profile",
+                        fixture.profile,
                         "--credential-classes",
                         join(dir, "credential-classes.json"),
                         "--credential-classes-schema",
@@ -2334,7 +2369,7 @@ describe("gate_web_auth_profiles: the credential-classes schema is compiled with
                             : []),
                         "--allow-missing-contract-inputs",
                     ],
-                    { cwd: WEB_ROOT, encoding: "utf8", env },
+                    { cwd: fixture.root, encoding: "utf8", env },
                 );
             } finally {
                 rmSync(dir, { recursive: true, force: true });
