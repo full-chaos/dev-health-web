@@ -43,6 +43,7 @@ jobs:
                         - 'docs/**'
                         - '.github/workflows/**'
                         - 'package.json'
+                        - '.github/actions/**'
                         - 'pnpm-lock.yaml'
                         - 'pnpm-workspace.yaml'
                         - 'patches/**'
@@ -67,6 +68,7 @@ jobs:
                         - 'public/**'
                         - '.github/workflows/tests.yml'
                         - 'package.json'
+                        - '.github/actions/**'
                         - 'pnpm-lock.yaml'
                         - 'pnpm-workspace.yaml'
                         - 'patches/**'
@@ -88,72 +90,14 @@ jobs:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   fetch-depth: 0
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             - run: bash ci/run_tests.sh format
 
     quality:
@@ -209,40 +153,9 @@ jobs:
                   ref: ${{ steps.wire-parity-ops-ref.outputs.ref }}
                   path: dev-health-ops-parity
                   persist-credentials: false
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
@@ -251,27 +164,13 @@ jobs:
             # checkout above -- go-version-file reads ops main's own
             # go.mod so this stays in lockstep with ops's own toolchain
             # pin rather than a second, independently-drifting pin here.
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
             - name: Set up Go (for graphql:wire-parity:check's registrydump)
               uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:
                   go-version-file: dev-health-ops-parity/go.mod
                   cache-dependency-path: dev-health-ops-parity/go.sum
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             # CHAOS-3273 Wave 0: the endpoint-profile gate (guardrail G-1)
             # validates endpoint-profiles.web.json against a closed
             # vocabulary OWNED BY OPS (endpoint-profile.schema.json,
@@ -289,19 +188,6 @@ jobs:
             # needs no token. Same mechanism as dev-health-acr's
             # ci/ops-contract.pin -- see that repo's .github/workflows/ci.yml
             # for the reference implementation this was copied from.
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
             - name: Read the pinned ops-owned contract commit
               id: ops-contract-pin
               run: echo "sha=$(tr -d '[:space:]' < ci/ops-contract.pin)" >> "$GITHUB_OUTPUT"
@@ -442,72 +328,14 @@ jobs:
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             - run: bash ci/run_tests.sh build
 
     unit:
@@ -521,72 +349,14 @@ jobs:
             ACR_ROOT: ${{ github.workspace }}/.acr-source
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             # Differential oracle for the Ask Dev request builder (CHAOS-11924): executes the REAL
             # ask-dev builder at the pinned commit and diffs the committed cases. There is no
             # fallback: if ask-dev cannot be fetched or installed, this job fails.
@@ -604,8 +374,7 @@ jobs:
               working-directory: .ask-dev-oracle
               env:
                   pnpm_config_package_manager_strict: "false"
-              # A different tree (ask-dev's own lockfile), not a web install: it is not part of the
-              # web pnpm-store contract, so the flags are ordered to stay outside that count.
+              # Ask Dev has its own lockfile and must install in its checkout.
               run: pnpm install --ignore-scripts --frozen-lockfile
             - name: Ask Dev request-builder differential oracle
               env:
@@ -671,72 +440,14 @@ jobs:
                 shard: [1, 2, 3, 4, 5]
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             - run: bash ci/run_tests.sh e2e-default ${{ matrix.shard }}/5
             - name: Upload Playwright report
               if: always()
@@ -767,72 +478,14 @@ jobs:
         timeout-minutes: 25
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             # CHAOS-14495: every suite runs after an earlier one failed, and each keeps its own results and report root
             # (run_tests.sh empties the root at the start of a suite, so a shared root keeps only the last suite's JUnit).
             - run: bash ci/run_tests.sh e2e-customer-push
@@ -944,72 +597,18 @@ jobs:
                 shell: bash
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-container-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-container-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
+                  cache-prefix: container-
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
               with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-container-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-container-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-container-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-container-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-container-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+                  cache-prefix: container-
             - run: bash ci/run_tests.sh e2e-visual
             - name: Upload the visual report and diffs
               if: always()
@@ -1030,72 +629,14 @@ jobs:
         timeout-minutes: 5
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-            - name: Resolve pnpm version
-              id: pnpm-version
-              run: echo "version=$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm binary
-              id: pnpm-bin
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Setup pnpm
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
               timeout-minutes: 3
-
-            - name: Save pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/setup-pnpm
-                  key: pnpm-bin-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm-version.outputs.version }}
-
-            - name: Use cached pnpm binary
-              if: steps.pnpm-bin.outputs.cache-hit == 'true'
-              timeout-minutes: 3
-              env:
-                  PNPM_VERSION: ${{ steps.pnpm-version.outputs.version }}
-              run: |
-                  echo "$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_PATH"
-                  echo "$HOME/setup-pnpm/node_modules/.bin/bin" >> "$GITHUB_PATH"
-                  echo "PNPM_HOME=$HOME/setup-pnpm/node_modules/.bin" >> "$GITHUB_ENV"
-                  PATH="$HOME/setup-pnpm/node_modules/.bin/bin:$HOME/setup-pnpm/node_modules/.bin:$PATH"
-                  test "$(pnpm --version)" = "$PNPM_VERSION"
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
               with:
                   node-version: 22
-            - name: Locate pnpm store
-              id: pnpm-store
-              run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-            - name: Restore pnpm store
-              id: pnpm-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-                  restore-keys: |
-                      pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-
-                      pnpm-store-${{ runner.os }}-
-
-            - run: pnpm install --frozen-lockfile
-              id: pnpm-install
-            - name: Save pnpm store
-              if: ${{ steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true' }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-
-            - name: Save partial pnpm store
-              if: ${{ always() && (steps.pnpm-install.outcome == 'failure' || steps.pnpm-install.outcome == 'cancelled') }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ${{ steps.pnpm-store.outputs.path }}
-                  key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
             - name: Run design lint
               run: bash ci/run_tests.sh design-lint
 
