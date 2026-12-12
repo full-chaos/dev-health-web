@@ -853,22 +853,6 @@ function symbolArrayFiles(): string[] {
     return [...files].sort();
 }
 
-function fixtureSymbolFiles(): string[] {
-    // PLANTED DEFECT (CHAOS-15419 red-first commit): a hand list that omits src/lib/admin/server/orgs.ts.
-    return [
-        "src/lib/acr/ops.ts",
-        "src/lib/admin/server/_shared.ts",
-        "src/lib/admin/server/canonicalIncidentIngestion.ts",
-        "src/lib/areaSignals/ai.ts",
-        "src/lib/areaSignals/diagnose.ts",
-        "src/lib/areaSignals/govern.ts",
-        "src/lib/areaSignals/improve.ts",
-        "src/lib/auth.ts",
-        "src/lib/billing/actions/_shared.ts",
-        "src/lib/feature-flags/fetchers.ts",
-    ];
-}
-
 function anchorPathOf(validator: unknown): string | null {
     if (!validator || typeof validator !== "object") return null;
     const anchor = (validator as { anchor?: unknown }).anchor;
@@ -879,7 +863,7 @@ function anchorPathOf(validator: unknown): string | null {
 
 function buildGateFixture(): GateFixture {
     const root = mkdtempSync(join(tmpdir(), "gate-fixture-"));
-    const symbolFiles = fixtureSymbolFiles();
+    const symbolFiles = symbolArrayFiles();
     const doc = JSON.parse(readFileSync(resolve(WEB_ROOT, GATE_PROFILE_REL), "utf8")) as {
         rows: {
             source?: { file?: unknown };
