@@ -2,6 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/origin", () => ({ getBackendUrl: () => "http://backend.example.test" }));
 
+const handedOver: { response: Response | null } = { response: null };
+vi.mock("@/lib/serverDeadline", async (importOriginal) => {
+    const original = await importOriginal<typeof import("@/lib/serverDeadline")>();
+    return {
+        ...original,
+        deadlineFetch: (...args: Parameters<typeof original.deadlineFetch>) => {
+            const real = original.deadlineFetch(...args);
+            return (...call: Parameters<typeof real>) =>
+                handedOver.response ? Promise.resolve(handedOver.response) : real(...call);
+        },
+    };
+});
+
 import { decideConsent, describeConsent } from "../oauthConsent";
 
 const REQUEST_ID = "11111111-1111-4111-8111-111111111111";
@@ -186,7 +199,10 @@ function answerRaw(status: number, text: string) {
 
 describe("oauthConsent 401 body", () => {
     beforeEach(() => vi.unstubAllGlobals());
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+        handedOver.response = null;
+        vi.unstubAllGlobals();
+    });
 
     const run = () => describeConsent({ accessToken: "token-example", requestId: REQUEST_ID });
 
@@ -227,20 +243,23 @@ describe("oauthConsent 401 body", () => {
         expect(result).toEqual({ kind: "refused", reason: "session_ended" });
     });
 
-    it.each([400, 403, 503])("never reads the body of a %s", async (status) => {
+    it.each([
+        [400, "invalid_request"],
+        [403, "refused"],
+        [503, "unavailable"],
+    ] as const)("never reads the body of a %s", async (status, reason) => {
         const response = new Response('{"reason_code":"session_revoked"}', { status });
-        const reads = [
-            vi.spyOn(response, "json"),
-            vi.spyOn(response, "text"),
-            vi.spyOn(response, "arrayBuffer"),
-        ];
-        vi.stubGlobal(
-            "fetch",
-            vi.fn(async () => response),
-        );
+        handedOver.response = response;
 
-        await run();
+        expect(await run()).toEqual({ kind: "refused", reason });
+        expect(response.bodyUsed).toBe(false);
+    });
 
-        for (const read of reads) expect(read).not.toHaveBeenCalled();
+    it("reads the body of a 401 through the same hand-over", async () => {
+        const response = new Response('{"reason_code":"session_revoked"}', { status: 401 });
+        handedOver.response = response;
+
+        expect(await run()).toEqual({ kind: "refused", reason: "session_ended" });
+        expect(response.bodyUsed).toBe(true);
     });
 });

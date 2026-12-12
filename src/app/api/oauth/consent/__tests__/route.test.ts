@@ -230,6 +230,34 @@ describe("POST /api/oauth/consent 401 re-auth", () => {
         },
     );
 
+    it("holds the 401 answer until the session mark has landed", async () => {
+        let release: () => void = () => undefined;
+        markSessionRefusedMock.mockImplementationOnce(
+            () =>
+                new Promise<undefined>((resolve) => {
+                    release = () => resolve(undefined);
+                }),
+        );
+        decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
+        const settled = vi.fn();
+
+        const answer = call({
+            action: "approve",
+            csrf_token: "csrf-example-1",
+            request_id: REQUEST_ID,
+        }).then((response) => {
+            settled();
+            return response;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
+        expect(settled).not.toHaveBeenCalled();
+        release();
+        expect((await answer).status).toBe(401);
+        expect(settled).toHaveBeenCalledTimes(1);
+    });
+
     it.each(["invalid_request", "refused", "unavailable"] as const)(
         "never marks for a %s refusal",
         async (reason) => {

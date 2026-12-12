@@ -271,42 +271,50 @@ describe("OAuthConsentPage session refusal marks", () => {
 
     afterEach(() => vi.clearAllMocks());
 
-    function recordOrder(): string[] {
-        const order: string[] = [];
-        markSessionRefusedMock.mockImplementation(async () => {
-            order.push("mark");
-        });
-        redirectMock.mockImplementationOnce((url: string) => {
-            order.push("redirect");
-            throw new Error(`NEXT_REDIRECT:${url}`);
-        });
-        return order;
+    function holdMark(): () => void {
+        let release: () => void = () => undefined;
+        markSessionRefusedMock.mockImplementationOnce(
+            () =>
+                new Promise<undefined>((resolve) => {
+                    release = () => resolve(undefined);
+                }),
+        );
+        return () => release();
+    }
+
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    async function expectRedirectOnlyAfterMark(run: Promise<unknown>, release: () => void) {
+        run.catch(() => undefined);
+        await flush();
+        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
+        expect(redirectMock).not.toHaveBeenCalled();
+        release();
+        await expect(run).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
+        expect(redirectMock).toHaveBeenCalledTimes(1);
     }
 
     it("marks the session with its access token, before the redirect, when describe says the session ended", async () => {
-        const order = recordOrder();
+        const release = holdMark();
         describeConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
 
-        await expect(
+        await expectRedirectOnlyAfterMark(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
-        ).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
+            release,
+        );
 
         expect(markSessionRefusedMock).toHaveBeenCalledTimes(1);
-        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
-        expect(order).toEqual(["mark", "redirect"]);
     });
 
     it("marks the session, before the redirect, when a first-party approve says the session ended", async () => {
-        const order = recordOrder();
+        const release = holdMark();
         describeConsentMock.mockResolvedValue(FIRST_PARTY);
         decideConsentMock.mockResolvedValue({ kind: "refused", reason: "session_ended" });
 
-        await expect(
+        await expectRedirectOnlyAfterMark(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
-        ).rejects.toThrow(`NEXT_REDIRECT:${REAUTH}`);
-
-        expect(markSessionRefusedMock).toHaveBeenCalledWith("token-example");
-        expect(order).toEqual(["mark", "redirect"]);
+            release,
+        );
     });
 
     it("sends a 401 that does not end the session to re-auth with no mark (describe)", async () => {
