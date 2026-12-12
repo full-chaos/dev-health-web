@@ -490,7 +490,6 @@ describe("the registry of server-only modules", () => {
             "src/lib/authBrowserSession.ts",
             "src/lib/impersonationStatusMemo.ts",
             "src/lib/sessionRefused.ts",
-            "src/lib/auth/consentReauth.ts",
             "src/lib/serverEnv.server.ts",
             "src/lib/acr/assertion.ts",
             "src/lib/acr/config.ts",
