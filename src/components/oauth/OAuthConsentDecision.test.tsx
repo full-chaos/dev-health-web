@@ -121,7 +121,7 @@ describe("OAuthConsentDecision", () => {
 
         await waitFor(() =>
             expect(assign).toHaveBeenCalledWith(
-                `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+                `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
             ),
         );
     });

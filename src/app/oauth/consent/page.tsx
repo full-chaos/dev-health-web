@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { OAuthConsentDecision } from "@/components/oauth/OAuthConsentDecision";
 import { getCurrentOrg } from "@/lib/admin/server/orgs";
 import { auth } from "@/lib/auth";
+import { consentReauth } from "@/lib/auth/consentReauth";
 import { consentSignInPath } from "@/lib/auth/consentRedirect";
 import { decideConsent, describeConsent, type ConsentRefusal } from "@/lib/auth/oauthConsent";
 import { serviceBearer } from "@/lib/authServiceOutcome";
@@ -17,11 +18,15 @@ const REQUEST_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 type SearchParams = Promise<{ request_id?: string }>;
 type FailureState = "invalid" | "refused" | "unavailable";
 
-// One mapping of ACP's refusals for describe and the first-party approve (session_not_live goes to sign-in).
+// One mapping of ACP's refusals for describe and the first-party approve (a 401 goes to re-auth).
 function stateOf(reason: ConsentRefusal): FailureState {
     if (reason === "invalid_request") return "invalid";
     if (reason === "refused") return "refused";
     return "unavailable";
+}
+
+function isSessionRefusal(reason: ConsentRefusal): boolean {
+    return reason === "session_ended" || reason === "session_not_live";
 }
 
 export default async function OAuthConsentPage({
@@ -43,7 +48,9 @@ export default async function OAuthConsentPage({
 
     const described = await describeConsent({ accessToken, requestId });
     if (described.kind === "refused") {
-        if (described.reason === "session_not_live") redirect(signIn);
+        if (isSessionRefusal(described.reason)) {
+            redirect(await consentReauth(described.reason, accessToken, requestId));
+        }
         return <OAuthConsentDecision initialState={stateOf(described.reason)} />;
     }
     const { description } = described;
@@ -57,7 +64,9 @@ export default async function OAuthConsentPage({
             requestId,
         });
         if (decided.kind === "redirect") redirect(decided.redirectTo);
-        if (decided.reason === "session_not_live") redirect(signIn);
+        if (isSessionRefusal(decided.reason)) {
+            redirect(await consentReauth(decided.reason, accessToken, requestId));
+        }
         return <OAuthConsentDecision initialState={stateOf(decided.reason)} />;
     }
 

@@ -200,7 +200,7 @@ describe("OAuthConsentPage", () => {
 
         await expect(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
-        ).rejects.toThrow("NEXT_REDIRECT:/auth/signin?callbackUrl=");
+        ).rejects.toThrow("NEXT_REDIRECT:/auth/signin?reauth=consent&callbackUrl=");
     });
 
     it("renders unavailable, not a redirect, when the first-party approve fails", async () => {
@@ -248,7 +248,7 @@ describe("OAuthConsentPage", () => {
         await expect(
             OAuthConsentPage({ searchParams: params({ request_id: REQUEST_ID }) }),
         ).rejects.toThrow(
-            `NEXT_REDIRECT:/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+            `NEXT_REDIRECT:/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
         );
     });
 });

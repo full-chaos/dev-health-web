@@ -192,7 +192,7 @@ describe("POST /api/oauth/consent", () => {
         expect(response.status).toBe(401);
         expect(await response.json()).toEqual({
             error: "session_not_live",
-            sign_in: `/auth/signin?callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
+            sign_in: `/auth/signin?reauth=consent&callbackUrl=${encodeURIComponent(`/oauth/consent?request_id=${REQUEST_ID}`)}`,
         });
     });
 });

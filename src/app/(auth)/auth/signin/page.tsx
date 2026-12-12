@@ -17,6 +17,7 @@ type SearchParams = Promise<{
     error?: string;
     from?: string;
     callbackUrl?: string;
+    reauth?: string;
     /** CHAOS-12096: `partial` when sign-out could not revoke the Ops session. */
     signedOut?: string;
 }>;
@@ -32,7 +33,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
     );
 
     const session = await auth();
-    if (session?.user && params.from !== "reset") {
+    if (session?.user && params.from !== "reset" && params.reauth !== "consent") {
         if (session.user.needs_onboarding && !isInviteAcceptTarget(callbackUrl)) {
             redirect(trialIntent ? "/auth/onboard?plan=team&trial=true" : "/auth/onboard");
         }

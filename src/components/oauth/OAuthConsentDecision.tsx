@@ -4,7 +4,11 @@ import { useId, useState } from "react";
 
 import { Button } from "@/components/shared/Button";
 import { isKnownScope, scopeLabel } from "@/lib/acr/scope-labels";
-import { consentSignInPath, isAbsoluteHttpUrl } from "@/lib/auth/consentRedirect";
+import {
+    consentReauthPath,
+    isAbsoluteHttpUrl,
+    isConsentSignInPath,
+} from "@/lib/auth/consentRedirect";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 type State = "error" | "invalid" | "redirecting" | "refused" | "review" | "unavailable";
@@ -90,8 +94,14 @@ export function OAuthConsentDecision(props: Props) {
                 referrerPolicy: "same-origin",
             });
             if (response.status === 401) {
+                const answered = (await response.json().catch(() => null)) as {
+                    sign_in?: unknown;
+                } | null;
+                const signIn = answered?.sign_in;
                 setState("redirecting");
-                window.location.assign(consentSignInPath(props.requestId));
+                window.location.assign(
+                    isConsentSignInPath(signIn) ? signIn : consentReauthPath(props.requestId),
+                );
                 return;
             }
             if (!response.ok) {
