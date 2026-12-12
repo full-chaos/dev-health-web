@@ -28,6 +28,8 @@ type ValidationMemoEntry =
 
 // One Map per process, not per bundle: the proxy, the page render and the route handlers share it.
 const validationMemo = processMemo<ValidationMemoEntry>("authValidationMemo");
+export const VALIDATION_MEMO_MAX = 10_000;
+let memoLimit = VALIDATION_MEMO_MAX;
 
 export async function applyBackendValidationMemo(token: JWT, now: number): Promise<void> {
     const accessToken = token.access_token;
@@ -35,6 +37,7 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
 
     const memoKey = await validationMemoKey(accessToken);
     const memoized = validationMemo.get(memoKey);
+    if (memoized !== undefined && isDead(memoized, now)) validationMemo.delete(memoKey);
 
     // A hit carries the memo's own check time: the next backend check is due 60 s after the last
     // real one, so a forced sign-out ends this session within VALIDATION_INTERVAL_MS.
@@ -72,27 +75,35 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
         kind: "auth",
         op: "auth validate (memo)",
     }).catch(() => transientOutcome(failures, now));
-    validationMemo.set(memoKey, { kind: "inFlight", promise });
+    setMemo(memoKey, { kind: "inFlight", promise }, now);
 
     const outcome = await promise;
     if (outcome.kind === "valid") {
-        validationMemo.set(memoKey, {
-            kind: "valid",
-            checkedAt: outcome.checkedAt,
-            validUntil: outcome.checkedAt + VALIDATION_INTERVAL_MS,
-        });
+        setMemo(
+            memoKey,
+            {
+                kind: "valid",
+                checkedAt: outcome.checkedAt,
+                validUntil: outcome.checkedAt + VALIDATION_INTERVAL_MS,
+            },
+            now,
+        );
     } else if (outcome.kind === "transient") {
-        validationMemo.set(memoKey, {
-            kind: "transient",
-            retryAfter: outcome.retryAfter,
-            failures: outcome.failures,
-        });
+        setMemo(
+            memoKey,
+            { kind: "transient", retryAfter: outcome.retryAfter, failures: outcome.failures },
+            now,
+        );
     } else {
         const exp = accessExpSecondsOf(accessToken);
-        validationMemo.set(memoKey, {
-            kind: "invalid",
-            until: exp === undefined ? now + INVALID_MEMO_FALLBACK_MS : exp * 1000,
-        });
+        setMemo(
+            memoKey,
+            {
+                kind: "invalid",
+                until: exp === undefined ? now + INVALID_MEMO_FALLBACK_MS : exp * 1000,
+            },
+            now,
+        );
         // CHAOS-14956: only the read that made the call records the refusal (the waiters share its answer), before it
         // answers: a read of a copy of the pre-refusal cookie, on any pod, is refused (auth.ts read guards).
         await markSessionRefused(accessToken);
@@ -103,6 +114,36 @@ export async function applyBackendValidationMemo(token: JWT, now: number): Promi
 
 export function resetValidationMemoForTests(): void {
     validationMemo.clear();
+    memoLimit = VALIDATION_MEMO_MAX;
+}
+
+export function setValidationMemoLimitForTests(limit: number): void {
+    memoLimit = limit;
+}
+
+// Each comparison is the live check of applyBackendValidationMemo: dead means the read treats it as a miss.
+function isDead(entry: ValidationMemoEntry, now: number): boolean {
+    if (entry.kind === "valid") return entry.validUntil <= now;
+    if (entry.kind === "transient") return entry.retryAfter <= now;
+    if (entry.kind === "invalid") return entry.until <= now;
+    return false;
+}
+
+function setMemo(key: string, entry: ValidationMemoEntry, now: number): void {
+    if (!validationMemo.has(key)) makeRoom(now);
+    validationMemo.set(key, entry);
+}
+
+// An in-flight entry has waiters on its promise and is never evicted: a memo full of them writes anyway.
+function makeRoom(now: number): void {
+    if (validationMemo.size < memoLimit) return;
+    for (const [key, entry] of validationMemo) {
+        if (isDead(entry, now)) validationMemo.delete(key);
+    }
+    for (const [key, entry] of validationMemo) {
+        if (validationMemo.size < memoLimit) return;
+        if (entry.kind !== "inFlight") validationMemo.delete(key);
+    }
 }
 
 async function validateBackendSession(
