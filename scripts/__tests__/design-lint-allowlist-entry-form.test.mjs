@@ -209,6 +209,19 @@ describe("allowlist source", () => {
         expect(hookProblemInFile("ci/x.sh", file)).toMatch(/names/u);
     });
 
+    it("the file check scans the NUL-stripped text of a BOM file of another byte order or offset (control)", () => {
+        const text = Buffer.from(planted, "utf16le");
+        const swapped = Buffer.from(text).swap16();
+        const rows = [
+            Buffer.concat([Buffer.from([0xfe, 0xff]), text]),
+            Buffer.concat([Buffer.from([0xff, 0xfe]), swapped]),
+            Buffer.concat([Buffer.from([0xff, 0xfe, 0x20]), text, Buffer.from([0x20])]),
+        ];
+        for (const file of rows) {
+            expect(hookProblemInFile("ci/x.txt", file)).toMatch(/names/u);
+        }
+    });
+
     it("the file check names a BOM file whose UTF-16 text holds U+0000 (control)", () => {
         const units = [...planted].map((c) => {
             const unit = Buffer.alloc(4);

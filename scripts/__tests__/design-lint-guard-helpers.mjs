@@ -106,7 +106,8 @@ export function hookProblemInFile(file, buffer) {
         if (be) body.swap16();
         const utf16 = body.toString("utf16le");
         if (utf16.includes("\0")) return "has a UTF-16 BOM and U+0000 in its UTF-16 text";
-        texts.push(utf16, buffer.toString("utf8"));
+        const utf8 = buffer.toString("utf8");
+        texts.push(utf16, utf8, utf8.replaceAll("\0", ""));
     } else if (buffer.includes(0)) {
         return BINARY_EXTENSIONS.test(file) ? null : "has NUL bytes and no UTF-16 BOM";
     } else {
