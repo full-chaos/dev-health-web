@@ -312,6 +312,16 @@ describe("CHAOS-3017 CI contracts", () => {
         }
     });
 
+    it("tracks knip.json in the code filter so a config-only change still runs Quality", () => {
+        const changes = job(contents(TESTS_WORKFLOW), "changes");
+        const codeFilter = changes.match(
+            /^                      code:\n([\s\S]*?)(?=^                      [A-Za-z0-9-]+:)/m,
+        );
+
+        expect(codeFilter, "missing code path filter").not.toBeNull();
+        expect(codeFilter[0]).toContain("- 'knip.json'");
+    });
+
     it("exposes split E2E harness tiers with an explicit positional shard", () => {
         const harness = contents(HARNESS);
 

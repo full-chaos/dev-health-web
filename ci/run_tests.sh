@@ -228,6 +228,7 @@ run_quality() {
     "run_pnpm_script lint"
     "run_pnpm_script typecheck"
     "run_pnpm_script check:org-provisioning"
+    "run_pnpm_script knip"
     "run_audit"
   )
   for step in "${steps[@]}"; do
