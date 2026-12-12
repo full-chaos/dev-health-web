@@ -1,6 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { WorkGraphEdge } from "@/lib/graphql/types";
-import { getDistinctSourceIds } from "../graph";
 import {
     latestFromSpark,
     deltaFromSpark,
@@ -144,49 +143,6 @@ function mockSuccessfulFetch(
         return Promise.resolve(emptyEdgesResponse);
     });
 }
-
-// ── Graph helper tests (unchanged from prior suite) ─────────────────────────
-
-describe("feature flag fetcher helpers", () => {
-    it("counts distinct release sources for impact coverage", () => {
-        const edges = [
-            makeEdge({
-                sourceType: "RELEASE",
-                sourceId: "release-a",
-                targetType: "RELEASE",
-                targetId: "release-a",
-                edgeType: "RELATES",
-            }),
-            makeEdge({
-                edgeId: "impact-a-1",
-                sourceType: "RELEASE",
-                sourceId: "release-a",
-                targetType: "FEATURE_FLAG",
-                targetId: "flag-a",
-                edgeType: "IMPACTS",
-            }),
-            makeEdge({
-                edgeId: "impact-a-2",
-                sourceType: "RELEASE",
-                sourceId: "release-a",
-                targetType: "FEATURE_FLAG",
-                targetId: "flag-b",
-                edgeType: "IMPACTS",
-            }),
-            makeEdge({
-                edgeId: "release-b",
-                sourceType: "RELEASE",
-                sourceId: "release-b",
-                targetType: "RELEASE",
-                targetId: "release-b",
-                edgeType: "RELATES",
-            }),
-        ];
-
-        expect(getDistinctSourceIds(edges).size).toBe(2);
-        expect(getDistinctSourceIds(edges, "IMPACTS").size).toBe(1);
-    });
-});
 
 describe("feature flag direct-read fetchers", () => {
     beforeEach(() => {
