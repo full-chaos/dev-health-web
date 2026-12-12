@@ -217,7 +217,7 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         expect(workflowJob).not.toContain("continue-on-error:");
         expect(workflowJob).toMatch(/^        needs: \[changes, unit-shard\]$/mu);
         expect(workflowJob).toMatch(
-            /^        if: always\(\) && needs\.changes\.outputs\.code == 'true'$/mu,
+            /^        if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.code == 'true' \}\}$/mu,
         );
         // CHAOS-13768: the step carries an id (the JUnit upload reads its outcome) and the env that names the JUnit file.
         expect(runStep(workflowJob, workflowCommand)).toBe(

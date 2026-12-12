@@ -430,7 +430,7 @@ jobs:
         # Tests tab, and then fails in its last step.
         name: Unit tests (merge)
         needs: [changes, unit-shard]
-        if: always() && needs.changes.outputs.code == 'true'
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
