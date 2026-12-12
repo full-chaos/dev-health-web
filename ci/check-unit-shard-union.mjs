@@ -25,8 +25,11 @@ function checkUnion(full, shards) {
     for (const shard of shards) {
         for (const file of new Set(shard)) runs.set(file, (runs.get(file) ?? 0) + 1);
     }
-    const missing = [];
-    const duplicated = [];
+    const missing = [...known].filter((file) => !runs.has(file)).sort();
+    const duplicated = [...runs]
+        .filter(([, count]) => count > 1)
+        .map(([file]) => file)
+        .sort();
     const unknown = [...runs.keys()].filter((file) => !known.has(file)).sort();
     return {
         missing,
