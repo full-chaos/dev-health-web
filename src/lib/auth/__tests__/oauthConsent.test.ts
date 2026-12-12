@@ -176,3 +176,71 @@ describe("oauthConsent ACP calls", () => {
         expect(result).toEqual({ kind: "redirect", redirectTo: "HTTPS://client.example.test/cb" });
     });
 });
+
+function answerRaw(status: number, text: string) {
+    vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(text, { status })),
+    );
+}
+
+describe("oauthConsent 401 body", () => {
+    beforeEach(() => vi.unstubAllGlobals());
+    afterEach(() => vi.unstubAllGlobals());
+
+    const run = () => describeConsent({ accessToken: "token-example", requestId: REQUEST_ID });
+
+    it.each([
+        ["session_revoked", "session_ended"],
+        ["session_expired", "session_ended"],
+        ["expired", "session_not_live"],
+        ["malformed", "session_not_live"],
+        ["principal_not_found", "session_not_live"],
+        ["principal_deactivated", "session_not_live"],
+    ] as const)("reads reason_code %s as %s", async (code, reason) => {
+        answer(401, { reason_code: code });
+        expect(await run()).toEqual({ kind: "refused", reason });
+    });
+
+    it.each([
+        ["a body that is not JSON", "not json at all"],
+        [
+            "a body over 4096 bytes",
+            JSON.stringify({ reason_code: "session_revoked", pad: "x".repeat(5000) }),
+        ],
+        ["a body with no reason_code", JSON.stringify({ message: "x" })],
+        ["a reason_code that is not a string", JSON.stringify({ reason_code: 7 })],
+        ["an empty body", ""],
+    ])("reads %s as session_not_live", async (_name, text) => {
+        answerRaw(401, text);
+        expect(await run()).toEqual({ kind: "refused", reason: "session_not_live" });
+    });
+
+    it("reads the reason_code of a decide 401 too", async () => {
+        answer(401, { reason_code: "session_expired" });
+        const result = await decideConsent({
+            accessToken: "token-example",
+            action: "approve",
+            csrfToken: "csrf-example-1",
+            requestId: REQUEST_ID,
+        });
+        expect(result).toEqual({ kind: "refused", reason: "session_ended" });
+    });
+
+    it.each([400, 403, 503])("never reads the body of a %s", async (status) => {
+        const response = new Response('{"reason_code":"session_revoked"}', { status });
+        const reads = [
+            vi.spyOn(response, "json"),
+            vi.spyOn(response, "text"),
+            vi.spyOn(response, "arrayBuffer"),
+        ];
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => response),
+        );
+
+        await run();
+
+        for (const read of reads) expect(read).not.toHaveBeenCalled();
+    });
+});
