@@ -12,6 +12,7 @@ import {
     job,
     matrixShardLabels,
     recordHarnessPackageCommands,
+    runHarness,
     runStep,
     step,
     stepRun,
@@ -56,15 +57,15 @@ const GENERAL_TIERS = [
         },
         tier: "build",
     },
-    {
-        commands: ["exec vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov"],
-        jobId: "unit",
-        packageScripts: {},
-        // CHAOS-13768: the step carries an id (the JUnit upload reads its outcome) and the env that names the JUnit file.
-        stepExtras:
-            "\n              id: unit-tests\n              env:\n                  VITEST_JUNIT_FILE: ${{ runner.temp }}/vitest-junit/junit.xml",
-        tier: "unit",
-    },
+];
+const UNIT_COMMAND = "exec vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov";
+const UNIT_SHARD_COMMANDS = (label) => [
+    `exec vitest run --shard=${label.replace("-", "/")} --coverage --coverage.reporter=text-summary --reporter=default --reporter=blob --outputFile.blob=test-results/vitest-shard/blob/blob-${label}.json`,
+    `exec vitest run --merge-reports test-results/vitest-shard/blob --reporter=json --outputFile.json=test-results/vitest-shard/files/files-${label}.json`,
+];
+const UNIT_MERGE_COMMANDS = [
+    "exec vitest run --merge-reports test-results/vitest-shard/blob --coverage --coverage.reporter=text --coverage.reporter=lcov",
+    "exec vitest list --filesOnly --json=test-results/vitest-shard/all-files.json",
 ];
 const E2E_STAGES = ["e2e-default", "e2e-onboarding", "e2e-context-fabric", "visual"];
 // Route-stress suites run inside the e2e-onboarding job (one runner, three sequential suites —
@@ -172,6 +173,117 @@ describe("CHAOS-3017 executable CI boundaries", () => {
         },
     );
 
+    it("keeps the local unit tier unsharded", () => {
+        const success = recordHarnessPackageCommands(["unit"]);
+        expectSuccessfulProcess(success.result);
+        expect(success.commands).toEqual([UNIT_COMMAND]);
+        const failed = recordHarnessPackageCommands(["unit"], { failScript: "exec" });
+        expect(failed.result.status).toBe(42);
+    });
+
+    // CHAOS-15423: the CI unit suite runs in two shards and one merge job that keeps the id "unit".
+    it("runs each unit shard through the harness and propagates its failure", () => {
+        const workflowJob = job(contents(TESTS_WORKFLOW), "unit-shard");
+        const workflowCommand = "bash ci/run_tests.sh unit-shard ${{ matrix.shard }}/2";
+        expect(workflowJob).not.toContain("continue-on-error:");
+        expect(workflowJob).toMatch(/^        if: needs\.changes\.outputs\.code == 'true'$/mu);
+        expect(runStep(workflowJob, workflowCommand)).toBe(
+            `            - run: ${workflowCommand}\n              id: unit-shard-tests`,
+        );
+        expect(matrixShardLabels(workflowJob)).toEqual(["1/2", "2/2"]);
+
+        for (const shard of ["1/2", "2/2"]) {
+            const success = recordHarnessPackageCommands(["unit-shard", shard]);
+            expectSuccessfulProcess(success.result);
+            expect(success.commands).toEqual(UNIT_SHARD_COMMANDS(shard.replace("/", "-")));
+            const failed = recordHarnessPackageCommands(["unit-shard", shard], {
+                failScript: "exec",
+            });
+            expect(failed.result.status, shard).toBe(42);
+        }
+    });
+
+    it.each([[[]], [["0/2"]], [["3/2"]], [["1"]], [["1/2", "extra"]]])(
+        "refuses unit-shard with arguments %j",
+        (args) => {
+            const result = runHarness(["unit-shard", ...args]);
+            expect(result.status).not.toBe(0);
+        },
+    );
+
+    it("merges the shard reports in the unit job and fails it after the uploads when a shard did not pass", () => {
+        const workflowJob = job(contents(TESTS_WORKFLOW), "unit");
+        const workflowCommand = "bash ci/run_tests.sh unit-merge";
+        expect(workflowJob).not.toContain("continue-on-error:");
+        expect(workflowJob).toMatch(/^        needs: \[changes, unit-shard\]$/mu);
+        expect(workflowJob).toMatch(
+            /^        if: always\(\) && needs\.changes\.outputs\.code == 'true'$/mu,
+        );
+        // CHAOS-13768: the step carries an id (the JUnit upload reads its outcome) and the env that names the JUnit file.
+        expect(runStep(workflowJob, workflowCommand)).toBe(
+            `            - run: ${workflowCommand}\n              id: unit-tests\n              env:\n                  VITEST_JUNIT_FILE: \${{ runner.temp }}/vitest-junit/junit.xml`,
+        );
+        const union = step(workflowJob, "Check every unit test file ran in exactly one shard");
+        expect(union).toContain("if: always() && steps.unit-tests.outcome != 'skipped'");
+        expect(union).toContain(
+            "run: node ci/check-unit-shard-union.mjs --full test-results/vitest-shard/all-files.json test-results/vitest-shard/files/files-1-2.json test-results/vitest-shard/files/files-2-2.json",
+        );
+
+        const success = recordHarnessPackageCommands(["unit-merge"]);
+        expectSuccessfulProcess(success.result);
+        expect(success.commands).toEqual(UNIT_MERGE_COMMANDS);
+        const failed = recordHarnessPackageCommands(["unit-merge"], { failScript: "exec" });
+        expect(failed.result.status).toBe(42);
+        // A failed merge (failed tests) still writes the full list for the union check.
+        expect(failed.commands).toEqual(UNIT_MERGE_COMMANDS);
+
+        const steps = workflowJob.split(/\n(?= {12}- )/u);
+        const last = steps.at(-1);
+        expect(last).toContain("- name: Check both shards passed");
+        expect(last).toMatch(/^ {14}if: always\(\)$/mu);
+        for (const upload of ["Upload coverage lcov", "Upload vitest JUnit"]) {
+            expect(steps.findIndex((s) => s.includes(`- name: ${upload}`))).toBeGreaterThan(0);
+        }
+    });
+
+    it.each([
+        ["success", 2, 0],
+        ["failure", 2, 1],
+        ["cancelled", 2, 1],
+        ["skipped", 0, 1],
+        ["success", 1, 1],
+        ["success", 0, 1],
+        ["success", 3, 1],
+        ["success", null, 1],
+    ])("the shard check with result %s and %s blob files exits %i", (shardResult, blobs, want) => {
+        const script = stepRun(job(contents(TESTS_WORKFLOW), "unit"), "Check both shards passed");
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), "unit-shard-check-"));
+        try {
+            // null: no shard report was downloaded at all.
+            if (blobs !== null) {
+                const blobDirectory = path.join(directory, "test-results/vitest-shard/blob");
+                fs.mkdirSync(blobDirectory, { recursive: true });
+                for (let index = 1; index <= blobs; index += 1) {
+                    fs.writeFileSync(path.join(blobDirectory, `blob-${index}-2.json`), "[]");
+                }
+                fs.writeFileSync(path.join(blobDirectory, "other.json"), "[]");
+            }
+            // The shell GitHub runs a step with.
+            const result = spawnSync(
+                "bash",
+                ["--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+                {
+                    cwd: directory,
+                    encoding: "utf8",
+                    env: { ...process.env, SHARD_RESULT: shardResult },
+                },
+            );
+            expect(result.status, result.stdout + result.stderr).toBe(want);
+        } finally {
+            fs.rmSync(directory, { force: true, recursive: true });
+        }
+    });
+
     it("runs lint and typecheck before the dependency audit, so a red audit cannot hide them", () => {
         const failed = recordHarnessPackageCommands(["quality"], { failScript: "audit" });
         expect(failed.result.status).toBe(42);
@@ -186,9 +298,8 @@ describe("CHAOS-3017 executable CI boundaries", () => {
 
         const success = recordHarnessPackageCommands(["ci"]);
         expectSuccessfulProcess(success.result);
-        expect(success.commands).toContain(
-            "exec vitest run --coverage --coverage.reporter=text --coverage.reporter=lcov",
-        );
+        expect(success.commands).toContain(UNIT_COMMAND);
+        expect(success.commands.join("\n")).not.toMatch(/--shard|--merge-reports/u);
         expect(success.commands).not.toContain("test:unit");
 
         const failed = recordHarnessPackageCommands(["ci"], { failScript: "exec" });

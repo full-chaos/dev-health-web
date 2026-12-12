@@ -338,12 +338,18 @@ jobs:
               uses: ./.github/actions/install-web
             - run: bash ci/run_tests.sh build
 
-    unit:
-        name: Unit tests
+    unit-shard:
+        # CHAOS-15423: the unit suite in two shards; the unit job below merges their reports.
+        name: Unit tests (shard ${{ matrix.shard }}/2)
         needs: [changes]
         if: needs.changes.outputs.code == 'true'
         runs-on: ubuntu-latest
-        timeout-minutes: 20
+        timeout-minutes: 15
+        strategy:
+            # A failed shard must not cancel the other: the merge job reports the failed cases of both.
+            fail-fast: false
+            matrix:
+                shard: [1, 2]
         env:
             ACR_CONTRACT_GATE: required
             ACR_ROOT: ${{ github.workspace }}/.acr-source
@@ -359,11 +365,13 @@ jobs:
               uses: ./.github/actions/install-web
             # Differential oracle for the Ask Dev request builder (CHAOS-11924): executes the REAL
             # ask-dev builder at the pinned commit and diffs the committed cases. There is no
-            # fallback: if ask-dev cannot be fetched or installed, this job fails.
+            # fallback: if ask-dev cannot be fetched or installed, this job fails. It runs once, in shard 1.
             - name: Read the pinned ask-dev commit
+              if: matrix.shard == 1
               id: ask-dev-pin
               run: echo "sha=$(tr -d '[:space:]' < scripts/ask-dev-oracle/ASK_DEV_SHA)" >> "$GITHUB_OUTPUT"
             - name: Check out ask-dev at the pinned commit
+              if: matrix.shard == 1
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
               with:
                   repository: full-chaos/ask-dev
@@ -371,17 +379,20 @@ jobs:
                   path: .ask-dev-oracle
                   persist-credentials: false
             - name: Install ask-dev dependencies
+              if: matrix.shard == 1
               working-directory: .ask-dev-oracle
               env:
                   pnpm_config_package_manager_strict: "false"
               # Ask Dev has its own lockfile and must install in its checkout.
               run: pnpm install --ignore-scripts --frozen-lockfile
             - name: Ask Dev request-builder differential oracle
+              if: matrix.shard == 1
               env:
                   ASK_DEV_DIR: ${{ github.workspace }}/.ask-dev-oracle
               run: bash scripts/ask-dev-oracle/check.sh
             # The source-backed contract generator tests need acr at the pin (CHAOS-12219). There
             # is no fallback: without ACR_ROOT, ACR_CONTRACT_GATE fails them, it does not skip them.
+            # Both shards check it out: those tests can land in either shard.
             - name: Read the pinned acr commit
               id: acr-pin
               run: echo "sha=$(node -p "require('./src/lib/acr/contracts/manifest.json').source_commit")" >> "$GITHUB_OUTPUT"
@@ -394,17 +405,57 @@ jobs:
                   # One test compares the pin with its parent commit.
                   fetch-depth: 2
                   persist-credentials: false
-            - run: bash ci/run_tests.sh unit
-              id: unit-tests
-              env:
-                  VITEST_JUNIT_FILE: ${{ runner.temp }}/vitest-junit/junit.xml
+            - run: bash ci/run_tests.sh unit-shard ${{ matrix.shard }}/2
+              id: unit-shard-tests
             - name: Rolldown parse baseline diagnostics (CHAOS-8789)
               # Diagnostic only, never fails the job. Reads the log that
-              # run_unit tees to $RUNNER_TEMP/unit.log.
+              # run_unit_shard tees to $RUNNER_TEMP/unit.log.
               if: ${{ !cancelled() }}
               env:
                   BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
               run: node scripts/ci-baseline-diagnostics.mjs parse "${{ runner.temp }}/unit.log"
+            # Only .json members (the blob and the shard's file list): the ops tests sync reads no file of it.
+            - name: Upload the shard report
+              if: always() && steps.unit-shard-tests.outcome != 'skipped'
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: unit-blob-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}
+                  path: test-results/vitest-shard/
+                  if-no-files-found: error
+                  retention-days: 1
+
+    unit:
+        # CHAOS-15423: merges the shard reports into the one lcov and the one JUnit file the product reads, under the
+        # same artifact names as the unsharded job. It runs when a shard failed too, so the failed cases reach the
+        # Tests tab, and then fails in its last step.
+        name: Unit tests (merge)
+        needs: [changes, unit-shard]
+        if: always() && needs.changes.outputs.code == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+            - name: Set up pnpm
+              uses: ./.github/actions/setup-pnpm
+              timeout-minutes: 3
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+              with:
+                  node-version: 22
+            - name: Install web dependencies
+              uses: ./.github/actions/install-web
+            - name: Download the shard reports
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  pattern: unit-blob-${{ github.run_id }}-${{ github.run_attempt }}-*
+                  path: test-results/vitest-shard
+                  merge-multiple: true
+            - run: bash ci/run_tests.sh unit-merge
+              id: unit-tests
+              env:
+                  VITEST_JUNIT_FILE: ${{ runner.temp }}/vitest-junit/junit.xml
+            - name: Check every unit test file ran in exactly one shard
+              if: always() && steps.unit-tests.outcome != 'skipped'
+              run: node ci/check-unit-shard-union.mjs --full test-results/vitest-shard/all-files.json test-results/vitest-shard/files/files-1-2.json test-results/vitest-shard/files/files-2-2.json
             - name: Upload coverage lcov
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -423,6 +474,16 @@ jobs:
                   path: ${{ runner.temp }}/vitest-junit/junit.xml
                   if-no-files-found: error
                   retention-days: 14
+            - name: Check both shards passed
+              if: always()
+              env:
+                  SHARD_RESULT: ${{ needs.unit-shard.result }}
+              run: |
+                  blobs=$(find test-results/vitest-shard/blob -type f -name 'blob-*.json' 2>/dev/null | wc -l | tr -d ' ' || true)
+                  echo "unit-shard result: ${SHARD_RESULT}; blob files: ${blobs}"
+                  if [[ "${SHARD_RESULT}" != 'success' || "${blobs}" != '2' ]]; then
+                    exit 1
+                  fi
 
     e2e-default:
         name: E2E tests (default, shard ${{ matrix.shard }}/5)

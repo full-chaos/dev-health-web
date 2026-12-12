@@ -21,6 +21,7 @@ const callers = {
         "format",
         "quality",
         "build",
+        "unit-shard",
         "unit",
         "e2e-default",
         "e2e-onboarding",
@@ -65,7 +66,7 @@ describe("web pnpm setup", () => {
         expect(inline).toEqual([
             [
                 "tests.yml",
-                "unit",
+                "unit-shard",
                 ".ask-dev-oracle",
                 "pnpm install --ignore-scripts --frozen-lockfile",
             ],

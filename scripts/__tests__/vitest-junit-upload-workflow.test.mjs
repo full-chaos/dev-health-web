@@ -3,9 +3,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { recordHarnessPackageCommands } from "./chaos-3017-ci-contract-helpers.mjs";
+
 // CHAOS-13768: the unit job writes the vitest JUnit file and uploads it, also when the unit step failed, so a failed
 // unit case reaches the Tests tab. The artifact name must be one the ops tests sync selects, and a web Tests run must
-// stay under the sync's cap of 25 artifacts per run.
+// stay under the sync's cap of 25 artifacts per run. CHAOS-15423: the unit job merges the shard reports; the JUnit file
+// comes from that merge step.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WORKFLOW = fs.readFileSync(path.join(ROOT, ".github/workflows/tests.yml"), "utf8");
 const CONFIG = fs.readFileSync(path.join(ROOT, "vitest.config.ts"), "utf8");
@@ -47,6 +50,8 @@ function stepsOf(block) {
 const unitSteps = stepsOf(jobBlocks().unit);
 const unitStep = unitSteps.find((step) => /id:\s*unit-tests\b/u.test(step));
 const uploadStep = unitSteps.find((step) => /name:\s*Upload vitest JUnit\b/u.test(step));
+const shardSteps = stepsOf(jobBlocks()["unit-shard"]);
+const shardUploadStep = shardSteps.find((step) => /name:\s*Upload the shard report\b/u.test(step));
 
 function field(step, name) {
     const found =
@@ -77,7 +82,7 @@ function uploadRuns(condition, unitOutcome) {
 describe("vitest JUnit upload (CHAOS-13768)", () => {
     it("the unit step has an id and names the JUnit file for vitest", () => {
         expect(unitStep, "a step with id unit-tests in the unit job").toBeDefined();
-        expect(unitStep).toMatch(/^ {12}- run: bash ci\/run_tests\.sh unit$/mu);
+        expect(unitStep).toMatch(/^ {12}- run: bash ci\/run_tests\.sh unit-merge$/mu);
         expect(unitStep).toContain("VITEST_JUNIT_FILE: ${{ runner.temp }}/vitest-junit/junit.xml");
     });
 
@@ -114,6 +119,29 @@ describe("vitest JUnit upload (CHAOS-13768)", () => {
         expect(name).toMatch(/^vitest-junit-/u);
         for (const prefix of SYNC_EXCLUDED_PREFIXES) expect(name.startsWith(prefix)).toBe(false);
         for (const suffix of SYNC_EXCLUDED_SUFFIXES) expect(name.endsWith(suffix)).toBe(false);
+    });
+
+    // The sync takes one slot per artifact name and reads only its .xml and .info members: a shard artifact must hold
+    // neither, so the run keeps one lcov and one vitest JUnit file.
+    it("the shard artifact holds only .json files", () => {
+        expect(
+            shardUploadStep,
+            "an Upload the shard report step in the unit-shard job",
+        ).toBeDefined();
+        expect(withField(shardUploadStep, "name")).toBe(
+            "unit-blob-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard }}",
+        );
+        expect(withField(shardUploadStep, "path")).toBe("test-results/vitest-shard/");
+        const { commands, result } = recordHarnessPackageCommands(["unit-shard", "1/2"]);
+        expect(result.status, result.stderr).toBe(0);
+        const written = commands.flatMap((command) =>
+            [...command.matchAll(/--outputFile\.\w+=(\S+)/gu)].map((match) => match[1]),
+        );
+        expect(written).toEqual([
+            "test-results/vitest-shard/blob/blob-1-2.json",
+            "test-results/vitest-shard/files/files-1-2.json",
+        ]);
+        expect(commands.join("\n")).not.toMatch(/reporter=(lcov|junit)\b/u);
     });
 
     it("a Tests run uploads fewer than the sync's per-run cap", () => {

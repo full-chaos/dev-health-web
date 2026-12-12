@@ -47,9 +47,9 @@ describe("sourceBackedTest", () => {
     });
 });
 
-describe("the CI unit step", () => {
+describe("the CI unit shards", () => {
     it("sets the marker and gives ACR_ROOT the acr checkout at the manifest's pin", () => {
-        const unit = job(WORKFLOW, "unit");
+        const unit = job(WORKFLOW, "unit-shard");
         expect(unit).toMatch(
             /^ {8}env:\n {12}ACR_CONTRACT_GATE: required\n {12}ACR_ROOT: \$\{\{ github\.workspace \}\}\/\.acr-source\n {8}steps:$/mu,
         );
@@ -60,5 +60,8 @@ describe("the CI unit step", () => {
         expect(checkout).toContain("ref: ${{ steps.acr-pin.outputs.sha }}");
         expect(checkout).toContain("path: .acr-source");
         expect(checkout).toContain("fetch-depth: 2");
+        // CHAOS-15423: source-backed tests can land in either shard, so both shards check acr out.
+        expect(step(unit, "Read the pinned acr commit")).not.toMatch(/^ {14}if:/mu);
+        expect(checkout).not.toMatch(/^ {14}if:/mu);
     });
 });
