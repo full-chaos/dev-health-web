@@ -564,16 +564,18 @@ jobs:
                   path: test-results/playwright-context-fabric-html/
                   if-no-files-found: warn
                   retention-days: 90
-            - name: Upload Playwright raw results and JUnit
+            # CHAOS-14495: the JUnit file goes up once, in the junit-only artifact below. The raw results artifact excludes
+            # junit.xml, so the product sync reads it once, whatever the size of the raw results.
+            - name: Upload Playwright raw results
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
               with:
                   name: playwright-results-context-fabric-${{ github.run_id }}-${{ github.run_attempt }}
-                  path: test-results/playwright-context-fabric/
+                  path: |
+                      test-results/playwright-context-fabric/
+                      !test-results/playwright-context-fabric/**/junit.xml
                   if-no-files-found: warn
                   retention-days: 90
-            # CHAOS-14495: the raw results artifact is over the product sync's 100 MiB artifact limit, so the junit.xml also
-            # goes up alone.
             - name: Upload the Context Fabric JUnit file alone
               if: always()
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

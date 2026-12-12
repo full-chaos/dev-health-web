@@ -84,16 +84,24 @@ describe("CHAOS-14495 e2e-onboarding JUnit", () => {
             /^ {18}PLAYWRIGHT_RESULTS_DIR: test-results\/playwright-context-fabric$/mu,
         );
         const report = step(contextFabric, "Upload Playwright report");
-        const results = step(contextFabric, "Upload Playwright raw results and JUnit");
+        const results = step(contextFabric, "Upload Playwright raw results");
         const junit = step(contextFabric, "Upload the Context Fabric JUnit file alone");
         for (const block of [report, results, junit]) {
             expect(block).toMatch(/^ {14}if: always\(\)$/mu);
         }
         expect(report).toMatch(/path: test-results\/playwright-context-fabric-html\/$/mu);
-        expect(results).toMatch(/path: test-results\/playwright-context-fabric\/$/mu);
+        expect(results).toMatch(/^ {22}test-results\/playwright-context-fabric\/$/mu);
         expect(junit).toMatch(
             /name: playwright-junit-context-fabric-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}$/mu,
         );
         expect(junit).toMatch(/path: test-results\/playwright-context-fabric\/\*\/junit\.xml$/mu);
+    });
+
+    it("keeps the Context Fabric junit.xml out of its raw results artifact, so the sync reads it once", () => {
+        const results = step(
+            job(contents(WORKFLOW), "e2e-context-fabric"),
+            "Upload Playwright raw results",
+        );
+        expect(results).toContain("!test-results/playwright-context-fabric/**/junit.xml");
     });
 });
