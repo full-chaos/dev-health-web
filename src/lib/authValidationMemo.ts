@@ -134,15 +134,20 @@ function setMemo(key: string, entry: ValidationMemoEntry, now: number): void {
     validationMemo.set(key, entry);
 }
 
-// An in-flight entry has waiters on its promise and is never evicted: a memo full of them writes anyway.
+// Order: dead entries but transient ones, then the oldest valid or invalid, then the oldest transient (it alone holds the
+// back-off count). An in-flight entry has waiters on its promise and is never evicted: a memo full of them writes anyway.
 function makeRoom(now: number): void {
     if (validationMemo.size < memoLimit) return;
     for (const [key, entry] of validationMemo) {
-        if (isDead(entry, now)) validationMemo.delete(key);
+        if (entry.kind !== "transient" && isDead(entry, now)) validationMemo.delete(key);
     }
     for (const [key, entry] of validationMemo) {
         if (validationMemo.size < memoLimit) return;
-        if (entry.kind !== "inFlight") validationMemo.delete(key);
+        if (entry.kind === "valid" || entry.kind === "invalid") validationMemo.delete(key);
+    }
+    for (const [key, entry] of validationMemo) {
+        if (validationMemo.size < memoLimit) return;
+        if (entry.kind === "transient") validationMemo.delete(key);
     }
 }
 
