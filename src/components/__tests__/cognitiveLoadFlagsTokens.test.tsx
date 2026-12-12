@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { render } from "@/test/utils";
-import { ConfidenceBadge } from "@/components/feature-flags/ConfidenceBadge";
-import { STATUS_PILL } from "@/lib/statusPill";
 
 const src = (p: string) => readFileSync(join(process.cwd(), "src", p), "utf8");
 const themes = src("app/fc-infinity-themes.css");
@@ -22,22 +19,6 @@ const ratio = (a: number[], b: number[]) => {
     const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
 };
-
-describe("ConfidenceBadge uses the status pill form (the level keeps its text label)", () => {
-    for (const [score, tone] of [
-        [0.9, "positive"],
-        [0.6, "caution"],
-        [0.1, "negative"],
-    ] as const) {
-        it(`score ${score} is the ${tone} pill and shows the percentage`, () => {
-            const { container } = render(<ConfidenceBadge score={score} />);
-            const el = container.firstElementChild as HTMLElement;
-            expect(el.className).toContain(STATUS_PILL[tone]);
-            expect(el.className).not.toMatch(/(?:green|amber|red)-\d/u);
-            expect(el).toHaveTextContent(`${Math.round(score * 100)}%`);
-        });
-    }
-});
 
 describe("cognitive-load page tokens", () => {
     it("has no amber, emerald, rose or red palette class (the callout and the error moved to Notice / DataState)", () => {

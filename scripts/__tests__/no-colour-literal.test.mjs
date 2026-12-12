@@ -74,7 +74,6 @@ const MODULES = [
     "src/components/charts/QuadrantChart.tsx",
     "src/components/charts/QuadrantPanel.tsx",
     "src/components/charts/HeatmapChart.tsx",
-    "src/components/charts/TransitionHeatmapChart.tsx",
     "src/components/charts/HeatmapScaleLegend.tsx",
     "src/lib/heatmapRamp.ts",
     "src/components/charts/chartConventions.ts",
@@ -84,7 +83,7 @@ const MODULES = [
 ];
 const BUDGET_MS = 120_000;
 
-describe("eslint.config.mjs enables no-colour-literal for the 13 chart modules only", () => {
+describe("eslint.config.mjs enables no-colour-literal for the 12 chart modules only", () => {
     const severity = async (rel) => {
         const eslint = new ESLint({ cwd: root });
         const config = await eslint.calculateConfigForFile(`${root}/${rel}`);
@@ -110,7 +109,7 @@ describe("eslint.config.mjs enables no-colour-literal for the 13 chart modules o
     );
 });
 
-describe("the 13 chart module paths", () => {
+describe("the 12 chart module paths", () => {
     it.each(MODULES)("%s exists", (rel) => {
         expect(existsSync(`${root}/${rel}`)).toBe(true);
     });

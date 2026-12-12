@@ -30,7 +30,7 @@ const EMPTY_RESULT: WorkGraphEdgesResult = {
 };
 
 // CHAOS-4728: no session/no org_id must REJECT, never synthesize a tenant
-// identity. Same idiom as src/lib/api/capacity.ts's resolveOrgId.
+// identity.
 async function resolveOrgId(orgId?: string): Promise<string> {
     if (orgId) return orgId;
     const session = await auth();
