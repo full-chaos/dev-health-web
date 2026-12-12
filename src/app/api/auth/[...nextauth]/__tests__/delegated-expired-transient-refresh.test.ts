@@ -5,8 +5,9 @@
  * back-off (the never-drop-on-transient rule of CHAOS-14946); a terminal refusal (401) still signs out.
  * Ported from the Astra round web-2156 r3 cell R3-3.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { decode, encode } from "next-auth/jwt";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NextAuthConfig } from "next-auth";
+import { decode, encode, type JWT } from "next-auth/jwt";
 import { NextRequest } from "next/server";
 
 import { ISSUER, inSeconds, mint } from "@/test/eddsaAnswer";
@@ -32,6 +33,20 @@ vi.mock("next/headers", () => ({
         set: () => undefined,
     }),
 }));
+
+// The real Auth.js, passed through: only the config auth.ts hands it is kept, so the raw session callback
+// can be called with no auth() filter in front of it.
+const captured = vi.hoisted(() => ({ config: undefined as NextAuthConfig | undefined }));
+vi.mock("next-auth", async (importOriginal) => {
+    const real = await importOriginal<typeof import("next-auth")>();
+    return {
+        ...real,
+        default: (config: NextAuthConfig) => {
+            captured.config = config;
+            return real.default(config);
+        },
+    };
+});
 
 // The Valkey edge: an empty store, so no session carries a sign-out or supersede mark.
 const valkey = vi.hoisted(() => ({ store: new Map<string, number>() }));
@@ -70,6 +85,10 @@ afterAll(() => {
     vi.unstubAllEnvs();
 });
 
+afterEach(() => {
+    vi.useRealTimers();
+});
+
 beforeEach(() => {
     valkey.store.clear();
     backend.mockReset();
@@ -86,13 +105,15 @@ const json = (body: unknown, code: number) =>
 type Answer = 429 | 503 | "network" | 401;
 
 /** The refresh answers as named; any other Ops call answers 503 (recorded, never a pass). */
-function refreshAnswers(answer: Answer) {
+function refreshAnswers(answer: Answer, retryAfter?: string) {
     backend.mockImplementation(async (input: RequestInfo | URL) => {
         const path = new URL(String(input)).pathname;
         if (path !== "/api/v1/auth/refresh") return json({ detail: "unavailable" }, 503);
         if (answer === "network") throw new TypeError("fetch failed");
         if (answer === 401) return json({ detail: "invalid refresh token" }, 401);
-        return json({ detail: "busy" }, answer);
+        const res = json({ detail: "busy" }, answer);
+        if (retryAfter !== undefined) res.headers.set("Retry-After", retryAfter);
+        return res;
     });
 }
 
@@ -226,4 +247,115 @@ describe("CHAOS-14962 delegated-expired cleanup: a transient refresh error keeps
             error: "refresh_failed",
         });
     });
+});
+
+const FIVE_MIN = 5 * 60 * 1000;
+
+/** Only Date is fake (the fetch and promise timers stay real): every clock read in the read is `at`. */
+function freezeClockAt(at: number) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at);
+}
+
+/** The first read with the clock frozen at `at`: the cookie it writes, decoded. */
+async function backoffRead(answer: Answer, retryAfter: string | undefined, at: number) {
+    refreshAnswers(answer, retryAfter);
+    freezeClockAt(at);
+    const delegated = mint({
+        sid: DELEGATED_SID,
+        exp: inSeconds(-1),
+        sub: "prn_TTTTTTTTTTTTTTTTTTTTTT",
+    });
+    const res = await sessionRead(await cookieOf(bothExpired(at, delegated)));
+    expect(refreshCalls(), `control: the cleanup refresh answered ${answer}`).toHaveLength(1);
+    const written = await decodePair(writtenPair(res));
+    expect(written, "control: the read wrote a session cookie").not.toBeNull();
+    return written as JWT;
+}
+
+/** A whole second, so the minted token times and the frozen clock agree. */
+const frozenNow = () => Math.floor(Date.now() / 1000) * 1000;
+
+describe("CHAOS-14962 delegated-expired cleanup: the written back-off deadline", () => {
+    it("D1 refresh 429 with Retry-After 120: expires_at is receivedAt + 5 min + 120 s exactly", async () => {
+        const receivedAt = frozenNow();
+        const written = await backoffRead(429, "120", receivedAt);
+        expect(written.error).toBe("refresh_rate_limited");
+        expect(written.refresh_failures).toBe(1);
+        expect(written.expires_at, "D1 the deadline is the answer's Retry-After").toBe(
+            receivedAt + FIVE_MIN + 120_000,
+        );
+    });
+
+    it.each([
+        [429, "refresh_rate_limited"],
+        [503, "refresh_unavailable"],
+        ["network", "refresh_unavailable"],
+    ] as const)(
+        "D1 refresh %s with no Retry-After: expires_at is in [now + 5 min + 5 s, now + 5 min + 60 s] (failures 1)",
+        async (answer, transientError) => {
+            const now = frozenNow();
+            const written = await backoffRead(answer, undefined, now);
+            expect(written.error).toBe(transientError);
+            expect(written.refresh_failures).toBe(1);
+            expect(
+                written.expires_at,
+                "D1 the jittered deadline is past the 5 s floor",
+            ).toBeGreaterThanOrEqual(now + FIVE_MIN + 5_000);
+            expect(
+                written.expires_at,
+                "D1 the jittered deadline is within the 60 s first step",
+            ).toBeLessThanOrEqual(now + FIVE_MIN + 60_000);
+        },
+    );
+});
+
+describe("CHAOS-14962 delegated-expired cleanup: the raw session callback output inside the back-off", () => {
+    it.each([
+        [429, "refresh_rate_limited"],
+        [503, "refresh_unavailable"],
+        ["network", "refresh_unavailable"],
+    ] as const)(
+        "D3 refresh %s: the session callback serves no bearer and names the transient error",
+        async (answer, transientError) => {
+            const now = frozenNow();
+            const written = await backoffRead(answer, undefined, now);
+            const insideBackoff = now + 1_000;
+            expect(
+                insideBackoff,
+                "control: the session read is before the retry time (expires_at - 5 min)",
+            ).toBeLessThan((written.expires_at as number) - FIVE_MIN);
+            vi.setSystemTime(insideBackoff);
+
+            const sessionCallback = captured.config?.callbacks?.session as unknown as (params: {
+                session: { user: Record<string, unknown>; expires: string };
+                token: JWT;
+            }) => Promise<Record<string, unknown>>;
+            expect(sessionCallback, "control: the Auth.js config was captured").toBeTypeOf(
+                "function",
+            );
+            // The arguments Auth.js passes on a JWT-strategy read (@auth/core lib/actions/session.js).
+            const served = await sessionCallback({
+                session: {
+                    user: { name: written.name, email: written.email, image: written.picture },
+                    expires: new Date(insideBackoff + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                },
+                token: written,
+            });
+            expect(
+                {
+                    access_token: served.access_token,
+                    session_access_token: served.session_access_token,
+                    admin_access_token: served.admin_access_token,
+                    error: served.error,
+                },
+                "D3 the raw session output serves no bearer (delegated, service or administrator)",
+            ).toEqual({
+                access_token: undefined,
+                session_access_token: undefined,
+                admin_access_token: undefined,
+                error: transientError,
+            });
+        },
+    );
 });
