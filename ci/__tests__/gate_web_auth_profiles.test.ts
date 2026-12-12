@@ -865,32 +865,37 @@ function anchorPathOf(validator: unknown): string | null {
 
 function buildGateFixture(): GateFixture {
     const root = mkdtempSync(join(tmpdir(), "gate-fixture-"));
-    const symbolFiles = symbolArrayFiles();
-    const doc = JSON.parse(readFileSync(resolve(WEB_ROOT, GATE_PROFILE_REL), "utf8")) as {
-        rows: {
-            source?: { file?: unknown };
-            primary_validator?: unknown;
-            reachable_validators?: unknown[];
-        }[];
-    };
-    const rows = doc.rows.filter((row) => symbolFiles.includes(String(row.source?.file)));
-    const anchorFiles = [
-        ...new Set(
-            rows
-                .flatMap((row) => [row.primary_validator, ...(row.reachable_validators ?? [])])
-                .map(anchorPathOf)
-                .filter((p): p is string => p !== null && !symbolFiles.includes(p)),
-        ),
-    ].sort();
-    for (const rel of [...symbolFiles, ...anchorFiles, "tsconfig.json"]) {
-        mkdirSync(dirname(join(root, rel)), { recursive: true });
-        copyFileSync(resolve(WEB_ROOT, rel), join(root, rel));
+    try {
+        const symbolFiles = symbolArrayFiles();
+        const doc = JSON.parse(readFileSync(resolve(WEB_ROOT, GATE_PROFILE_REL), "utf8")) as {
+            rows: {
+                source?: { file?: unknown };
+                primary_validator?: unknown;
+                reachable_validators?: unknown[];
+            }[];
+        };
+        const rows = doc.rows.filter((row) => symbolFiles.includes(String(row.source?.file)));
+        const anchorFiles = [
+            ...new Set(
+                rows
+                    .flatMap((row) => [row.primary_validator, ...(row.reachable_validators ?? [])])
+                    .map(anchorPathOf)
+                    .filter((p): p is string => p !== null && !symbolFiles.includes(p)),
+            ),
+        ].sort();
+        for (const rel of [...symbolFiles, ...anchorFiles, "tsconfig.json"]) {
+            mkdirSync(dirname(join(root, rel)), { recursive: true });
+            copyFileSync(resolve(WEB_ROOT, rel), join(root, rel));
+        }
+        symlinkSync(resolve(WEB_ROOT, "node_modules"), join(root, "node_modules"), "dir");
+        const profile = join(root, GATE_PROFILE_REL);
+        mkdirSync(dirname(profile), { recursive: true });
+        writeFileSync(profile, JSON.stringify({ ...doc, rows }, null, 4));
+        return { root, profile, symbolFiles, anchorFiles };
+    } catch (error) {
+        rmSync(root, { recursive: true, force: true });
+        throw error;
     }
-    symlinkSync(resolve(WEB_ROOT, "node_modules"), join(root, "node_modules"), "dir");
-    const profile = join(root, GATE_PROFILE_REL);
-    mkdirSync(dirname(profile), { recursive: true });
-    writeFileSync(profile, JSON.stringify({ ...doc, rows }, null, 4));
-    return { root, profile, symbolFiles, anchorFiles };
 }
 
 /** Regular files under root, relative, sorted; symlinks (node_modules) are not followed. */
@@ -912,7 +917,7 @@ describe("gate_web_auth_profiles: the fixture web root of the spawned cases (CHA
         fixture = buildGateFixture();
     });
     afterAll(() => {
-        rmSync(fixture.root, { recursive: true, force: true });
+        if (fixture) rmSync(fixture.root, { recursive: true, force: true });
     });
 
     function runOn(root: string, profile: string): ReturnType<typeof spawnSync> {
@@ -975,7 +980,7 @@ describe("gate_web_auth_profiles: main() CLI, CI mode, missing contract inputs (
         fixture = buildGateFixture();
     });
     afterAll(() => {
-        rmSync(fixture.root, { recursive: true, force: true });
+        if (fixture) rmSync(fixture.root, { recursive: true, force: true });
     });
 
     it(
@@ -2301,7 +2306,7 @@ describe("gate_web_auth_profiles: the credential-classes schema is compiled with
             fixture = buildGateFixture();
         });
         afterAll(() => {
-            rmSync(fixture.root, { recursive: true, force: true });
+            if (fixture) rmSync(fixture.root, { recursive: true, force: true });
         });
 
         // The gate is run on the web inventory with an ops-shaped contract directory: only the credential-classes
