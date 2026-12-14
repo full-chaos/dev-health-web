@@ -64,8 +64,6 @@ type PersonMetricPageProps = {
 };
 
 export default async function PersonMetricPage({ params, searchParams }: PersonMetricPageProps) {
-    const health = await checkApiHealth();
-
     const { person_id: personId, metric } = await params;
     const rawParams = (await searchParams) ?? {};
     const { range_days, compare_days } = getRangeParams(rawParams);
@@ -81,7 +79,8 @@ export default async function PersonMetricPage({ params, searchParams }: PersonM
     const limit = limitParam ? Math.max(1, Number(limitParam)) : 50;
     const cursorParam = Array.isArray(rawParams.cursor) ? rawParams.cursor[0] : rawParams.cursor;
 
-    const [summary, metricData] = await Promise.all([
+    const [health, summary, metricData, activeHoursHeatmap, drilldown] = await Promise.all([
+        checkApiHealth(),
         fetchOrNull(
             getPersonSummary({ personId, range_days, compare_days }),
             `people/${personId}/summary`,
@@ -90,18 +89,32 @@ export default async function PersonMetricPage({ params, searchParams }: PersonM
             getPersonMetric({ personId, metric, range_days, compare_days }),
             `people/${personId}/metric-${metric}`,
         ),
+        fetchOrNull(
+            getHeatmap({
+                type: "individual",
+                metric: "active_hours",
+                scope_type: "person",
+                scope_id: personId,
+                range_days,
+                filters,
+            }),
+            `people/${personId}/active-hours-heatmap`,
+        ),
+        evidenceType
+            ? fetchOrNull(
+                  getPersonDrilldown({
+                      personId,
+                      type: evidenceType,
+                      limit,
+                      cursor: cursorParam ?? undefined,
+                      metric,
+                      range_days,
+                      compare_days,
+                  }),
+                  `people/${personId}/drilldown-${evidenceType}`,
+              )
+            : null,
     ]);
-    const activeHoursHeatmap = await fetchOrNull(
-        getHeatmap({
-            type: "individual",
-            metric: "active_hours",
-            scope_type: "person",
-            scope_id: personId,
-            range_days,
-            filters,
-        }),
-        `people/${personId}/active-hours-heatmap`,
-    );
 
     const person = summary?.person;
     const label = metricData?.label ?? getMetricLabel(metric);
@@ -123,21 +136,6 @@ export default async function PersonMetricPage({ params, searchParams }: PersonM
                   typeof value === "string" || typeof value === "number" || Array.isArray(value),
           )
         : [];
-
-    const drilldown = evidenceType
-        ? await fetchOrNull(
-              getPersonDrilldown({
-                  personId,
-                  type: evidenceType,
-                  limit,
-                  cursor: cursorParam ?? undefined,
-                  metric,
-                  range_days,
-                  compare_days,
-              }),
-              `people/${personId}/drilldown-${evidenceType}`,
-          )
-        : null;
 
     const breakdowns = metricData?.breakdowns ?? {};
     const drivers = metricData?.drivers ?? [];
