@@ -758,7 +758,11 @@ export async function decideOAuthConsent(input: {
     );
     // Compared before any ACR call, the preview included: a changed set never reaches ACR.
     requireSameScopes(authorization.repositoryScopes, input.scopeFingerprint, context, "consent");
-    const { preview } = await previewConsent(handle, input.signal, consentIssuance);
+    // The approve's decision covers this preview: it signs the decided scopes and asks the PDP nothing.
+    const previewIssuance: Issuance = acrScopesFromGrantsEnabled()
+        ? (_scopes, signal) => legacyIssuance(authorization.repositoryScopes, signal)
+        : consentIssuance;
+    const { preview } = await previewConsent(handle, input.signal, previewIssuance);
     if (isFirstPartyBrowserClient(preview)) {
         logger.warn(
             {

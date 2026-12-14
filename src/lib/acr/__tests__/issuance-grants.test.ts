@@ -418,7 +418,7 @@ describe("ACR_SCOPES_FROM_GRANTS on: device approval and consent", () => {
                 handle: HANDLE,
                 repository_scopes: ["*"],
             });
-            expect(issueAsks()).toHaveLength(2);
+            expect(issueAsks()).toHaveLength(1);
         },
     );
 
@@ -445,10 +445,36 @@ describe("ACR_SCOPES_FROM_GRANTS on: device approval and consent", () => {
     it("Given an org-wide caller who names a nested repository key, when approving consent, then the key is sent byte-equal on approve", async () => {
         const response = await consentApprove([NESTED]);
         expect(response.status).toBe(200);
-        expect(observed.acrScopes).toEqual([["*"], [NESTED]]);
+        expect(observed.acrScopes).toEqual([[NESTED], [NESTED]]);
         const sent = observed.acrBodies.at(-1)?.["repository_scopes"] as string[];
         expect(sent[0]).toBe(NESTED);
     });
+
+    const oneDecisionCases: readonly (readonly [string, Policy, readonly string[], number])[] = [
+        ["an org-wide caller who approves org-wide", ALL_ORG_WIDE, ["*"], 0],
+        ["an org-wide caller who names a nested key", ALL_ORG_WIDE, [NESTED], 0],
+        [
+            "an exact-grant holder who names its key",
+            { issue: { allowlist: [NESTED] }, read: () => ({ allowlist: [NESTED] }) },
+            [NESTED],
+            2,
+        ],
+    ];
+    it.each(oneDecisionCases)(
+        "Given %s, when approving consent, then acr.credential.issue is asked once and the preview signs the approve's decided scopes",
+        async (_case, policy, scopes, reads) => {
+            seam.transport = pdp(policy);
+            const response = await consentApprove(scopes);
+            expect(response.status).toBe(200);
+            expect(issueAsks()).toHaveLength(1);
+            expect(readAsks()).toHaveLength(reads);
+            expect(observed.acrBodies.map((body) => body["action"])).toEqual([
+                "preview",
+                "approve",
+            ]);
+            expect(observed.acrScopes).toEqual([scopes, scopes]);
+        },
+    );
 
     it("Given a named list of a two-segment and nested keys in byte order, then both are sent in that order", async () => {
         expect((await deviceApprove(["acme/alpha", NESTED])).status).toBe(200);

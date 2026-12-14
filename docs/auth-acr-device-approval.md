@@ -194,6 +194,10 @@ the server, never from the browser:
   set. A missing or different fingerprint is refused with 409 `scope_changed_review_again` before
   ACR is called, and the page previews again and shows the new set. The server only compares; no
   set from the browser is used.
+- With `ACR_SCOPES_FROM_GRANTS` on, a consent approve asks `acr.credential.issue` once; with the
+  switch off it asks none. Before the approve, the server sends ACR one more preview to check the
+  client; with the switch on, that preview signs the scopes the approve decided and asks no decision
+  of its own.
 
 ## 6. The switch: `ACR_SCOPES_FROM_GRANTS`
 
