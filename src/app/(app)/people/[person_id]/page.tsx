@@ -84,8 +84,6 @@ type PersonPageProps = {
 };
 
 export default async function PersonPage({ params, searchParams }: PersonPageProps) {
-    const health = await checkApiHealth();
-
     const { person_id: personId } = await params;
     // `personId` is the route param, still encoded. Links to it are built from the decoded text.
     const decodedPersonId = decodeURIComponent(personId);
@@ -99,21 +97,24 @@ export default async function PersonPage({ params, searchParams }: PersonPagePro
         scope: { level: "developer" as const, ids: [personId] },
     };
 
-    const summary = await fetchOrNull(
-        getPersonSummary({ personId, range_days, compare_days }),
-        `people/${personId}/summary`,
-    );
-    const quadrant = await fetchOrNull(
-        getQuadrant({
-            type: "churn_throughput",
-            scope_type: "person",
-            scope_id: personId,
-            range_days,
-            bucket: "week",
-            filters: quadrantFilters,
-        }),
-        `people/${personId}/quadrant`,
-    );
+    const [health, summary, quadrant] = await Promise.all([
+        checkApiHealth(),
+        fetchOrNull(
+            getPersonSummary({ personId, range_days, compare_days }),
+            `people/${personId}/summary`,
+        ),
+        fetchOrNull(
+            getQuadrant({
+                type: "churn_throughput",
+                scope_type: "person",
+                scope_id: personId,
+                range_days,
+                bucket: "week",
+                filters: quadrantFilters,
+            }),
+            `people/${personId}/quadrant`,
+        ),
+    ]);
 
     const deltas = summary?.deltas?.length ? summary.deltas : fallbackPersonDeltas;
     const placeholderDeltas = !summary?.deltas?.length;
