@@ -457,7 +457,7 @@ describe("ACR_SCOPES_FROM_GRANTS on: device approval and consent", () => {
             "an exact-grant holder who names its key",
             { issue: { allowlist: [NESTED] }, read: () => ({ allowlist: [NESTED] }) },
             [NESTED],
-            1,
+            2,
         ],
     ];
     it.each(oneDecisionCases)(
