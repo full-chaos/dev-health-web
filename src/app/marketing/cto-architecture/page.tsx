@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
@@ -142,120 +143,108 @@ const SURFACES: RoleCardProps[] = [
 export default function CTOArchitecturePage() {
     return (
         <>
-            {/* Hero */}
-            <section className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24">
-                <div className="mx-auto max-w-3xl text-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        For CTO / Architecture
-                    </p>
-                    <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        See where change pressure is compounding{" "}
-                        <span className="text-(--accent-text)">architectural risk</span>
-                    </h1>
-                    <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Align engineering effort with architectural reality. Identify systemic
-                        bottlenecks, key person dependencies, and fragile codebases before they
-                        compromise your delivery velocity.
-                    </p>
-                    <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-                        <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
-                        >
-                            {CTA_LABELS.startForFree}
-                        </Link>
-                        <Link
-                            href="/marketing/pricing"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.seePricing}
-                        </Link>
-                    </div>
+            <header className="mx-auto max-w-3xl px-[min(6vw,1.5rem)] pt-12 pb-12 text-center sm:pt-20">
+                <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
+                    For CTO / Architecture
+                </p>
+                <h1 className="mt-6 font-(--font-display) text-4xl leading-tight text-balance sm:text-5xl lg:text-6xl">
+                    Which changes deserve a{" "}
+                    <span className="text-(--accent-text)">closer review?</span>
+                </h1>
+                <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
+                    Find files with concentrated change and rising complexity. Inspect the pull
+                    requests behind them and compare the timeline with incidents.
+                </p>
+                <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                    <Link
+                        href="#example"
+                        className="rounded-xl bg-(--accent) px-5 py-3 text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
+                    >
+                        {CTA_LABELS.inspectSampleHotspot}
+                    </Link>
+                    <Link
+                        href="/marketing/pricing"
+                        className="rounded-xl border border-(--card-stroke) bg-(--card-70) px-5 py-3 text-sm font-medium transition hover:border-foreground/30"
+                    >
+                        {CTA_LABELS.seePricing}
+                    </Link>
                 </div>
-            </section>
+            </header>
 
-            {/* Primary surfaces */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="text-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Primary surfaces
+            <div className="mx-auto max-w-6xl px-[min(6vw,1.5rem)] pb-16">
+                <section
+                    id="example"
+                    aria-labelledby="example-title"
+                    className="scroll-mt-6 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-[min(6vw,2.5rem)]"
+                >
+                    <p className="text-xs uppercase tracking-[0.15em] text-(--accent-text)">
+                        Sample hotspot · Synthetic data
                     </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Insights mapped to architectural health
+                    <h2
+                        id="example-title"
+                        className="mt-3 font-(--font-display) text-3xl sm:text-4xl"
+                    >
+                        Checkout validation
                     </h2>
-                </div>
+                    <div className="mt-7 grid grid-cols-[repeat(auto-fit,minmax(min(100%,23rem),1fr))] gap-8">
+                        <div>
+                            <h3 className="text-lg font-semibold">What changed?</h3>
+                            <p className="mt-3 leading-relaxed text-(--ink-muted)">
+                                <code className="text-foreground">adapter.ts</code> changed in 6 of
+                                8 releases. PR #312 added a retry path there. PR #318 added a card
+                                check in <code className="text-foreground">validation.ts</code>,
+                                where six new branches appeared over two releases.
+                            </p>
+                            <p className="mt-4 leading-relaxed text-(--ink-muted)">
+                                Payments owns the checkout service. Ask the team to review how
+                                validation handles a second attempt.
+                            </p>
+                        </div>
+                        <div>
+                            <h3 className="text-lg font-semibold">12 May 2026 · UTC</h3>
+                            <ol className="mt-3 divide-y divide-(--card-stroke)">
+                                {[
+                                    ["10:24", "PR #318 merged for ticket SHOP-42."],
+                                    ["10:31", "Build 87 passed its checks."],
+                                    ["10:42", "Build 87 deployed to production."],
+                                    ["10:56", "Incident reported after checkout errors rose."],
+                                ].map(([time, event]) => (
+                                    <li
+                                        key={time}
+                                        className="flex flex-wrap gap-x-5 gap-y-1 py-2 text-sm"
+                                    >
+                                        <time className="font-semibold text-(--accent-text) tabular-nums">
+                                            {time}
+                                        </time>
+                                        <span className="flex-1 basis-48">{event}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        </div>
+                    </div>
+                    <p className="mt-6 rounded-2xl border border-(--accent)/35 bg-(--accent)/10 p-[min(4vw,1.25rem)] leading-relaxed">
+                        <strong>The cause remains open.</strong> The incident followed the
+                        deployment by 14 minutes. Compare failed requests on builds 86 and 87 and
+                        check which customers received the new checkout before attributing the
+                        errors to the release.
+                    </p>
+                </section>
+            </div>
 
-                <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <section className="mx-auto max-w-7xl px-[min(6vw,1.5rem)] pb-16">
+                <h2 className="text-center font-(--font-display) text-3xl sm:text-4xl">
+                    Where to investigate next
+                </h2>
+                <div className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-5">
                     {SURFACES.map((surface) => (
                         <RoleCard key={surface.href} {...surface} />
                     ))}
                 </div>
             </section>
 
-            {/* No surveillance, just signal — canonical section, identical across all buyer pages */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 sm:p-12">
-                    <div className="mx-auto max-w-3xl text-center">
-                        <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                            Our posture
-                        </p>
-                        <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                            No surveillance, just signal
-                        </h2>
-                        <p className="mx-auto mt-4 max-w-2xl text-sm text-(--ink-muted)">
-                            Engineering intelligence without per-seat surveillance pricing — or
-                            per-person scoring. Every metric is a system signal, not a performance
-                            rating. Every insight traces to evidence you can inspect.
-                        </p>
-                    </div>
-
-                    <ul className="mx-auto mt-10 grid max-w-4xl gap-3 sm:grid-cols-2">
-                        {[
-                            {
-                                id: "ns-no-leaderboards",
-                                title: "No leaderboards",
-                                body: "We do not rank people against each other. Ever.",
-                            },
-                            {
-                                id: "ns-team-first",
-                                title: "Team and repo first",
-                                body: "Aggregation defaults to systems, not individuals.",
-                            },
-                            {
-                                id: "ns-reflection-only",
-                                title: "Individual views are reflection-only",
-                                body: "Single-person surfaces exist for self-reflection and coaching — never peer comparison.",
-                            },
-                            {
-                                id: "ns-trends-over-absolutes",
-                                title: "Trends over absolutes",
-                                body: "Direction matters more than point values. We benchmark you against your own baseline.",
-                            },
-                            {
-                                id: "ns-evidence-over-scores",
-                                title: "Evidence over scores",
-                                body: "Every signal links back to the PRs, reviews, commits, and incidents behind it.",
-                            },
-                        ].map((pillar) => (
-                            <li
-                                key={pillar.id}
-                                className="rounded-2xl border border-(--card-stroke) bg-(--card) p-5"
-                            >
-                                <p className="font-(--font-display) text-base">{pillar.title}</p>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {pillar.body}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-
-                    <p className="mx-auto mt-10 max-w-2xl text-center text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                        Learning, not judgment.
-                    </p>
-                </div>
-            </section>
-
-            {/* CTA */}
+            <div className="mx-auto max-w-7xl px-[min(6vw,1.5rem)] pb-16">
+                <NoSurveillanceContract />
+            </div>
             <SelfHostingSection />
         </>
     );

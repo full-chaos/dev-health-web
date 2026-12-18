@@ -128,6 +128,7 @@ export const CTA_LABELS = {
     viewSafeSource: "View safe source",
     /** Export the current report. */
     exportReport: "Export report",
+    inspectSampleHotspot: "Inspect a sample hotspot",
     /** Apply the staged filter selection. */
     applyFilters: "Apply filters",
     /** Reset filters back to defaults. */
