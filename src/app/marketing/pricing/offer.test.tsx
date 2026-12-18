@@ -27,7 +27,9 @@ describe("marketing offers without verified billing units", () => {
         const fetchPlans = vi.fn().mockResolvedValue(Response.json(plans));
         vi.stubGlobal("fetch", fetchPlans);
         render(await PricingPage());
-        expect(screen.getAllByRole("link", { name: "Contact us for pricing" })).toHaveLength(2);
+        expect(screen.getByRole("link", { name: "Contact us for pricing" })).toBeVisible();
+        expect(screen.getByText("Custom pricing")).toBeVisible();
+        expect(screen.getByRole("link", { name: "Contact sales" })).toBeVisible();
         expect(screen.queryByText(/\$12|per contributor/i)).toBeNull();
         expect(screen.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
             "href",
@@ -62,10 +64,12 @@ describe("marketing offers without verified billing units", () => {
                     ),
             );
             render(await PricingPage());
-            const contacts = screen.getAllByRole("link", { name: "Contact us for pricing" });
-            expect(contacts).toHaveLength(2);
-            for (const link of contacts)
-                expect(link).toHaveAttribute("href", "mailto:support@fullchaos.studio");
+            for (const name of ["Contact us for pricing", "Contact sales"]) {
+                expect(screen.getByRole("link", { name })).toHaveAttribute(
+                    "href",
+                    "mailto:support@fullchaos.studio",
+                );
+            }
             expect(screen.queryByText(/\$12|per contributor/i)).toBeNull();
             expect(screen.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
                 "href",

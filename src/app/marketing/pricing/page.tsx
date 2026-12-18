@@ -202,8 +202,9 @@ export default async function PricingPage() {
                 )}
                 <div className="grid items-start gap-5 sm:grid-cols-3">
                     {displayTiers.map((tier) => (
-                        <div
+                        <article
                             key={tier.name}
+                            aria-label={tier.name}
                             className={`rounded-3xl border p-6 transition ${
                                 tier.highlighted
                                     ? "relative border-(--accent) bg-(--card-80) shadow-[0_8px_40px_-12px_rgba(103,80,164,0.3)] sm:-mt-4 sm:p-8"
@@ -227,6 +228,10 @@ export default async function PricingPage() {
                                     </span>
                                     <span className="text-sm text-(--ink-muted)">forever</span>
                                 </div>
+                            ) : tier.name === "Enterprise" ? (
+                                <p className="mt-4 font-(--font-display) text-2xl font-semibold">
+                                    Custom pricing
+                                </p>
                             ) : (
                                 <a
                                     href="mailto:support@fullchaos.studio"
@@ -289,7 +294,7 @@ export default async function PricingPage() {
                                     </Link>
                                 )}
                             </div>
-                        </div>
+                        </article>
                     ))}
                 </div>
             </section>
