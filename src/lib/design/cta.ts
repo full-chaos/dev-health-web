@@ -215,6 +215,7 @@ export const CTA_LABELS = {
     howToConnect: "How to connect",
     /** Open the Plan / Completion Forecast destination (Plan overview). */
     completionForecast: "Completion Forecast",
+    seeSampleForecast: "See a sample forecast",
     /** Recompute the Completion Forecast (page header action). */
     refreshForecast: "Refresh Forecast",
     /** Plan overview destination: the Completion Forecast page. */

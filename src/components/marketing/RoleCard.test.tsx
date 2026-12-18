@@ -13,8 +13,8 @@ describe("Role page examples", () => {
             name: "VP",
             Page: VP,
             paths: [
-                "/operating-review",
                 "/capacity-planning",
+                "/operating-review",
                 "/bottleneck",
                 "/investment",
                 "/quality",

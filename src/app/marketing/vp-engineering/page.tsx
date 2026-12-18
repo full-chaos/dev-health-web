@@ -1,6 +1,8 @@
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
+import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
+import { SampleForecast } from "./SampleForecast";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
@@ -8,37 +10,11 @@ export const metadata = marketingMetadata("/marketing/vp-engineering");
 
 const SURFACES: RoleCardProps[] = [
     {
-        title: "What changed this week?",
-        description:
-            "Review delivery, investment and reliability together before setting priorities.",
-        example:
-            "The checkout team finished eight items this week, down from twelve. Two incident reviews are still open. Check what work shifted before revising the plan.",
-        destination: "Operating Review (preview)",
-        href: "/operating-review",
-        icon: (
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-            >
-                <path d="M3 3v18h18" />
-                <path d="m19 9-5 5-4-4-3 3" />
-            </svg>
-        ),
-    },
-    {
         label: "Completion Forecast",
         title: "Can the backlog fit?",
         description: "Use past throughput and remaining work to explore a completion range.",
         example:
-            "Checkout has twelve items left. At four to six items a week, that suggests two to three weeks. Revisit the estimate if the scope changes.",
+            "With 12 items left, half of the simulations finish by 29 May. Use the later dates to discuss how much uncertainty the release can absorb.",
         destination: "Completion Forecast",
         href: "/capacity-planning",
         icon: (
@@ -56,6 +32,32 @@ const SURFACES: RoleCardProps[] = [
             >
                 <circle cx="12" cy="12" r="10" />
                 <path d="M12 6v6l4 2" />
+            </svg>
+        ),
+    },
+    {
+        title: "What changed this week?",
+        description:
+            "Review delivery, investment and reliability together before setting priorities.",
+        example:
+            "The checkout team finished five items this week. Two incident reviews are still open. Check what work shifted before revising the plan.",
+        destination: "Operating Review (preview)",
+        href: "/operating-review",
+        icon: (
+            <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M3 3v18h18" />
+                <path d="m19 9-5 5-4-4-3 3" />
             </svg>
         ),
     },
@@ -92,7 +94,7 @@ const SURFACES: RoleCardProps[] = [
         title: "How did the work mix shift?",
         description: "Inspect the evidence behind estimated shares of engineering work.",
         example:
-            "Operational / Support grew from 15% to 25% of checkout work. Review the linked support issues before adjusting the roadmap.",
+            "The estimated share of Operational/Support grew from 15% to 25% of checkout work. Review the linked support issues before adjusting the roadmap.",
         destination: "Investment",
         href: "/investment",
         icon: (
@@ -144,116 +146,47 @@ const SURFACES: RoleCardProps[] = [
 export default function VPEngineeringPage() {
     return (
         <>
-            {/* Hero */}
-            <section className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24">
-                <div className="mx-auto max-w-3xl text-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        For VP Engineering
-                    </p>
-                    <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        Where is delivery <span className="text-(--accent-text)">constrained</span>?
-                    </h1>
-                    <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Know where delivery is constrained before it becomes a miss.
-                    </p>
-                    <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-                        <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
-                        >
-                            {CTA_LABELS.startForFree}
-                        </Link>
-                        <Link
-                            href="/marketing/pricing"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.seePricing}
-                        </Link>
-                    </div>
+            <header className="mx-auto max-w-4xl px-[min(6vw,1.5rem)] pt-12 pb-14 text-center sm:pt-16">
+                <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
+                    For VP Engineering
+                </p>
+                <h1 className="mt-5 font-(--font-display) text-4xl leading-tight text-balance sm:text-5xl lg:text-6xl">
+                    What can we finish with the capacity we have?
+                </h1>
+                <p className="mx-auto mt-5 max-w-2xl text-lg text-pretty text-(--ink-muted)">
+                    Use past throughput and the remaining backlog to estimate a completion range.
+                    Inspect where work is waiting before you change the plan.
+                </p>
+                <div className="mt-8 flex flex-wrap justify-center gap-4 text-sm font-medium">
+                    <a
+                        href="#example"
+                        className="rounded-full bg-(--accent) px-[min(6vw,2rem)] py-3 text-(--accent-foreground) hover:opacity-90"
+                    >
+                        {CTA_LABELS.seeSampleForecast}
+                    </a>
+                    <Link
+                        href="/marketing/pricing"
+                        className="rounded-full border border-(--card-stroke) bg-(--card-70) px-[min(6vw,2rem)] py-3 hover:border-foreground/30"
+                    >
+                        {CTA_LABELS.seePricing}
+                    </Link>
                 </div>
-            </section>
-
-            {/* Primary Surfaces */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="text-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Primary Surfaces
-                    </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Map constraints to reality
-                    </h2>
-                </div>
-                <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            </header>
+            <SampleForecast />
+            <section className="mx-auto max-w-7xl px-[min(6vw,1.5rem)] py-16">
+                <h2 className="text-center font-(--font-display) text-3xl text-balance sm:text-4xl">
+                    What should you check before committing?
+                </h2>
+                <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                     {SURFACES.map((surface) => (
                         <RoleCard key={surface.href} {...surface} />
                     ))}
                 </div>
             </section>
 
-            {/* No surveillance, just signal — canonical section, identical across all buyer pages */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 sm:p-12">
-                    <div className="mx-auto max-w-3xl text-center">
-                        <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                            Our posture
-                        </p>
-                        <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                            No surveillance, just signal
-                        </h2>
-                        <p className="mx-auto mt-4 max-w-2xl text-sm text-(--ink-muted)">
-                            Engineering intelligence without per-seat surveillance pricing — or
-                            per-person scoring. Every metric is a system signal, not a performance
-                            rating. Every insight traces to evidence you can inspect.
-                        </p>
-                    </div>
-
-                    <ul className="mx-auto mt-10 grid max-w-4xl gap-3 sm:grid-cols-2">
-                        {[
-                            {
-                                id: "ns-no-leaderboards",
-                                title: "No leaderboards",
-                                body: "We do not rank people against each other. Ever.",
-                            },
-                            {
-                                id: "ns-team-first",
-                                title: "Team and repo first",
-                                body: "Aggregation defaults to systems, not individuals.",
-                            },
-                            {
-                                id: "ns-reflection-only",
-                                title: "Individual views are reflection-only",
-                                body: "Single-person surfaces exist for self-reflection and coaching — never peer comparison.",
-                            },
-                            {
-                                id: "ns-trends-over-absolutes",
-                                title: "Trends over absolutes",
-                                body: "Direction matters more than point values. We benchmark you against your own baseline.",
-                            },
-                            {
-                                id: "ns-evidence-over-scores",
-                                title: "Evidence over scores",
-                                body: "Every signal links back to the PRs, reviews, commits, and incidents behind it.",
-                            },
-                        ].map((pillar) => (
-                            <li
-                                key={pillar.id}
-                                className="rounded-2xl border border-(--card-stroke) bg-(--card) p-5"
-                            >
-                                <p className="font-(--font-display) text-base">{pillar.title}</p>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {pillar.body}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-
-                    <p className="mx-auto mt-10 max-w-2xl text-center text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                        Learning, not judgment.
-                    </p>
-                </div>
-            </section>
-
-            {/* CTA */}
+            <div className="mx-auto max-w-7xl px-[min(6vw,1.5rem)] pb-16">
+                <NoSurveillanceContract />
+            </div>
             <SelfHostingSection />
         </>
     );
