@@ -42,3 +42,22 @@ for (const path of ["/", "/marketing/context-fabric", "/marketing/context-fabric
         }
     });
 }
+
+test("expanded VP examples fit at double text size", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 960 });
+    await page.goto("/marketing/vp-engineering");
+    await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+        return document.fonts.ready;
+    });
+    const summaries = page.locator("main details summary");
+    await expect(summaries).toHaveCount(5);
+    for (const summary of await summaries.all()) await summary.click();
+    const examples = page.locator("main details[open] p");
+    await expect(examples).toHaveCount(5);
+    expect(
+        await examples.evaluateAll((nodes) =>
+            nodes.filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.textContent),
+        ),
+    ).toEqual([]);
+});
