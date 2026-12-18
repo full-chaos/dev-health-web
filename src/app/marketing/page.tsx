@@ -55,7 +55,7 @@ const decisions = [
 
 export default function MarketingHubPage() {
     return (
-        <div className="mx-auto max-w-6xl px-[min(6vw,1.5rem)] pt-10 wrap-anywhere pb-20 sm:pt-16">
+        <div className="mx-auto max-w-6xl px-[min(6vw,1.5rem)] pt-10 pb-20 sm:pt-16">
             <header className="mb-10 text-center">
                 <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">Solutions</p>
                 <h1 className="mt-4 font-(--font-display) text-4xl leading-tight sm:text-5xl">
