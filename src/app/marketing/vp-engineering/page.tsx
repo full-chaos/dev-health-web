@@ -1,13 +1,10 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
-export const metadata: Metadata = {
-    title: "For VP Engineering — Full Chaos Dev Health",
-    description: "Know where delivery is constrained before it becomes a miss.",
-};
+export const metadata = marketingMetadata("/marketing/vp-engineering");
 
 const SURFACES: RoleCardProps[] = [
     {

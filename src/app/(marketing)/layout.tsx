@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import { MarketingShell } from "@/components/marketing/MarketingShell";
 
 /**
@@ -12,36 +12,7 @@ import { MarketingShell } from "@/components/marketing/MarketingShell";
  * orphaned-landing-pages issue (`/vp-engineering`, `/pricing`, etc. all sat
  * at the root with no discoverability).
  */
-const title = "Where is engineering work getting stuck?";
-const previewTitle = title + " | Full Chaos Dev Health";
-const description =
-    "Trace delays from issues to pull requests and deployments. Explore a sample investigation and check the evidence without signing in.";
-
-export const metadata: Metadata = {
-    title,
-    description,
-    openGraph: {
-        title: previewTitle,
-        description,
-        url: "/",
-        type: "website",
-        siteName: "Full Chaos Dev Health",
-        images: [
-            {
-                url: "/opengraph-image.png",
-                width: 1200,
-                height: 630,
-                alt: "Full Chaos Dev Health — Engineering Intelligence",
-            },
-        ],
-    },
-    twitter: {
-        card: "summary_large_image",
-        title: previewTitle,
-        description,
-        images: ["/opengraph-image.png"],
-    },
-};
+export const metadata = marketingMetadata("/");
 
 export default function MarketingHomeLayout({ children }: Readonly<{ children: React.ReactNode }>) {
     return <MarketingShell>{children}</MarketingShell>;

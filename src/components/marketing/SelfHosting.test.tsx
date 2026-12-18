@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { metadata as about } from "@/app/marketing/about/page";
 import Architecture from "@/app/marketing/cto-architecture/page";
 import Managers from "@/app/marketing/engineering-manager/page";
-import { metadata as marketing } from "@/app/marketing/layout";
+import { metadata as marketing } from "@/app/marketing/page";
 import Platform from "@/app/marketing/platform-devex/page";
 import Terms from "@/app/marketing/terms/page";
 import VP from "@/app/marketing/vp-engineering/page";

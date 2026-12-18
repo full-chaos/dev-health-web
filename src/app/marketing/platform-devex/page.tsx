@@ -1,14 +1,11 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
-export const metadata: Metadata = {
-    title: "For Platform / DevEx — Full Chaos Dev Health",
-    description: "Find systemic friction across repos, CI, reviews, and deployments.",
-};
+export const metadata = marketingMetadata("/marketing/platform-devex");
 
 const SURFACES: RoleCardProps[] = [
     {

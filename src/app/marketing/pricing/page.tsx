@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
@@ -6,10 +6,7 @@ import { getSubscription } from "@/lib/billing/actions";
 import { LicenseLink, SELF_HOSTING_GUIDE_URL } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
 
-export const metadata: Metadata = {
-    title: "Pricing — Full Chaos Dev Health",
-    description: "Compare Community, Team and Enterprise plans and hosting options.",
-};
+export const metadata = marketingMetadata("/marketing/pricing");
 
 // The catalog has amounts and intervals but no verified billing unit.
 // Only signed-in Team actions need to know whether the plan exists.

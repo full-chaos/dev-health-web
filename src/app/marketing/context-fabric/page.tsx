@@ -1,28 +1,9 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { AgentSetup } from "./AgentSetup";
 import { CTA_LABELS } from "@/lib/design/cta";
 
-export const metadata: Metadata = {
-    title: "Context Fabric — Full Chaos Dev Health",
-    description:
-        "Give people and agents evidence-backed context about the work, systems, relationships, decisions, and conditions across an engineering organization.",
-    openGraph: {
-        title: "Context Fabric — Give people and agents the context behind the work",
-        description:
-            "Connect engineering evidence so people and agents can understand who, what, why, and how before they decide or act.",
-        type: "website",
-        siteName: "Full Chaos Dev Health",
-        images: [
-            {
-                url: "/opengraph-image.png",
-                width: 1200,
-                height: 630,
-                alt: "Full Chaos Dev Health Context Fabric",
-            },
-        ],
-    },
-};
+export const metadata = marketingMetadata("/marketing/context-fabric");
 
 const CHECKOUT_EVIDENCE = [
     ["09:15", "Issue SHOP-42", "In Progress"],

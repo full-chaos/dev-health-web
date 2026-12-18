@@ -1,14 +1,11 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
-export const metadata: Metadata = {
-    title: "For Engineering Managers — Full Chaos Dev Health",
-    description: "Coach teams with evidence, not rankings.",
-};
+export const metadata = marketingMetadata("/marketing/engineering-manager");
 
 const SURFACES: RoleCardProps[] = [
     {
