@@ -1,11 +1,17 @@
 "use client";
 
-import { useId, useState } from "react";
+import { countPublicStep } from "@/lib/telemetry/public-counters";
+import { useEffect, useId, useState } from "react";
 import { EvidenceFact, EvidenceFactList } from "@/components/evidence/EvidenceFacts";
 
 export function DeliveryInvestigation() {
     const rolloutGroup = useId();
     const [recorded, setRecorded] = useState(true);
+    const [selected, setSelected] = useState(false);
+    useEffect(() => {
+        countPublicStep("sample_rendered");
+        if (selected) countPublicStep("evidence_viewed");
+    }, [selected, recorded]);
     return (
         <section
             aria-label="Checkout investigation"
@@ -51,7 +57,10 @@ export function DeliveryInvestigation() {
                                     name={rolloutGroup}
                                     className="accent-(--accent-2)"
                                     checked={recorded === available}
-                                    onChange={() => setRecorded(available)}
+                                    onChange={() => {
+                                        setRecorded(available);
+                                        setSelected(true);
+                                    }}
                                 />
                                 {label}
                             </label>

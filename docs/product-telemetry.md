@@ -12,9 +12,26 @@ Full Chaos Dev Health respects your privacy. Product telemetry is designed to be
 - **Environment Flag:** The `NEXT_PUBLIC_TELEMETRY_ENABLED` environment variable can be used to disable telemetry globally for a deployment.
 - **Bounded values:** every string in an event payload is a short id: letters, digits and `_ . / : [ ] -` only, at most 128 characters, no UUID and no unbroken run of 24 or more letters or digits. A number must be finite and a key must be a plain identifier. A payload value that is not a bounded string, a finite number, a boolean or `null` (for example `undefined` or an object) is outside the bounds too. An event with a value outside the bounds is not sent; the browser console notes the event name and the key, never the value. The same bounds apply to the route pattern of the event envelope (out of bounds becomes `null`).
 
+## Public journey counters
+
+Public pages use a separate, first-party counter. Each request is a bodyless POST to `/marketing/events` with one fixed `X-Marketing-Step` value. The browser omits credentials and the referrer. The counter records no identity, route, URL, query, free text or session key. It respects the controls above and Global Privacy Control. Blocked browser storage disables counting. A tab stores only the set of steps and last activity time in session storage. The next action after 30 idle minutes starts a new set.
+
+| Step                                                         | Count once per tab session                                                          |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `sample_shown`                                               | A link to the example enters the viewport or is activated.                          |
+| `sample_opened`, `sample_direct`                             | First render of the example after exposure or without prior exposure, respectively. |
+| `evidence_viewed`                                            | A changed rollout selection renders its answer.                                     |
+| `community_shown`, `team_shown`, `enterprise_shown`          | The corresponding actionable plan link enters the viewport or is activated.         |
+| `community_selected`, `team_selected`, `enterprise_selected` | The visitor activates that plan link. Subscription management is excluded.          |
+| `guide_outbound`                                             | A visitor activates the installation guide link, including from the Community card. |
+
+Sum `count` by `step` on structured web logs with message `marketing_step`. Compare 28 complete UTC days before deployment with 28 complete days after rollout. Divide opens after exposure by sample exposures, evidence views by both kinds of opens combined, and each plan selection by its own exposures. Report counts alongside ratios. Browser loss, tab boundaries, disabled logging, opt-outs, bots and the per-process limit of 120 accepted requests per step per UTC minute can skew counts. A missing baseline is unavailable. These counters cannot establish unique visitors or conversions.
+
+Only documentation-side counts can establish guide renders. Do not join visitors across domains. Billing must verify distinct eligible organizations attempting checkout and first trial starts within seven days. Sync must verify first completed parent source work within seven days for trials without earlier success. Exclude partial, failed, canceled and zero-work runs. Allow the full follow-up period. The current checkout response, subscription snapshot and setup flag cannot establish these cohorts. Report both rates as unavailable until verified server aggregates exist.
+
 ## Event Catalog
 
-All events include a common envelope with the following fields:
+In-app events include a common envelope with the following fields:
 
 | Field             | Type                 | Description                                                                                                                                                                           |
 | ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

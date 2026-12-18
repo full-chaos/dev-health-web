@@ -91,6 +91,7 @@ export const APP_ROUTES: readonly string[] = [
     "/marketing/context-fabric/use-cases",
     "/marketing/cto-architecture",
     "/marketing/engineering-manager",
+    "/marketing/events",
     "/marketing/platform-devex",
     "/marketing/pricing",
     "/marketing/privacy",

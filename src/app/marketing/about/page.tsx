@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import Link from "next/link";
 
 import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
@@ -40,12 +41,13 @@ export default function AboutPage() {
                         deployment, then see how the answer changes when rollout records are
                         missing.
                     </p>
-                    <Link
+                    <PublicAction
+                        action="sample"
                         href="/marketing/context-fabric/use-cases#investigation"
                         className="mt-6 inline-block rounded-full bg-(--accent) px-5 py-3 text-center text-sm font-semibold text-(--accent-foreground) hover:opacity-90"
                     >
                         {CTA_LABELS.seeSampleInvestigation}
-                    </Link>
+                    </PublicAction>
                 </div>
             </section>
 
@@ -65,9 +67,14 @@ export default function AboutPage() {
                             {CTA_LABELS.sourceOnGitHub}
                         </a>
                         <LicenseLink />
-                        <a href={SELF_HOSTING_GUIDE_URL} className={resourceLink}>
+                        <PublicAction
+                            native
+                            action="guide"
+                            href={SELF_HOSTING_GUIDE_URL}
+                            className={resourceLink}
+                        >
                             {CTA_LABELS.selfHostingGuide}
-                        </a>
+                        </PublicAction>
                     </div>
                 </section>
                 <section>

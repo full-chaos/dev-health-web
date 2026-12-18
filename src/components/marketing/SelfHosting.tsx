@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const SELF_HOSTING_GUIDE_URL = "https://docs.fullchaos.dev/operate/install/";
@@ -47,12 +48,14 @@ export function SelfHostingSection({ showSalesContact = false }: { showSalesCont
                     before you install. You can open the guide without a hosted account.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
-                    <a
+                    <PublicAction
+                        native
+                        action="guide"
                         href={SELF_HOSTING_GUIDE_URL}
                         className="rounded-xl bg-(--accent) px-5 py-3 text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
                     >
                         {CTA_LABELS.selfHostingGuide}
-                    </a>
+                    </PublicAction>
                     <LicenseLink />
                     {showSalesContact && (
                         <a

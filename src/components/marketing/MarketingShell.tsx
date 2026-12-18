@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import Image from "next/image";
 import Link from "next/link";
 import fcLogo from "@/assets/fc-logo.svg";
@@ -125,14 +126,20 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                                 {links.map((link) => (
                                     <li key={link.label}>
                                         {link.external ? (
-                                            <a
+                                            <PublicAction
+                                                native
+                                                action={
+                                                    link.href === SELF_HOSTING_GUIDE_URL
+                                                        ? "guide"
+                                                        : undefined
+                                                }
                                                 href={link.href}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="text-sm text-(--ink-muted) transition hover:text-foreground"
                                             >
                                                 {link.label}
-                                            </a>
+                                            </PublicAction>
                                         ) : (
                                             <Link
                                                 href={link.href}

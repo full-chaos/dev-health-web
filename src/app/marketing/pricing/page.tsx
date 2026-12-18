@@ -1,7 +1,7 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import { formatNumber } from "@/lib/formatters";
 import { publicPlans, type PlanDefaults } from "./public-plans";
 import { marketingMetadata } from "@/lib/marketing-metadata";
-import Link from "next/link";
 import { TRIAL_CHECKOUT, withTrial } from "@/lib/onboarding/routing";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
@@ -345,7 +345,16 @@ export default async function PricingPage() {
                                     </p>
                                 )}
                                 {tier.action && (
-                                    <Link
+                                    <PublicAction
+                                        action={
+                                            tier.name === "Community"
+                                                ? "community"
+                                                : tier.name === "Enterprise"
+                                                  ? "enterprise"
+                                                  : tier.action.label === CTA_LABELS.tryHostedTeam
+                                                    ? "team"
+                                                    : undefined
+                                        }
                                         prefetch={false}
                                         href={tier.action.href}
                                         className={`block rounded-full px-3 py-3 text-center text-sm font-medium transition ${
@@ -355,7 +364,7 @@ export default async function PricingPage() {
                                         }`}
                                     >
                                         {tier.action.label}
-                                    </Link>
+                                    </PublicAction>
                                 )}
                             </div>
                         </article>

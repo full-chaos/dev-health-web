@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { CTA_LABELS } from "@/lib/design/cta";
@@ -77,12 +78,13 @@ export default function MarketingHubPage() {
                     you can tell customers. The example uses synthetic data.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-4 text-sm font-semibold text-(--accent-text)">
-                    <Link
+                    <PublicAction
+                        action="sample"
                         href="/marketing/context-fabric/use-cases#investigation"
                         className="rounded-xl bg-(--accent-2) px-5 py-3 text-background hover:opacity-90"
                     >
                         {CTA_LABELS.sampleInvestigation}
-                    </Link>
+                    </PublicAction>
                     <Link href="/marketing/context-fabric" className="hover:underline">
                         {CTA_LABELS.openContextFabricOverview}
                     </Link>
