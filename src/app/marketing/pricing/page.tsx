@@ -15,10 +15,13 @@ export const metadata = marketingMetadata("/marketing/pricing");
 // Account-specific billing reads stay separate from this shared cache.
 async function readCatalog() {
     try {
-        const response = await fetch(`${getBackendUrl()}/api/v1/billing/plans`, {
-            signal: AbortSignal.timeout(5_000),
-            next: { revalidate: 300 },
-        });
+        const response = await fetch(
+            `${getBackendUrl()}/api/v1/billing/plans?include_defaults=true`,
+            {
+                signal: AbortSignal.timeout(5_000),
+                next: { revalidate: 300 },
+            },
+        );
         if (response.ok) return publicPlans(await response.json());
     } catch {
         // Local evaluation and older installations can lack a billing endpoint.

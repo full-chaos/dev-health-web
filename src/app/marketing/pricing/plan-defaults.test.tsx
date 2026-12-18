@@ -87,6 +87,9 @@ it("uses only active public tier settings and preserves zero and uncapped values
     vi.stubGlobal("fetch", read);
     render(await PricingPage());
     expect(read).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls[0][0]).toBe(
+        "https://api.example.invalid/api/v1/billing/plans?include_defaults=true",
+    );
     expect(read.mock.calls[0][1]).not.toHaveProperty("headers");
     expect(values("Repositories")).toEqual(["0", "0", "No default cap"]);
     expect(values("User accounts")).toEqual(["1", "No default cap", "No default cap"]);
