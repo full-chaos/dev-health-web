@@ -163,6 +163,8 @@ export const CTA_LABELS = {
     clearContext: "Clear context",
     clearTheme: "Clear theme",
     allThemes: "All themes",
+    seeRoleExample: "See example",
+    signInToOpen: "Sign in to open",
     openWorkGraph: "Open Work Graph",
     /** Open the Investment view (allocation tab from the Diagnose overview). */
     openInvestment: "Open Investment",

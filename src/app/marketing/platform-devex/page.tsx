@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -7,18 +8,14 @@ export const metadata: Metadata = {
     description: "Find systemic friction across repos, CI, reviews, and deployments.",
 };
 
-const SURFACES: Array<{
-    label: string;
-    title: string;
-    description: string;
-    href: string;
-    icon: React.ReactElement;
-    comingSoon?: boolean;
-}> = [
+const SURFACES: RoleCardProps[] = [
     {
         label: "CI/CD + TestOps",
-        title: "CI/CD + TestOps",
-        description: "Find systemic friction across repos, CI, reviews, and deployments.",
+        title: "Did the pipeline slow down?",
+        description: "Compare a slow run with earlier runs of the same job.",
+        example:
+            "Checkout tests took 18 minutes on Monday and 7 on Tuesday. Compare retries and queue time before changing the test suite.",
+        destination: "TestOps",
         href: "/testops",
         icon: (
             <svg
@@ -39,9 +36,11 @@ const SURFACES: Array<{
     },
     {
         label: "Review Load",
-        title: "Review Load",
-        description:
-            "Identify bottlenecks in PR reviews and systemic latency in the code review process.",
+        title: "Where is review demand growing?",
+        description: "Check AI-attributed review activity alongside the rest of the queue.",
+        example:
+            "Four of ten checkout changes waiting for review carry AI attribution. Compare their size and wait times before changing the review process.",
+        destination: "Review Load",
         href: "/ai/review-load",
         icon: (
             <svg
@@ -62,9 +61,12 @@ const SURFACES: Array<{
     },
     {
         label: "Work Graph",
-        title: "Work Graph",
-        description: "Map the dependencies and connections between teams, repos, and issues.",
-        href: "/work",
+        title: "Which changes belong together?",
+        description: "Follow links from a work item to its pull requests.",
+        example:
+            "Checkout issue SHOP-42 links to pull request #318. Open the link evidence before including a second change that mentions checkout.",
+        destination: "Work Graph",
+        href: "/diagnose/work-graph",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -88,9 +90,12 @@ const SURFACES: Array<{
     },
     {
         label: "Hotspots",
-        title: "Hotspots",
-        description: "Discover complex files with high churn that slow down feature delivery.",
-        href: "/code",
+        title: "Which files keep changing?",
+        description: "Trace frequent changes to the pull requests behind them.",
+        example:
+            "Seven checkout pull requests touched the same test helper this month. Inspect the edits for repeated setup work.",
+        destination: "Hotspots",
+        href: "/complexity?tab=hotspots",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -111,8 +116,11 @@ const SURFACES: Array<{
     },
     {
         label: "Data Health",
-        title: "Connector / Data Health",
-        description: "Monitor the reliability of data from Jira, GitHub, and GitLab connectors.",
+        title: "Can we trust this week’s trend?",
+        description: "Check the freshness of code and issue sources before comparing periods.",
+        example:
+            "The last code sync was today, but the issue sync stopped on Monday. Refresh the missing days before interpreting a drop in completed work.",
+        destination: "Data Confidence",
         href: "/data-health",
         icon: (
             <svg
@@ -172,53 +180,9 @@ export default function PlatformDevexPage() {
             {/* Primary Surfaces */}
             <section className="mx-auto max-w-7xl px-6 pb-24">
                 <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {SURFACES.map((surface) => {
-                        const cardInner = (
-                            <>
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex size-9 items-center justify-center rounded-xl bg-(--accent)/10 text-(--accent-text)">
-                                            {surface.icon}
-                                        </div>
-                                        <p className="text-label-caps uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            {surface.label}
-                                        </p>
-                                    </div>
-                                    {surface.comingSoon && (
-                                        <span className="rounded-full border border-(--card-stroke) bg-(--card) px-2 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            Coming soon
-                                        </span>
-                                    )}
-                                </div>
-                                <h3 className="mt-4 font-(--font-display) text-lg">
-                                    {surface.title}
-                                </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {surface.description}
-                                </p>
-                            </>
-                        );
-                        if (surface.comingSoon) {
-                            return (
-                                <div
-                                    key={surface.label}
-                                    className="block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 opacity-90"
-                                    aria-disabled="true"
-                                >
-                                    {cardInner}
-                                </div>
-                            );
-                        }
-                        return (
-                            <Link
-                                key={surface.label}
-                                href={surface.href}
-                                className="group block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1"
-                            >
-                                {cardInner}
-                            </Link>
-                        );
-                    })}
+                    {SURFACES.map((surface) => (
+                        <RoleCard key={surface.href} {...surface} />
+                    ))}
                 </div>
             </section>
 

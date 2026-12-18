@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 import Link from "next/link";
+import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -8,21 +8,14 @@ export const metadata: Metadata = {
     description: "Coach teams with evidence, not rankings.",
 };
 
-type FeatureConfig = {
-    label: string;
-    title: string;
-    description: string;
-    href: string;
-    comingSoon?: boolean;
-    icon: ReactNode;
-};
-
-const FEATURES: FeatureConfig[] = [
+const SURFACES: RoleCardProps[] = [
     {
         label: "Team Flow",
-        title: "Visualize delivery pace",
-        description:
-            "Measure throughput and cycle time to keep the team unblocked and delivering consistently.",
+        title: "How long does work take?",
+        description: "Compare the team’s cycle time and throughput over similar periods.",
+        example:
+            "Checkout shipped eight items in each of the last two weeks. Median cycle time rose from two days to four. Ask where work waited.",
+        destination: "Flow",
         href: "/team-flow",
         icon: (
             <svg
@@ -43,9 +36,11 @@ const FEATURES: FeatureConfig[] = [
     },
     {
         label: "WIP & Review",
-        title: "Eliminate bottlenecks",
-        description:
-            "Spot WIP saturation and review latency before they turn into major coordination debt.",
+        title: "Which reviews need help?",
+        description: "Look for older requests before the team starts more work.",
+        example:
+            "Three checkout requests have waited two days for a first review. Try a review rotation and check the queue again next week.",
+        destination: "Bottlenecks",
         href: "/bottleneck",
         icon: (
             <svg
@@ -67,9 +62,11 @@ const FEATURES: FeatureConfig[] = [
     },
     {
         label: "Reflection",
-        title: "Single-person reflection",
-        description:
-            "Single-person views are strictly for private reflection, not peer ranking or surveillance.",
+        title: "Reflect on a week of work",
+        description: "Use a single-person view for reflection or a coaching conversation.",
+        example:
+            "I switched between four projects on Tuesday. Which handoffs could I group together to protect time for checkout work?",
+        destination: "People",
         href: "/people",
         icon: (
             <svg
@@ -92,9 +89,11 @@ const FEATURES: FeatureConfig[] = [
     },
     {
         label: "Sustainability",
-        title: "Protect your people",
-        description:
-            "Intervene early on burnout signals like after-hours work and weekend commit patterns.",
+        title: "Discuss after-hours work",
+        description: "Use changes in working patterns to start a conversation with the team.",
+        example:
+            "Checkout had more weekend activity during a release. Ask about on-call coverage and planned release windows before drawing conclusions.",
+        destination: "Cognitive Load",
         href: "/cognitive-load",
         icon: (
             <svg
@@ -115,9 +114,11 @@ const FEATURES: FeatureConfig[] = [
     },
     {
         label: "Recommendations",
-        title: "Evidence-backed playbooks",
-        description:
-            "Manager coaching playbooks generated from actual investment data to support strategic conversations.",
+        title: "Choose a small experiment",
+        description: "Inspect the evidence for a suggested improvement and agree on a follow-up.",
+        example:
+            "Checkout review wait rose for two weeks. Try a daily review slot for one week and compare wait times at the next retrospective.",
+        destination: "Opportunities",
         href: "/opportunities",
         icon: (
             <svg
@@ -188,53 +189,9 @@ export default function EngineeringManagerPage() {
                 </div>
 
                 <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {FEATURES.map((feature) => {
-                        const cardInner = (
-                            <>
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex size-9 items-center justify-center rounded-xl bg-(--accent)/10 text-(--accent-text)">
-                                            {feature.icon}
-                                        </div>
-                                        <p className="text-label-caps uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            {feature.label}
-                                        </p>
-                                    </div>
-                                    {feature.comingSoon && (
-                                        <span className="rounded-full border border-(--card-stroke) bg-(--card) px-2 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            Coming soon
-                                        </span>
-                                    )}
-                                </div>
-                                <h3 className="mt-4 font-(--font-display) text-lg group-hover:text-(--accent-text) transition-colors">
-                                    {feature.title}
-                                </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {feature.description}
-                                </p>
-                            </>
-                        );
-                        if (feature.comingSoon) {
-                            return (
-                                <div
-                                    key={feature.label}
-                                    className="block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 opacity-90"
-                                    aria-disabled="true"
-                                >
-                                    {cardInner}
-                                </div>
-                            );
-                        }
-                        return (
-                            <Link
-                                key={feature.label}
-                                href={feature.href}
-                                className="group block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1 hover:border-(--accent)/50"
-                            >
-                                {cardInner}
-                            </Link>
-                        );
-                    })}
+                    {SURFACES.map((surface) => (
+                        <RoleCard key={surface.href} {...surface} />
+                    ))}
                 </div>
             </section>
 
