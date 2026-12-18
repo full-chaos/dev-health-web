@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { within } from "@testing-library/react";
 import { render, screen } from "@/test/utils";
 
 import PricingPage from "./page";
@@ -36,7 +37,11 @@ describe("marketing offers without verified billing units", () => {
             "/auth/signup?plan=team&trial=true",
         );
         expect(screen.queryByText(/forever/i)).toBeNull();
-        expect(screen.getByRole("link", { name: "License" })).toHaveAttribute(
+        expect(
+            within(screen.getByRole("article", { name: "Community" })).getByRole("link", {
+                name: "License",
+            }),
+        ).toHaveAttribute(
             "href",
             "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
         );
