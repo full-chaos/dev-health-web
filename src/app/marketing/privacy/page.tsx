@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { CTA_LABELS } from "@/lib/design/cta";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import { LegalDocument, type LegalSection } from "@/components/shared/LegalDocument";
 
@@ -18,22 +20,33 @@ const sections: LegalSection[] = [
         ],
         items: [
             "Account and profile details, such as your name, work email address, password hash, organization name, and billing or subscription contacts.",
-            "Workspace and integration data, including repository names, pull requests, commits, work-item metadata, deployment events, and related operational analytics imported from tools you connect.",
+            "Workspace and integration data, including repository names, pull requests, reviews, commits, work-item metadata and descriptions, deployment events, and related operational analytics imported from tools you connect.",
             "Product usage and diagnostic data, such as browser type, device identifiers, normalized route patterns, feature usage, filter counts, chart actions, session duration, timestamps, logs, error digests, and performance telemetry.",
             "Communications you send to us, including support requests, feedback, and sales or partnership inquiries.",
         ],
     },
     {
+        title: "Connected tools and repository data",
+        paragraphs: [
+            "We use records from connected tools to link work items to code changes and report on engineering activity. The information available depends on the permissions you grant and the sync options your organization selects.",
+            "When enabled, Files sync for GitHub or GitLab can store eligible file contents, including source code. For local Git analysis, blame can store lines of text from the working tree along with file paths, commit references and author information.",
+            "You can review or revoke access with the provider. Disconnecting a tool does not by itself erase records already imported.",
+        ],
+    },
+    {
         title: "Product telemetry",
         paragraphs: [
-            "We use first-party product telemetry to understand how our features are used and to improve the user experience. This data appears to lean toward aggregate patterns rather than individual tracking.",
-            "Our telemetry system is designed with privacy in mind and explicitly excludes sensitive information. We do not collect:",
+            "We use first-party product events to count feature use and understand how people navigate Dev Health. In the app, events can include a timestamp, a page pattern, a feature identifier, counts and a session identifier.",
+            "In-app events can use a pseudonymous user identifier to link activity across visits. The app may generate the identifier or derive it by hashing a user ID. Events can also include a hashed organization ID. After a social signup, the browser can store a marker based on a hashed user ID in local storage and a first-party cookie to avoid counting the signup twice.",
+            "Product telemetry events exclude names, email addresses, raw user and organization IDs, raw URLs, query strings, free-form text, source code, stack traces and detailed error messages. These exclusions apply to the event fields only. Account records, connected tools, support messages, operational logs and conversations serve separate purposes.",
+            "To turn off product telemetry in this browser, open Settings, choose Preferences and set Product telemetry to Disabled. The preference is stored locally. The app also respects the browser’s Do Not Track signal. Operators can disable product telemetry for a deployment.",
         ],
-        items: [
-            "Personal identifiers such as names, email addresses, or raw user IDs.",
-            "Raw URLs, query strings, or search parameters that might contain sensitive data.",
-            "Free-form text entered into the application, such as issue titles, PR descriptions, or comments.",
-            "Source code, stack traces, or detailed error messages.",
+    },
+    {
+        title: "Optional AI and agents",
+        paragraphs: [
+            "When you use an AI investigation, Dev Health may send your question, earlier messages, the requested scope and relevant facts to the configured model provider. Those facts can include relationships between work items and information about source coverage. The model uses this context to interpret the question and help explain the evidence.",
+            "Chat and agent access have separate permissions. An authorized agent can receive investigation results and supporting evidence. Your organization’s settings determine which AI features and model providers are available. Ask your administrator about these settings before sharing sensitive information.",
         ],
     },
     {
@@ -66,6 +79,7 @@ const sections: LegalSection[] = [
         paragraphs: [
             "We retain information for as long as needed to provide the service, honor contractual commitments, resolve disputes, enforce our agreements, and satisfy legal or accounting requirements.",
             "Retention periods vary depending on the type of data, your subscription status, the settings available in your workspace, and whether we are required to preserve information for security or compliance reasons.",
+            "Conversation history, agent activity and operational records can have different retention periods. Where chat history is available, you can delete a conversation from History. Contact us about retention or removal of related records.",
         ],
     },
     {
@@ -104,12 +118,22 @@ const sections: LegalSection[] = [
 
 export default function PrivacyPage() {
     return (
-        <LegalDocument
-            eyebrow="Legal"
-            title="Privacy Policy"
-            summary="How Full Chaos Dev Health collects, uses, shares, and safeguards information for our website and hosted service."
-            lastUpdated="May 25, 2026"
-            sections={sections}
-        />
+        <>
+            <LegalDocument
+                eyebrow="Legal"
+                title="Privacy Policy"
+                summary="How Full Chaos Dev Health collects, uses, shares, and safeguards information for our website and hosted service."
+                lastUpdated="December 18, 2026"
+                sections={sections}
+            />
+            <div className="mx-auto -mt-12 flex max-w-4xl flex-wrap gap-x-6 gap-y-4 px-6 pb-20 text-sm font-semibold text-(--accent-2)">
+                <Link href="/marketing/security" className="underline underline-offset-4">
+                    {CTA_LABELS.securityAndDataHandling}
+                </Link>
+                <a href="mailto:support@fullchaos.studio" className="underline underline-offset-4">
+                    {CTA_LABELS.contactTheTeam}
+                </a>
+            </div>
+        </>
     );
 }
