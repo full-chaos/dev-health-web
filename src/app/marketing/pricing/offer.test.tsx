@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { render, screen } from "@/test/utils";
 import PricingPage from "./page";
@@ -19,9 +19,12 @@ const paidPlan = {
 const admin = { user: { org_id: "test-org", role: "admin" } };
 const support = "mailto:support@fullchaos.studio";
 
-beforeEach(() => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([paidPlan])));
-});
+async function renderPricing(response = Response.json([paidPlan])) {
+    const catalog = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal("fetch", catalog);
+    render(await PricingPage());
+    return catalog;
+}
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -30,9 +33,7 @@ afterEach(() => {
 
 describe("public plan actions", () => {
     it("uses only public billing data for signed-out visitors", async () => {
-        const catalog = vi.fn().mockResolvedValue(Response.json([paidPlan]));
-        vi.stubGlobal("fetch", catalog);
-        render(await PricingPage());
+        const catalog = await renderPricing();
         expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
             "href",
             "/auth/signup?plan=team&trial=true",
@@ -66,7 +67,7 @@ describe("public plan actions", () => {
     });
     it("continues onboarding without reading a subscription when the workspace is missing", async () => {
         session.mockResolvedValue({ user: { needs_onboarding: true } });
-        render(await PricingPage());
+        await renderPricing();
         expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
             "href",
             "/auth/onboard?plan=team&trial=true",
@@ -76,7 +77,7 @@ describe("public plan actions", () => {
 
     it("avoids checkout when no workspace is selected during impersonation", async () => {
         session.mockResolvedValue({ user: { is_impersonating: true, is_superuser: true } });
-        render(await PricingPage());
+        await renderPricing();
         expect(
             screen.queryByRole("link", { name: /Try hosted Team|Manage subscription/ }),
         ).toBeNull();
@@ -86,8 +87,7 @@ describe("public plan actions", () => {
     it("offers checkout to a Community admin only with an active Team offer", async () => {
         session.mockResolvedValue(admin);
         subscription.mockResolvedValue({ data: null });
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([paidPlan])));
-        render(await PricingPage());
+        await renderPricing();
         expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
             "href",
             "/auth/trial-checkout?plan=team&trial=true",
@@ -105,15 +105,7 @@ describe("public plan actions", () => {
         async (_, plans) => {
             session.mockResolvedValue(admin);
             subscription.mockResolvedValue({ data: null });
-            vi.stubGlobal(
-                "fetch",
-                vi
-                    .fn()
-                    .mockResolvedValue(
-                        plans ? Response.json(plans) : new Response(null, { status: 503 }),
-                    ),
-            );
-            render(await PricingPage());
+            await renderPricing(plans ? Response.json(plans) : new Response(null, { status: 503 }));
             expect(screen.queryByRole("link", { name: "Try hosted Team" })).toBeNull();
             expect(screen.getByText(/cannot verify trial availability/i)).toBeVisible();
             expect(screen.getByRole("link", { name: "Contact us for pricing" })).toHaveAttribute(
@@ -127,9 +119,7 @@ describe("public plan actions", () => {
         async (status) => {
             session.mockResolvedValue(admin);
             subscription.mockResolvedValue({ data: { status, trial_end: "invalid" } });
-            const catalog = vi.fn().mockResolvedValue(Response.json([paidPlan]));
-            vi.stubGlobal("fetch", catalog);
-            render(await PricingPage());
+            const catalog = await renderPricing(new Response(null, { status: 503 }));
             expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
                 "href",
                 "/org/admin/settings",
@@ -143,12 +133,12 @@ describe("public plan actions", () => {
         subscription.mockResolvedValue({
             data: { status: "trialing", trial_end: "2035-01-01T23:30:00-08:00" },
         });
-        render(await PricingPage());
+        await renderPricing();
         expect(screen.getByText(/January 2, 2035 .*UTC/)).toBeVisible();
     });
     it("preserves Team intent if an organization still needs onboarding", async () => {
         session.mockResolvedValue({ user: { ...admin.user, needs_onboarding: true } });
-        render(await PricingPage());
+        await renderPricing();
         expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
             "href",
             "/auth/onboard?plan=team&trial=true",
@@ -158,7 +148,7 @@ describe("public plan actions", () => {
     it("does not treat a failed subscription read as Community", async () => {
         session.mockResolvedValue(admin);
         subscription.mockResolvedValue({ error: "private details" });
-        render(await PricingPage());
+        await renderPricing();
         expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
             "href",
             "/org/admin/settings",
@@ -169,7 +159,7 @@ describe("public plan actions", () => {
         "does not suggest a billing action to a restricted viewer",
         async (user) => {
             session.mockResolvedValue({ user: { org_id: "example", ...user } });
-            render(await PricingPage());
+            await renderPricing();
             expect(
                 screen.queryByRole("link", { name: /Try hosted Team|Manage subscription/ }),
             ).toBeNull();
