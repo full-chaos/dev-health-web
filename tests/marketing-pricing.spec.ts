@@ -120,15 +120,20 @@ test.describe("Pricing page", () => {
         await expect(startTrial).toHaveAttribute("href", "/auth/signup?plan=team&trial=true");
     });
 
-    test("bottom CTA section is visible", async ({ page }) => {
+    test("bottom CTA section offers signup and a sales contact", async ({ page }) => {
         await page.goto("/marketing/pricing");
-        await expect(
-            page.getByRole("heading", { name: /ready to put engineering intelligence to work/i }),
-        ).toBeVisible();
-        await expect(
-            page.getByRole("link", { name: "Get started", exact: true }).last(),
-        ).toBeVisible();
-        await expect(page.getByRole("link", { name: /talk to sales/i })).toBeVisible();
+        const heading = page.getByRole("heading", {
+            name: "Ready to put engineering intelligence to work?",
+            exact: true,
+        });
+        const section = page.locator("main section").filter({ has: heading });
+        await expect(heading).toBeVisible();
+        const signup = section.getByRole("link", { name: "Get started", exact: true });
+        const sales = section.getByRole("link", { name: "Talk to sales", exact: true });
+        await expect(signup).toBeVisible();
+        await expect(signup).toHaveAttribute("href", "/auth/signup");
+        await expect(sales).toBeVisible();
+        await expect(sales).toHaveAttribute("href", "mailto:support@fullchaos.studio");
     });
 
     test("navigating from landing to pricing works", async ({ page }) => {
