@@ -36,9 +36,7 @@ describe("CTA registry (Part D)", () => {
             pricing: "Pricing",
             getStarted: "Get started",
             startForFree: "Start for free",
-            viewOnGitHub: "View on GitHub",
-            getStartedFree: "Get started free",
-            starOnGitHub: "Star on GitHub",
+            connectAgentViaMcp: "Connect your agent via MCP",
             seePricing: "See pricing",
             talkToSales: "Talk to sales",
             stopImpersonating: "Stop Impersonating",
@@ -75,6 +73,12 @@ describe("CTA registry (Part D)", () => {
             manageEntitlements: "Manage Entitlements",
             clearThemeScope: "Clear theme scope",
         });
+    });
+
+    it("uses a single label for hosted MCP setup", () => {
+        expect(CTA_LABEL_VALUES.filter((label) => label === CTA_LABELS.connectAgentViaMcp)).toEqual(
+            ["Connect your agent via MCP"],
+        );
     });
 
     it("does not retain the retired drift labels", () => {

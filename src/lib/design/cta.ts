@@ -392,8 +392,6 @@ export const CTA_LABELS = {
     goToValidate: "Validate",
     /** Inline link to the runner setup examples from the empty batch-list state (CHAOS-2714). */
     goToCiJob: "CI job",
-    /** Marketing link to the customer doc explaining Ask Dev / Context Fabric (CHAOS-3215). */
-    viewAskDevDocs: "Learn more",
     confirmMapping: "Confirm Mapping",
     mapIdentity: "Map identity",
     deleteUser: "Delete User",
@@ -425,9 +423,6 @@ export const CTA_LABELS = {
     comparePlans: "Compare plans",
     exploreSolutions: "Explore solutions",
     startForFree: "Start for free",
-    viewOnGitHub: "View on GitHub",
-    getStartedFree: "Get started free",
-    starOnGitHub: "Star on GitHub",
     seePricing: "See pricing",
     talkToSales: "Talk to sales",
     stopImpersonating: "Stop Impersonating",
@@ -484,7 +479,6 @@ export const CTA_LABELS = {
     exploreReviewQueue: "Explore the review queue",
     exploreChangeRisk: "Explore change risk",
     sampleInvestigation: "See the sample investigation",
-    openHostedMcpGuide: "Connect your agent via MCP",
     exploreContextFabricUseCases: "Explore use cases",
     openContextFabricOverview: "Context Fabric overview",
     seeContextFabricInAction: "See Context Fabric in action",
