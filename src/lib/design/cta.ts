@@ -124,6 +124,7 @@ export const CTA_LABELS = {
     browseArtifacts: "Browse artifacts",
     /** Open a single artifact (flame diagram, PR, deployment, …). */
     openArtifact: "Open artifact",
+    traceSlowChange: "Trace a slow change",
     /** Open the server-approved provenance URI for a sanitized evidence record. */
     viewSafeSource: "View safe source",
     /** Export the current report. */
