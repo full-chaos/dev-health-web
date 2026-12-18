@@ -129,6 +129,10 @@ export const CTA_LABELS = {
     viewSafeSource: "View safe source",
     /** Export the current report. */
     exportReport: "Export report",
+    evaluateLocally: "Evaluate locally",
+    installForProduction: "Install for production",
+    createFirstAdmin: "Create the first admin",
+    verifyFirstSync: "Verify the first sync",
     inspectSampleHotspot: "Inspect a sample hotspot",
     /** Apply the staged filter selection. */
     applyFilters: "Apply filters",

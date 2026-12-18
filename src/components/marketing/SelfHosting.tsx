@@ -27,26 +27,84 @@ export function SelfHostingBadge() {
     );
 }
 
-export function SelfHostingSection() {
+const guideLink = "font-semibold text-(--accent-2) underline underline-offset-4";
+
+export function SelfHostingSection({ showSalesContact = false }: { showSalesContact?: boolean }) {
     return (
-        <section className="mx-auto max-w-7xl px-6 pb-24">
-            <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
-                <h2 className="font-(--font-display) text-3xl sm:text-4xl">
-                    Run Dev Health on your infrastructure
+        <section
+            aria-labelledby="install-community"
+            className="mx-auto max-w-7xl px-[min(6vw,1.5rem)] pb-20"
+        >
+            <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-[min(6vw,2.5rem)]">
+                <h2
+                    id="install-community"
+                    className="text-center font-(--font-display) text-3xl sm:text-4xl"
+                >
+                    Install Community
                 </h2>
-                <p className="mx-auto mt-4 max-w-xl text-sm text-(--ink-muted)">
-                    Review the license for your intended use, then check the installation
-                    requirements for your environment.
+                <p className="mx-auto mt-4 max-w-2xl text-center text-(--ink-muted)">
+                    Run Dev Health on your infrastructure. Check the license for your intended use
+                    before you install. You can open the guide without a hosted account.
                 </p>
-                <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
                     <a
                         href={SELF_HOSTING_GUIDE_URL}
-                        className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                        className="rounded-xl bg-(--accent) px-5 py-3 text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
                     >
                         {CTA_LABELS.selfHostingGuide}
                     </a>
                     <LicenseLink />
+                    {showSalesContact && (
+                        <a
+                            href="mailto:support@fullchaos.studio"
+                            className="text-sm font-semibold text-(--accent-2) hover:underline"
+                        >
+                            {CTA_LABELS.talkToSales}
+                        </a>
+                    )}
                 </div>
+                <ol className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-6 border-t border-(--card-stroke) pt-6 text-sm leading-relaxed text-(--ink-muted)">
+                    <li>
+                        <h3 className="mb-2 text-base font-semibold text-foreground">
+                            1. Choose an environment
+                        </h3>
+                        <a
+                            className={guideLink}
+                            href={SELF_HOSTING_GUIDE_URL + "local-evaluation/"}
+                        >
+                            {CTA_LABELS.evaluateLocally}
+                        </a>{" "}
+                        with Docker Compose, isolated storage and test credentials.{" "}
+                        <a className={guideLink} href={SELF_HOSTING_GUIDE_URL + "production/"}>
+                            {CTA_LABELS.installForProduction}
+                        </a>{" "}
+                        with the Helm chart, persistent databases and a queue.
+                    </li>
+                    <li>
+                        <h3 className="mb-2 text-base font-semibold text-foreground">
+                            2. Set up access
+                        </h3>
+                        <a
+                            className={guideLink}
+                            href="https://docs.fullchaos.dev/reference/cli/#create-the-first-admin"
+                        >
+                            {CTA_LABELS.createFirstAdmin}
+                        </a>{" "}
+                        on your own deployment. Use that account to set up your organization and
+                        connect an authorized data source.
+                    </li>
+                    <li>
+                        <h3 className="mb-2 text-base font-semibold text-foreground">
+                            3. Check the data
+                        </h3>
+                        After migrations finish and workers are ready, sync one known repository or
+                        project.{" "}
+                        <a className={guideLink} href={SELF_HOSTING_GUIDE_URL + "verify-health/"}>
+                            {CTA_LABELS.verifyFirstSync}
+                        </a>{" "}
+                        by checking that data freshness or coverage updates.
+                    </li>
+                </ol>
             </div>
         </section>
     );
