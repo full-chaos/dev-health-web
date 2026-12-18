@@ -477,7 +477,7 @@ export const CTA_LABELS = {
     exploreReviewQueue: "Explore the review queue",
     exploreChangeRisk: "Explore change risk",
     sampleInvestigation: "See the sample investigation",
-    connectAgentViaMcp: "Connect your agent via MCP",
+    openHostedMcpGuide: "Open the hosted MCP setup guide",
     exploreContextFabricUseCases: "Explore use cases",
     openContextFabricOverview: "Context Fabric overview",
     seeContextFabricInAction: "See Context Fabric in action",

@@ -28,7 +28,7 @@ describe("Solutions", () => {
     it.each([
         ["See the sample investigation", "/marketing/context-fabric/use-cases#investigation"],
         ["Context Fabric overview", "/marketing/context-fabric"],
-        ["Connect your agent via MCP", "https://github.com/full-chaos/context-fabric-agents"],
+        ["Open the hosted MCP setup guide", "https://github.com/full-chaos/context-fabric-agents"],
         ["See pricing", "/marketing/pricing"],
     ])("offers %s directly", (name, href) => {
         render(<MarketingHubPage />);
