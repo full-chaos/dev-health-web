@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { SelfHostingSection } from "@/components/marketing/SelfHosting";
@@ -40,7 +41,7 @@ const SURFACES: RoleCardProps[] = [
         title: "Which reviews need help?",
         description: "Look for older requests before the team starts more work.",
         example:
-            "Three checkout requests have waited two days for a first review. Try a review rotation and check the queue again next week.",
+            "Three checkout requests have waited at least two days for a first review. Try a review rotation and check the queue again next week.",
         destination: "Bottlenecks",
         href: "/bottleneck",
         icon: (
@@ -64,7 +65,8 @@ const SURFACES: RoleCardProps[] = [
     {
         label: "Reflection",
         title: "Reflect on a week of work",
-        description: "Use a single-person view for reflection or a coaching conversation.",
+        description:
+            "Use single-person views for reflection or coaching when your workspace permissions allow it.",
         example:
             "I switched between four projects on Tuesday. Which handoffs could I group together to protect time for checkout work?",
         destination: "People",
@@ -118,7 +120,7 @@ const SURFACES: RoleCardProps[] = [
         title: "Choose a small experiment",
         description: "Inspect the evidence for a suggested improvement and agree on a follow-up.",
         example:
-            "Checkout review wait rose for two weeks. Try a daily review slot for one week and compare wait times at the next retrospective.",
+            "Checkout review wait rose for two weeks. Try a review rotation for a week and compare wait times at the next retrospective.",
         destination: "Opportunities",
         href: "/opportunities",
         icon: (
@@ -144,30 +146,36 @@ const SURFACES: RoleCardProps[] = [
     },
 ];
 
+const waitingReviews = [
+    { title: "Retry failed payments", wait: "3 days" },
+    { title: "Validate shipping addresses", wait: "2 days" },
+    { title: "Update order confirmations", wait: "2 days" },
+];
+
 export default function EngineeringManagerPage() {
     return (
         <>
             {/* Hero */}
-            <section className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24">
+            <section className="mx-auto max-w-7xl px-4 pb-14 pt-12 sm:px-6 sm:pt-20">
                 <div className="mx-auto max-w-3xl text-center">
                     <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
                         For Engineering Managers
                     </p>
                     <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        Coach teams with evidence, not rankings.
+                        Which reviews need a{" "}
+                        <span className="text-(--accent-text)">second pair of eyes?</span>
                     </h1>
                     <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Gain deep visibility into team flow and bottlenecks. Equip yourself with
-                        data to unblock your engineers, protect their focus, and advocate for
-                        sustainable work without resorting to leaderboards.
+                        Look for work waiting longer than usual. Ask the team about review coverage
+                        and try a rotation. Check the queue again next week.
                     </p>
                     <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-                        <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                        <a
+                            href="#example"
+                            className="rounded-full bg-(--accent) px-5 py-3 text-center text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
                         >
-                            {CTA_LABELS.startForFree}
-                        </Link>
+                            {CTA_LABELS.walkThroughTeamReview}
+                        </a>
                         <Link
                             href="/marketing/pricing"
                             className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
@@ -178,14 +186,61 @@ export default function EngineeringManagerPage() {
                 </div>
             </section>
 
-            {/* Primary Surfaces Grid */}
-            <section id="surfaces" className="mx-auto max-w-7xl px-6 pb-24">
+            <section
+                id="example"
+                aria-labelledby="queue-heading"
+                tabIndex={-1}
+                className="mx-auto max-w-6xl scroll-mt-6 px-4 pb-16 sm:px-6"
+            >
+                <div className="grid gap-6 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-5 sm:p-8 lg:grid-cols-2 lg:gap-10">
+                    <div>
+                        <p className="text-sm font-medium text-(--accent-text)">
+                            Team review · Synthetic data
+                        </p>
+                        <h2 id="queue-heading" className="mt-3 font-(--font-display) text-3xl">
+                            Checkout review queue
+                        </h2>
+                        <p className="mt-3 text-sm leading-relaxed text-(--ink-muted)">
+                            Last Friday, one pull request had waited at least two days for a first
+                            review. This Friday, three have.
+                        </p>
+                        <ul className="mt-5 divide-y divide-(--card-stroke) border-y border-(--card-stroke)">
+                            {waitingReviews.map(({ title, wait }) => (
+                                <li
+                                    key={title}
+                                    className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                                >
+                                    <span>{title}</span>
+                                    <span className="font-semibold tabular-nums text-(--accent-text)">
+                                        {wait}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                    <div className="rounded-2xl bg-(--accent)/10 p-5 sm:p-6">
+                        <h3 className="font-(--font-display) text-xl">Opportunities</h3>
+                        <p className="mt-3 text-sm leading-relaxed">
+                            Check the review requests with the team. Are they ready for review, or
+                            is someone waiting for more information?
+                        </p>
+                        <p className="mt-3 text-sm leading-relaxed">
+                            If coverage is thin, try a review rotation for one week. Start each day
+                            with the oldest ready request.
+                        </p>
+                        <p className="mt-4 border-t border-(--card-stroke) pt-4 text-sm leading-relaxed">
+                            <strong>Next Friday</strong>, count requests still waiting two days or
+                            more. Compare the number of new requests too, so a quieter week doesn’t
+                            look like a faster review process.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="surfaces" className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
                 <div className="text-center">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Primary Surfaces
-                    </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Tools for effective leadership
+                    <h2 className="font-(--font-display) text-3xl sm:text-4xl">
+                        Questions for your next team review
                     </h2>
                 </div>
 
@@ -196,68 +251,9 @@ export default function EngineeringManagerPage() {
                 </div>
             </section>
 
-            {/* No surveillance, just signal — canonical section, identical across all buyer pages */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 sm:p-12">
-                    <div className="mx-auto max-w-3xl text-center">
-                        <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                            Our posture
-                        </p>
-                        <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                            No surveillance, just signal
-                        </h2>
-                        <p className="mx-auto mt-4 max-w-2xl text-sm text-(--ink-muted)">
-                            Engineering intelligence without per-seat surveillance pricing — or
-                            per-person scoring. Every metric is a system signal, not a performance
-                            rating. Every insight traces to evidence you can inspect.
-                        </p>
-                    </div>
-
-                    <ul className="mx-auto mt-10 grid max-w-4xl gap-3 sm:grid-cols-2">
-                        {[
-                            {
-                                id: "ns-no-leaderboards",
-                                title: "No leaderboards",
-                                body: "We do not rank people against each other. Ever.",
-                            },
-                            {
-                                id: "ns-team-first",
-                                title: "Team and repo first",
-                                body: "Aggregation defaults to systems, not individuals.",
-                            },
-                            {
-                                id: "ns-reflection-only",
-                                title: "Individual views are reflection-only",
-                                body: "Single-person surfaces exist for self-reflection and coaching — never peer comparison.",
-                            },
-                            {
-                                id: "ns-trends-over-absolutes",
-                                title: "Trends over absolutes",
-                                body: "Direction matters more than point values. We benchmark you against your own baseline.",
-                            },
-                            {
-                                id: "ns-evidence-over-scores",
-                                title: "Evidence over scores",
-                                body: "Every signal links back to the PRs, reviews, commits, and incidents behind it.",
-                            },
-                        ].map((pillar) => (
-                            <li
-                                key={pillar.id}
-                                className="rounded-2xl border border-(--card-stroke) bg-(--card) p-5"
-                            >
-                                <p className="font-(--font-display) text-base">{pillar.title}</p>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {pillar.body}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-
-                    <p className="mx-auto mt-10 max-w-2xl text-center text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                        Learning, not judgment.
-                    </p>
-                </div>
-            </section>
+            <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6">
+                <NoSurveillanceContract />
+            </div>
 
             {/* Final CTA */}
             <SelfHostingSection />
