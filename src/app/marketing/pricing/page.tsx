@@ -190,9 +190,13 @@ const COMPARISON = [
 ];
 
 function ComparisonCell({ value }: { value: boolean | string }) {
-    if (value === true) return CHECK;
-    if (value === false) return DASH;
-    return <span className="text-sm">{value}</span>;
+    if (typeof value === "string") return <span className="text-sm">{value}</span>;
+    return (
+        <>
+            {value ? CHECK : DASH}
+            <span className="sr-only">{value ? "Included" : "Not included"}</span>
+        </>
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -274,6 +278,21 @@ export default async function PricingPage() {
                 </div>
             </section>
 
+            <nav
+                aria-label="Jump to a plan"
+                className="mx-auto mb-8 flex max-w-7xl flex-wrap justify-center gap-2 px-6 lg:hidden"
+            >
+                {displayTiers.map(({ name }) => (
+                    <a
+                        key={name}
+                        href={`#plan-${name.toLowerCase()}`}
+                        className="rounded-full border border-(--card-stroke) px-3 py-3 text-sm font-medium text-(--accent-text) hover:underline focus-visible:outline-2"
+                    >
+                        {name}
+                    </a>
+                ))}
+            </nav>
+
             {/* Tier Cards */}
             <section className="mx-auto max-w-7xl px-6 pb-24">
                 {trialNotice && (
@@ -297,9 +316,13 @@ export default async function PricingPage() {
                                 </span>
                             )}
 
-                            <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
+                            <h2
+                                id={`plan-${tier.name.toLowerCase()}`}
+                                tabIndex={-1}
+                                className="scroll-mt-16 text-xs uppercase tracking-[0.15em] text-(--ink-muted)"
+                            >
                                 {tier.name}
-                            </p>
+                            </h2>
 
                             <div className="mt-4 flex items-baseline gap-1">
                                 <span className="font-(--font-display) text-4xl font-semibold">
@@ -367,31 +390,46 @@ export default async function PricingPage() {
             </section>
 
             {/* Comparison Table */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 sm:p-12">
+            <section className="mx-auto max-w-7xl px-2 pb-24 sm:px-6">
+                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-4 sm:p-12">
                     <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
                         Compare plans
                     </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
+                    <h2
+                        id="comparison-title"
+                        className="mt-4 font-(--font-display) text-3xl sm:text-4xl"
+                    >
                         All features at a glance
                     </h2>
 
-                    <div className="mt-10 overflow-x-auto">
-                        <table className="w-full text-sm">
-                            <thead>
+                    <p id="comparison-hint" className="mt-3 text-sm text-(--ink-muted) md:hidden">
+                        Scroll sideways to compare all plans.
+                    </p>
+                    <div
+                        role="region"
+                        aria-labelledby="comparison-title"
+                        aria-describedby="comparison-hint"
+                        tabIndex={0}
+                        className="@container relative mt-6 max-h-[75dvh] overflow-auto wrap-normal focus-visible:outline-2"
+                    >
+                        <table aria-labelledby="comparison-title" className="w-full text-sm">
+                            <thead className="sticky top-0 z-10 bg-(--card)">
                                 <tr className="border-b border-(--card-stroke)">
-                                    <th className="pb-4 pr-4 text-left text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
+                                    <th
+                                        scope="col"
+                                        className="@min-[14rem]:sticky left-0 bg-(--card) py-4 pr-4 text-left text-xs uppercase tracking-[0.15em] text-(--ink-muted)"
+                                    >
                                         Feature
                                     </th>
-                                    <th className="pb-4 px-4 text-center text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                                        Community
-                                    </th>
-                                    <th className="pb-4 px-4 text-center text-xs uppercase tracking-[0.15em] text-(--accent-text)">
-                                        Team
-                                    </th>
-                                    <th className="pb-4 pl-4 text-center text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                                        Enterprise
-                                    </th>
+                                    {displayTiers.map(({ name, highlighted }) => (
+                                        <th
+                                            key={name}
+                                            scope="col"
+                                            className={`px-3 py-4 text-center text-xs uppercase tracking-[0.15em] ${highlighted ? "text-(--accent-text)" : "text-(--ink-muted)"}`}
+                                        >
+                                            {name}
+                                        </th>
+                                    ))}
                                 </tr>
                             </thead>
                             <tbody>
@@ -400,7 +438,12 @@ export default async function PricingPage() {
                                         key={row.feature}
                                         className="border-b border-(--card-stroke)/50"
                                     >
-                                        <td className="py-4 pr-4 text-sm">{row.feature}</td>
+                                        <th
+                                            scope="row"
+                                            className="@min-[14rem]:sticky left-0 bg-(--card) py-4 pr-4 text-left text-sm font-normal"
+                                        >
+                                            {row.feature}
+                                        </th>
                                         <td className="py-4 px-4 text-center">
                                             <span className="inline-flex justify-center">
                                                 <ComparisonCell value={row.community} />
@@ -411,7 +454,7 @@ export default async function PricingPage() {
                                                 <ComparisonCell value={row.team} />
                                             </span>
                                         </td>
-                                        <td className="py-4 pl-4 text-center">
+                                        <td className="py-4 px-4 text-center">
                                             <span className="inline-flex justify-center">
                                                 <ComparisonCell value={row.enterprise} />
                                             </span>
