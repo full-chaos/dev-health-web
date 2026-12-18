@@ -411,6 +411,7 @@ export const CTA_LABELS = {
     /** Superadmin org and user lists: read the next page (CHAOS-14683). */
     loadMore: "Load more",
     createUser: "Create User",
+    walkThroughTeamReview: "Walk through a team review",
     createServiceAccount: "Create service account",
     backToUsers: "Back to Users",
     devHealthHome: "Full Chaos Dev Health home",
