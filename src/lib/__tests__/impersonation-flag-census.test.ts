@@ -45,6 +45,10 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
         "token.imp_handoff_floor = Math.max(handoffFloor(token), Date.now());",
         "const floor: unknown = token.imp_handoff_floor;",
     ],
+    // Refuse checkout before onboarding or billing while impersonating.
+    "src/app/(auth)/auth/trial-checkout/checkout.ts": [
+        'if (user.is_impersonating) redirect("/dashboard");',
+    ],
     // Types: the session field (UI contract) and the JWT delegated fields. No JWT flag.
     "src/types/next-auth.d.ts": [
         "is_impersonating?: boolean;",
