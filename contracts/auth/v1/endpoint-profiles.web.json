@@ -11349,6 +11349,38 @@
                 "reachability": "public_via_edge",
                 "source": "Chris's 2026-09-01 10:56 ruling: web is THE public auth boundary (ops is reached through web, all three surfaces -- JWT, OAuth, ACR grants -- are supported through it). Asserted per that ruling, not derived from an edge path-map or a probe -- this lane has no edge path-map access and ran no live probe."
             }
+        },
+        {
+            "id": "POST /marketing/events [dev-health-web]",
+            "surface_kind": "rest",
+            "method": "POST",
+            "route": "/marketing/events",
+            "graphql_field_name": null,
+            "service": "dev-health-web",
+            "source": {
+                "file": "src/app/marketing/events/route.ts",
+                "line": 26
+            },
+            "classification": "public",
+            "public_rationale": "Signed-out visitors can send a fixed marketing step count from the same origin. The handler rejects cookies, authorization, query strings and payloads. No account, tenant or backend data is accessed.",
+            "accepted_credential_classes": [],
+            "primary_validator": null,
+            "token_shape": null,
+            "reachable_validators": [],
+            "action": null,
+            "resource_resolver": null,
+            "tenant_requirement": "none",
+            "current_state_cache_behavior": null,
+            "impersonation_policy": "exempt_no_org_context",
+            "entitlement_requirement": null,
+            "disclosure_behavior": "Empty no-store response. A discarded privacy opt-out and a counted step both return 204. Invalid requests receive 400 and capped counts receive 429.",
+            "gaps": [
+                "token_shape: The route rejects credential headers and accepts no tokens.",
+                "action: This public counter has no protected action.",
+                "resource_resolver: A fixed step name is the only dimension. No organization or resource lookup occurs.",
+                "current_state_cache_behavior: No account state is read or cached. Only per-step rate limits are held in process.",
+                "entitlement_requirement: No feature entitlement applies to a public marketing count."
+            ]
         }
     ]
 }

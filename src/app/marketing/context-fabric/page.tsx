@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { AgentSetup } from "./AgentSetup";
@@ -92,12 +93,13 @@ export default function ContextFabricMarketingPage() {
                         checkout change from an open issue to production, then check who can use it.
                     </p>
                     <div className="mt-10 flex flex-wrap gap-4">
-                        <Link
+                        <PublicAction
+                            action="sample"
                             href="/marketing/context-fabric/use-cases#investigation"
                             className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeContextFabricInAction}
-                        </Link>
+                        </PublicAction>
                         <Link
                             href="/auth/signup"
                             className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
@@ -192,12 +194,13 @@ export default function ContextFabricMarketingPage() {
                             reliability, operational gaps, source trust, and the context an agent
                             needs before it changes anything.
                         </p>
-                        <Link
+                        <PublicAction
+                            action="sample"
                             href="/marketing/context-fabric/use-cases#investigation"
                             className="mt-7 inline-flex rounded-full bg-(--accent) px-6 py-2.5 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeContextFabricInAction}
-                        </Link>
+                        </PublicAction>
                     </div>
                     <div className="grid gap-3 @2xl:grid-cols-2">
                         {USE_CASE_TEASERS.map((useCase) => (
@@ -273,12 +276,13 @@ export default function ContextFabricMarketingPage() {
                         Check the records in the public example before connecting your own tools.
                     </p>
                     <div className="mt-8 flex flex-wrap justify-center gap-4">
-                        <Link
+                        <PublicAction
+                            action="sample"
                             href="/marketing/context-fabric/use-cases"
                             className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.exploreContextFabricUseCases}
-                        </Link>
+                        </PublicAction>
                         <Link
                             href="/auth/signup"
                             className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"

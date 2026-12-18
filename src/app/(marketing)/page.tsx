@@ -1,3 +1,4 @@
+import { PublicAction } from "@/components/marketing/PublicAction";
 import { EvidenceFact, EvidenceFactList } from "@/components/evidence/EvidenceFacts";
 import Link from "next/link";
 import { CTA_LABELS } from "@/lib/design/cta";
@@ -192,12 +193,13 @@ export default function MarketingPage() {
                         Understand the system without ranking your people.
                     </p>
                     <div className="mt-8 flex flex-wrap gap-3">
-                        <Link
+                        <PublicAction
+                            action="sample"
                             href={INVESTIGATION}
                             className="rounded-full bg-(--accent) px-6 py-3 text-center text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeSampleInvestigation}
-                        </Link>
+                        </PublicAction>
                         <Link
                             href="/marketing/pricing"
                             className="rounded-full border border-(--card-stroke) bg-(--card-70) px-6 py-3 text-center text-sm font-medium transition hover:border-foreground/30"
@@ -234,12 +236,13 @@ export default function MarketingPage() {
                             <EvidenceFact
                                 label="GitHub"
                                 value={
-                                    <Link
+                                    <PublicAction
+                                        action="sample"
                                         href={INVESTIGATION}
                                         className="text-(--accent-2) underline underline-offset-4"
                                     >
                                         {CTA_LABELS.samplePullRequest}
-                                    </Link>
+                                    </PublicAction>
                                 }
                             />
                             <EvidenceFact label="Production" value="Deployed 12 May at 10:42 UTC" />
