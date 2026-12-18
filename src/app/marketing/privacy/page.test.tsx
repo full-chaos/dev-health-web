@@ -42,6 +42,25 @@ describe("Privacy disclosures", () => {
             expect(events).toHaveTextContent(phrase);
         expect(events).not.toHaveTextContent(/we do not collect|appears to lean/i);
     });
+    it("describes the public counters separately from in-app identifiers", () => {
+        render(<PrivacyPage />);
+        const counter = screen.getByText(/^When aggregate counters are enabled/);
+        for (const phrase of [
+            "predefined action name",
+            "user, session or organization IDs",
+            "URLs",
+            "free text",
+            "tab",
+            "flags",
+            "timestamp",
+            "next action after 30 minutes of inactivity",
+            "local opt-out",
+            "Do Not Track",
+            "Global Privacy Control",
+        ]) {
+            expect(counter).toHaveTextContent(phrase);
+        }
+    });
     it("explains optional data sources and who can receive investigation results", () => {
         render(<PrivacyPage />);
         expect(section("How we share information")).toHaveTextContent(
