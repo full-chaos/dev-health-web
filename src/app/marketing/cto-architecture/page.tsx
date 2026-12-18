@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
+import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
 export const metadata: Metadata = {
     title: "For CTO / Architecture — Full Chaos Dev Health",

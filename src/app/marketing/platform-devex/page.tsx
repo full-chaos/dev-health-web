@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
+import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
 export const metadata: Metadata = {
     title: "For Platform / DevEx — Full Chaos Dev Health",
