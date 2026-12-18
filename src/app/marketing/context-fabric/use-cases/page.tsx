@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DeliveryInvestigation } from "./DeliveryInvestigation";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -23,12 +24,11 @@ export const metadata: Metadata = {
     },
 };
 
-const ACTUAL_STATE = [
-    "Pull request merged",
-    "CI passed",
-    "Deployment succeeded",
-    "Feature flag enabled",
-    "Available to users",
+const DECISIONS = [
+    ["/marketing/vp-engineering", "VP Engineering", "What can we finish?"],
+    ["/marketing/platform-devex", "Platform / DevEx", "Where did the change wait?"],
+    ["/marketing/engineering-manager", "Engineering managers", "Which reviews need help?"],
+    ["/marketing/cto-architecture", "CTO / Architecture", "Which changes need a closer look?"],
 ] as const;
 
 const AGENT_USE_CASES = [
@@ -70,113 +70,58 @@ const AGENT_USE_CASES = [
     },
 ] as const;
 
-function CheckIcon() {
-    return (
-        <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-        >
-            <path d="m5 12 4 4L19 6" />
-        </svg>
-    );
-}
-
 export default function ContextFabricUseCasesPage() {
     return (
         <>
-            <section className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24">
-                <div className="mx-auto max-w-4xl text-center">
-                    <p className="text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                        Context Fabric use cases
-                    </p>
-                    <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        Understand the whole context behind an engineering decision.
-                    </h1>
-                    <p className="mx-auto mt-6 max-w-3xl text-lg leading-relaxed text-(--ink-muted)">
-                        Context Fabric connects authorized evidence across work, code, delivery,
-                        reliability, ownership, investment, dependencies, and source health. These
-                        are representative questions people and agents can investigate without
-                        treating one tool, metric, or memory as the whole story.
-                    </p>
-                    <div className="mt-10 flex flex-wrap justify-center gap-4">
-                        <Link
-                            href="/marketing/context-fabric"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.openContextFabricOverview}
-                        </Link>
-                        <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
-                        >
-                            {CTA_LABELS.getStarted}
-                        </Link>
-                    </div>
+            <section
+                id="investigation"
+                aria-labelledby="case-title"
+                className="mx-auto max-w-6xl px-6 pt-10 pb-20 sm:pt-16"
+            >
+                <p className="text-xs uppercase tracking-[0.15em] text-(--accent-text)">
+                    Sample investigation · Synthetic data
+                </p>
+                <h1
+                    id="case-title"
+                    className="mt-4 font-(--font-display) text-4xl leading-tight sm:text-5xl"
+                >
+                    The ticket says “In Progress.” Did it ship?
+                </h1>
+                <p className="mt-4 max-w-2xl text-lg text-(--ink-muted)">
+                    Follow the new checkout through production. Switch the rollout evidence to see
+                    what you can tell customers.
+                </p>
+                <DeliveryInvestigation />
+                <div className="mt-8 flex flex-wrap items-center gap-6 text-sm font-semibold text-(--accent-2)">
+                    <Link
+                        href="/auth/signup"
+                        className="rounded-xl bg-(--accent-2) px-5 py-3 text-background hover:opacity-90"
+                    >
+                        {CTA_LABELS.getStarted}
+                    </Link>
+                    <Link href="/marketing/context-fabric" className="hover:underline">
+                        {CTA_LABELS.openContextFabricOverview}
+                    </Link>
+                    <Link href="/marketing/pricing" className="hover:underline">
+                        {CTA_LABELS.seePricing}
+                    </Link>
                 </div>
-            </section>
-
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-6 sm:p-10">
-                    <div className="max-w-3xl">
-                        <p className="text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                            A familiar day-to-day example
-                        </p>
-                        <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                            The ticket says “In Progress.” What is the actual state?
-                        </h2>
-                        <p className="mt-5 text-sm leading-relaxed text-(--ink-muted)">
-                            A tracking system records what someone declared. The rest of the
-                            engineering ecosystem records what actually happened. Project status is
-                            one place where connected context immediately changes the answer.
-                        </p>
-                    </div>
-
-                    <div className="mt-10 grid gap-5 lg:grid-cols-[0.8fr_1fr_1.1fr]">
-                        <div className="rounded-3xl border border-(--card-stroke) bg-(--card) p-6">
-                            <p className="text-xs uppercase tracking-[0.16em] text-(--ink-muted)">
-                                Tracking system
-                            </p>
-                            <p className="mt-5 font-(--font-display) text-3xl">In Progress</p>
-                            <p className="mt-2 text-sm text-(--ink-muted)">
-                                Last updated four days ago
-                            </p>
-                        </div>
-
-                        <div className="space-y-3 rounded-3xl border border-(--card-stroke) bg-(--card) p-6">
-                            <p className="text-xs uppercase tracking-[0.16em] text-(--ink-muted)">
-                                Observed evidence
-                            </p>
-                            {ACTUAL_STATE.map((signal) => (
-                                <div key={signal} className="flex items-center gap-3 text-sm">
-                                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent-text)">
-                                        <CheckIcon />
-                                    </span>
-                                    <span>{signal}</span>
-                                </div>
-                            ))}
-                        </div>
-
-                        <div className="rounded-3xl border border-(--accent)/40 bg-(--accent)/10 p-6">
-                            <p className="text-xs uppercase tracking-[0.16em] text-(--accent-text)">
-                                Context Fabric
-                            </p>
-                            <p className="mt-5 font-(--font-display) text-2xl">
-                                Implemented, deployed, and available
-                            </p>
-                            <p className="mt-4 text-sm leading-relaxed text-(--ink-muted)">
-                                The delivery evidence shows the feature is live. The tracking record
-                                is stale, and any remaining rollout or follow-up work is reported
-                                separately.
-                            </p>
-                        </div>
-                    </div>
+                <h2 className="mt-12 font-(--font-display) text-2xl">
+                    What do you need to decide?
+                </h2>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    {DECISIONS.map(([href, role, question]) => (
+                        <Link
+                            key={href}
+                            href={href}
+                            className="rounded-2xl border border-(--card-stroke) bg-(--card-80) p-5 hover:border-(--accent-2)"
+                        >
+                            <span className="block text-xs text-(--ink-muted)">{role}</span>
+                            <span className="mt-2 block text-sm font-semibold text-(--accent-2)">
+                                {question} <span aria-hidden="true">→</span>
+                            </span>
+                        </Link>
+                    ))}
                 </div>
             </section>
 
@@ -233,7 +178,7 @@ export default function ContextFabricUseCasesPage() {
                             relationship, or incomplete source coverage into certainty.
                         </p>
                     </div>
-                    <ul className="grid gap-3 sm:grid-cols-2">
+                    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,45%)),1fr))] gap-3">
                         {[
                             "Named subjects stay bound to exact authorized relationships.",
                             "Observed facts, inferred pressure, and recommendations remain distinct.",
