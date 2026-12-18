@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
 import { getSubscription } from "@/lib/billing/actions";
-import { LicenseLink } from "@/components/marketing/SelfHosting";
+import { LicenseLink, SELF_HOSTING_GUIDE_URL } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -77,8 +77,8 @@ const TIERS: Tier[] = [
             "Community support",
             "Self-hosted only",
         ],
-        cta: CTA_LABELS.getStarted,
-        ctaHref: "/auth/signup",
+        cta: CTA_LABELS.selfHostingGuide,
+        ctaHref: SELF_HOSTING_GUIDE_URL,
         highlighted: false,
     },
     {
@@ -90,7 +90,7 @@ const TIERS: Tier[] = [
             "Unlimited contributors",
             "All analytics views",
             "Investment View",
-            "Quadrant Explorer",
+            "Diagnostic charts",
             "Priority support",
             "Cloud or self-hosted",
         ],
@@ -122,7 +122,7 @@ const COMPARISON = [
     { feature: "DORA Metrics", community: true, team: true, enterprise: true },
     { feature: "Flow Metrics", community: true, team: true, enterprise: true },
     { feature: "Investment View", community: false, team: true, enterprise: true },
-    { feature: "Quadrant Explorer", community: false, team: true, enterprise: true },
+    { feature: "Diagnostic charts", community: false, team: true, enterprise: true },
     { feature: "Developer Health", community: false, team: true, enterprise: true },
     { feature: "Heatmaps", community: false, team: true, enterprise: true },
     { feature: "SSO / SAML", community: false, team: false, enterprise: true },
@@ -293,7 +293,7 @@ export default async function PricingPage() {
                             </ul>
 
                             <div className="mt-8">
-                                {tier.ctaHref.startsWith("mailto:") ? (
+                                {!tier.ctaHref.startsWith("/") ? (
                                     <a
                                         href={tier.ctaHref}
                                         className={`block w-full rounded-full py-3 text-center text-sm font-medium transition ${
@@ -411,12 +411,12 @@ export default async function PricingPage() {
                         contact us to discuss hosted options.
                     </p>
                     <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                        <Link
-                            href="/auth/signup"
+                        <a
+                            href={SELF_HOSTING_GUIDE_URL}
                             className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
                         >
-                            {CTA_LABELS.getStarted}
-                        </Link>
+                            {CTA_LABELS.selfHostingGuide}
+                        </a>
                         <a
                             href="mailto:support@fullchaos.studio"
                             className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"

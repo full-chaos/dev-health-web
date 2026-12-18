@@ -43,7 +43,7 @@ describe("Pricing comparison", () => {
             "DORA Metrics": 0,
             "Flow Metrics": 0,
             "Investment View": 1,
-            "Quadrant Explorer": 1,
+            "Diagnostic charts": 1,
             "Developer Health": 1,
             Heatmaps: 1,
             "SSO / SAML": 2,

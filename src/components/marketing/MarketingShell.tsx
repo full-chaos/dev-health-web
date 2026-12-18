@@ -4,7 +4,7 @@ import fcLogo from "@/assets/fc-logo.svg";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 import { MarketingNavigation } from "./MarketingNavigation";
-import { SelfHostingBadge, LICENSE_URL } from "./SelfHosting";
+import { SelfHostingBadge, LICENSE_URL, SELF_HOSTING_GUIDE_URL } from "./SelfHosting";
 
 /**
  * Shared chrome for every page rendered under the marketing surface.
@@ -45,7 +45,7 @@ const FOOTER_LINKS: Record<
         },
         {
             label: CTA_LABELS.selfHostingGuide,
-            href: "https://docs.fullchaos.dev/operate/install/",
+            href: SELF_HOSTING_GUIDE_URL,
             external: true,
         },
         {

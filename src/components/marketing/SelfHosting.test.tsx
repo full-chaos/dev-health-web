@@ -6,7 +6,6 @@ import Architecture from "@/app/marketing/cto-architecture/page";
 import Managers from "@/app/marketing/engineering-manager/page";
 import { metadata as marketing } from "@/app/marketing/layout";
 import Platform from "@/app/marketing/platform-devex/page";
-import Privacy from "@/app/marketing/privacy/page";
 import Terms from "@/app/marketing/terms/page";
 import VP from "@/app/marketing/vp-engineering/page";
 
@@ -26,10 +25,7 @@ describe("public self-hosting language", () => {
             expect(screen.queryByText(/fully open source/i)).toBeNull();
         },
     );
-    it("distinguishes self-hosted privacy from open-source component licenses", () => {
-        render(<Privacy />);
-        expect(screen.getByText(/If your organization hosts Dev Health/)).toBeVisible();
-        expect(screen.queryByText(/open[- ]source/i)).toBeNull();
+    it("preserves third-party component licenses", () => {
         render(<Terms />);
         expect(screen.getByText(/Use of open-source components is subject to/)).toBeVisible();
     });

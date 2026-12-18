@@ -1,5 +1,6 @@
 import { CTA_LABELS } from "@/lib/design/cta";
 
+export const SELF_HOSTING_GUIDE_URL = "https://docs.fullchaos.dev/operate/install/";
 export const LICENSE_URL = "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md";
 
 export function LicenseLink() {
@@ -39,7 +40,7 @@ export function SelfHostingSection() {
                 </p>
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-6">
                     <a
-                        href="https://docs.fullchaos.dev/operate/install/"
+                        href={SELF_HOSTING_GUIDE_URL}
                         className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
                     >
                         {CTA_LABELS.selfHostingGuide}
