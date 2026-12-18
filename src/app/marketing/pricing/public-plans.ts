@@ -55,15 +55,14 @@ export function publicPlans(catalog: unknown) {
         return parsed.success ? [parsed.data] : [];
     });
     function resolve(key: keyof typeof baseline) {
-        const rows = active.filter((row) => row.key === key);
-        const plan =
-            rows.length === 1 && (rows[0].tier === undefined || rows[0].tier === key)
-                ? rows[0]
-                : undefined;
-        const values = defaults.safeParse(plan?.public_defaults);
+        // A deployment may use custom plan keys. Public limits belong to the
+        // normalized tier, while checkout availability still uses the standard plan.
+        const rows = active.filter((row) => (row.tier ?? row.key) === key);
+        const standard = rows.find((row) => row.key === key);
+        const values = defaults.safeParse((standard ?? rows[0])?.public_defaults);
         return {
             limits: values.success ? values.data : baseline[key],
-            hasActivePrice: plan?.prices.some((price) => price.is_active) === true,
+            hasActivePrice: standard?.prices.some((price) => price.is_active) === true,
         };
     }
     return {

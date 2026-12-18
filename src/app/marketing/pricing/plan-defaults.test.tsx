@@ -63,7 +63,7 @@ it("uses only active public tier settings and preserves zero and uncapped values
                 },
             },
             {
-                key: "team",
+                key: "tier-intent-team",
                 tier: "team",
                 is_active: true,
                 public_defaults: {
