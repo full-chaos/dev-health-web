@@ -1,89 +1,93 @@
-import { marketingMetadata } from "@/lib/marketing-metadata";
+import Link from "next/link";
+
 import { LegalDocument, type LegalSection } from "@/components/shared/LegalDocument";
+import { CTA_LABELS } from "@/lib/design/cta";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 
 export const metadata = marketingMetadata("/marketing/security");
 
 const sections: LegalSection[] = [
     {
-        title: "Code storage",
+        title: "When Dev Health stores source code",
         paragraphs: [
-            "Full Chaos Dev Health does not clone, check out, or store customer repository source code.",
-            "The product uses authorized API access to connected code hosting providers, such as GitHub and GitLab, to collect operational metadata and derived analytics. We read the metadata required to compute engineering-flow, investment-mix, quality, and developer-health metrics, and we persist only those operational records and the metrics derived from them.",
+            "For connected GitHub and GitLab repositories, Files sync can read and store the contents of eligible files, including source code. A Git sync can include Files. Check which repositories and datasets your sync covers before connecting a provider.",
+            "Local Git analysis reads a repository path on the machine running the analysis. Blame sync can store text from files in the working tree and individual lines with their authors and commits in the configured analytics database.",
+            "For a self-hosted deployment, ask your administrator where that database runs, who can access it and which external services are connected.",
         ],
     },
     {
-        title: "What repository data we collect",
+        title: "Other data a sync can collect",
         paragraphs: [
-            "We retain operational and metadata records obtained through authorized code hosting provider API access (for example, GitHub and GitLab). We do not retain repository source code. The data we retain includes:",
+            "The hosted service uses the access you grant to connected providers. Depending on the provider, permissions and sync settings, records can include:",
         ],
         items: [
-            "Repository identifiers and repository names.",
-            "Pull requests, reviews, and review activity.",
-            "Commits, commit statistics, and authorship metadata.",
-            "File path and change metadata where needed to compute metrics.",
-            "CI and deployment metadata.",
-            "Security and dependency alert metadata where authorized.",
-            "Cached analysis records and the derived metrics produced from the data above.",
+            "Repository names, identifiers, file paths and change statistics.",
+            "Commit messages, authorship, pull requests, reviews, work items and comments.",
+            "Builds, tests, deployments and incident records.",
+            "Security and dependency alerts from authorized integrations.",
+            "Cached analysis results and metrics derived from these records.",
         ],
     },
     {
-        title: "Credential and token security",
+        title: "Integration credentials",
         paragraphs: [
-            "Provider credentials are secrets. For code hosting providers, Full Chaos Dev Health supports GitHub personal access tokens (PATs) or GitHub App authentication and GitLab access tokens; connected work-item providers such as Jira and Linear use their own API credentials. Local Git analysis uses a repository path and requires no stored provider credential.",
-            "Credentials are encrypted at rest and are used server-side only for authorized API operations. Credential records are scoped by organization and workspace so they are accessible only within the tenant that provided them.",
-            "Tokens are not exposed in dashboards, reports, exports, analytics views, client-side code, logs, or error traces.",
+            "Dev Health can connect through a GitHub App, a GitHub personal access token or a GitLab access token. Jira and Linear use their own credentials. Dev Health encrypts credentials saved through its integration settings and looks them up by organization.",
+            "Limit each integration to the repositories and permissions it needs. Review your provider’s access settings when the scope changes.",
         ],
     },
     {
-        title: "Tenant and workspace isolation",
+        title: "Optional AI and agent access",
         paragraphs: [
-            "Integration credentials and the data they unlock are scoped to the organization and workspace that authorized them. One customer's credentials and metrics are not visible to, or usable by, another customer.",
-            "Server-side access to a credential is limited to the authorized API operations performed on behalf of the workspace that owns it.",
+            "When you use Ask Dev, the configured model provider may receive your question, prior messages, the scope of the investigation, relevant facts, links between records and information about gaps in the data.",
+            "Access for authorized agents through the Model Context Protocol (MCP) is separate from Ask Dev chat access. Agents can receive investigation results and supporting evidence. Check the agent and model providers’ data policies before sharing sensitive information.",
+            "Dev Health can retain conversation history. An expired conversation can disappear from view before the underlying records are removed. Cleanup depends on the deployment settings.",
         ],
     },
     {
-        title: "Trial offboarding and data deletion",
+        title: "How to revoke provider access",
         paragraphs: [
-            "When a trial ends and the customer does not convert, Full Chaos Dev Health removes the customer workspace and associated retained data from active systems. Deleting an organization removes credentials, sync configuration, scheduled jobs, imported metadata, cached analysis records, and derived metrics from active systems. Specifically, offboarding:",
+            "Revoke access at the provider. Check for other tokens or installations that can still reach the same repositories.",
         ],
         items: [
-            "Deletes the stored provider credentials for the workspace, including GitHub, GitLab, and any other connected integrations.",
-            "Disables scheduled sync jobs and queued sync state for the workspace.",
-            "Removes imported repository, pull request, commit, review, and security/dependency alert metadata for the workspace.",
-            "Removes cached analysis records and derived metrics for the workspace from active systems.",
-            "Invalidates workspace membership and access records.",
-            "Lets backups expire under the platform backup retention policy, unless a stricter contractual requirement applies.",
+            "On GitHub, uninstall the GitHub App from the relevant account or organization, or revoke the personal access token used for the connection.",
+            "On GitLab, revoke the access token used for the connection.",
+            "Revoking a credential does not erase previously imported records. Contact your administrator about work already in progress and any stored data you want removed.",
         ],
     },
     {
-        title: "Customer-controlled revocation",
+        title: "Trial expiry and organization deletion",
         paragraphs: [
-            "Customers can revoke Full Chaos Dev Health's access to a connected code hosting provider at any time, directly from that provider, without waiting on us.",
-            "On GitHub, uninstall the GitHub App from your organization or revoke the personal access token used to connect. On GitLab, revoke the access token used to connect. Once access is revoked, further API collection from that provider stops.",
+            "When a trial ends, access to paid features may change. Organization deletion is a separate process. If you need data removed, request deletion and ask for confirmation.",
+            "Organization deletion covers stored integration credentials, sync settings, scheduled jobs and memberships. Analytics cleanup can require a retry. A suspended organization record can remain in the authentication system.",
         ],
     },
     {
-        title: "Security review summary",
+        title: "Retention and backups",
         paragraphs: [
-            "For security questionnaires, the key points are: source code is never cloned or stored; only operational metadata and derived analytics are retained through authorized code hosting provider API access (such as GitHub and GitLab); provider credentials are encrypted at rest, scoped by organization and workspace, used server-side only, and never surfaced in product output or logs; deleting an organization removes credentials, sync configuration, scheduled jobs, imported metadata, cached analysis records, and derived metrics from active systems; and customers can revoke access directly through their code hosting provider at any time.",
-        ],
-    },
-    {
-        title: "Contact",
-        paragraphs: [
-            "Questions about this page or our security practices, including security-review and questionnaire requests, can be sent to support@fullchaos.studio, or through the Full Chaos Dev Health project contact channels published on our website or GitHub repository.",
+            "Retention depends on the type of record, deployment settings and applicable obligations. Backup copies may remain after data is removed from active systems. Ask your operator which backup retention schedule applies.",
+            "For hosted data requests, security reviews or questions about backup expiry, contact support@fullchaos.studio. For self-hosted data, contact the administrator who operates your deployment.",
         ],
     },
 ];
 
 export default function SecurityPage() {
     return (
-        <LegalDocument
-            eyebrow="Trust"
-            title="Security and Repository Data Handling"
-            summary="How Full Chaos Dev Health handles source code, repository metadata, code hosting provider credentials, and trial offboarding."
-            lastUpdated="June 1, 2026"
-            sections={sections}
-        />
+        <>
+            <LegalDocument
+                eyebrow="Trust"
+                title="Security and Repository Data Handling"
+                summary="Check what Dev Health can read and store, how to revoke provider access and how to request data removal."
+                lastUpdated="December 18, 2026"
+                sections={sections}
+            />
+            <div className="mx-auto flex max-w-4xl flex-wrap gap-6 px-6 pb-16 text-sm text-(--accent-text)">
+                <Link href="/marketing/privacy" className="underline underline-offset-4">
+                    {CTA_LABELS.privacyPolicy}
+                </Link>
+                <Link href="/marketing/terms" className="underline underline-offset-4">
+                    {CTA_LABELS.termsOfService}
+                </Link>
+            </div>
+        </>
     );
 }
