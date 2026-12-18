@@ -38,11 +38,10 @@ describe("MarketingShell brand", () => {
 });
 
 describe("marketing home metadata", () => {
-    it("has no Beta in the page, Open Graph or Twitter titles; the rest is unchanged", () => {
-        expect(metadata.title).toBe(
-            "Full Chaos Dev Health — What is your engineering data telling you?",
-        );
-        expect(metadata.openGraph?.title).toBe("Full Chaos Dev Health — Engineering Intelligence");
-        expect(metadata.twitter?.title).toBe("Full Chaos Dev Health — Engineering Intelligence");
+    it("uses the visitor question and one brand name in shared previews", () => {
+        const title = "Where is engineering work getting stuck?";
+        expect(metadata.title).toBe(title);
+        expect(metadata.openGraph?.title).toBe(title + " | Full Chaos Dev Health");
+        expect(metadata.twitter?.title).toBe(metadata.openGraph?.title);
     });
 });

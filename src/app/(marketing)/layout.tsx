@@ -12,14 +12,17 @@ import { MarketingShell } from "@/components/marketing/MarketingShell";
  * orphaned-landing-pages issue (`/vp-engineering`, `/pricing`, etc. all sat
  * at the root with no discoverability).
  */
+const title = "Where is engineering work getting stuck?";
+const previewTitle = title + " | Full Chaos Dev Health";
+const description =
+    "Trace delays from issues to pull requests and deployments. Explore a sample investigation and check the evidence without signing in.";
+
 export const metadata: Metadata = {
-    title: "Full Chaos Dev Health — What is your engineering data telling you?",
-    description:
-        "Full Chaos Dev Health is an open-source engineering intelligence platform for team operating modes and developer health. See how work is invested and what it costs your people.",
+    title,
+    description,
     openGraph: {
-        title: "Full Chaos Dev Health — Engineering Intelligence",
-        description:
-            "Understand how work is actually being invested, and the cost to people when certain work dominates.",
+        title: previewTitle,
+        description,
         url: "/",
         type: "website",
         siteName: "Full Chaos Dev Health",
@@ -34,8 +37,8 @@ export const metadata: Metadata = {
     },
     twitter: {
         card: "summary_large_image",
-        title: "Full Chaos Dev Health — Engineering Intelligence",
-        description: "Open-source analytics for team operating modes and developer health.",
+        title: previewTitle,
+        description,
         images: ["/opengraph-image.png"],
     },
 };
