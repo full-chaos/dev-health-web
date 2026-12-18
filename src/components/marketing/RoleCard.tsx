@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import { CTA_LABELS } from "@/lib/design/cta";
 
@@ -21,6 +21,7 @@ export function RoleCard({
     href,
     icon,
 }: RoleCardProps) {
+    const requirementId = useId();
     return (
         <article className="flex min-w-0 flex-col self-start rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6">
             <div className="flex items-center gap-3">
@@ -50,11 +51,15 @@ export function RoleCard({
             </details>
             <Link
                 href={href}
+                aria-describedby={requirementId}
                 prefetch={false}
                 className="self-start rounded py-2 text-sm text-(--ink-muted) underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2"
             >
-                {CTA_LABELS.signInToOpen} {destination}
+                {CTA_LABELS.open} {destination}
             </Link>
+            <span id={requirementId} className="text-xs text-(--ink-muted)">
+                Account required
+            </span>
         </article>
     );
 }

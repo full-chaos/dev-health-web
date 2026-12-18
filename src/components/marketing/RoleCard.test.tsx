@@ -66,10 +66,10 @@ describe("Role page examples", () => {
                 const example = view.getByText("Synthetic data").parentElement!;
                 expect(example).toBeVisible();
                 examples.add(example.textContent!);
-                expect(view.getByRole("link", { name: /Sign in to open / })).toHaveAttribute(
-                    "href",
-                    paths[index],
-                );
+                const app = view.getByRole("link", { name: /^Open / });
+                expect(app).toHaveAttribute("href", paths[index]);
+                expect(app).toHaveAccessibleDescription("Account required");
+                expect(view.getByText("Account required")).toBeVisible();
             }
             expect(examples.size).toBe(5);
         },
