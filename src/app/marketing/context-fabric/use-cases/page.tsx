@@ -178,7 +178,7 @@ export default function ContextFabricUseCasesPage() {
                             relationship, or incomplete source coverage into certainty.
                         </p>
                     </div>
-                    <ul className="grid gap-3 sm:grid-cols-2">
+                    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,45%)),1fr))] gap-3">
                         {[
                             "Named subjects stay bound to exact authorized relationships.",
                             "Observed facts, inferred pressure, and recommendations remain distinct.",

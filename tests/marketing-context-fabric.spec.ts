@@ -38,6 +38,27 @@ test.describe("Context Fabric marketing pages", () => {
     test.describe("signed-out investigation", () => {
         test.use({ storageState: { cookies: [], origins: [] } });
 
+        test("reflows evidence cards at double text size", async ({ page }) => {
+            await page.setViewportSize({ width: 1280, height: 844 });
+            await page.goto("/marketing/context-fabric/use-cases");
+            await page.evaluate(() => document.fonts.ready);
+            const list = page.getByRole("list").filter({ hasText: "Named subjects stay bound" });
+            await expect(list.getByRole("listitem")).toHaveCount(4);
+            for (const size of [100, 200]) {
+                await page.evaluate((percent) => {
+                    document.documentElement.style.fontSize = percent + "%";
+                }, size);
+                const layout = await list.evaluate((node) => ({
+                    columns: getComputedStyle(node).gridTemplateColumns.split(" ").length,
+                    overflow: [document.documentElement, node, ...node.children]
+                        .filter((element) => element.scrollWidth > element.clientWidth)
+                        .map((element) => element.tagName),
+                }));
+                expect(layout.overflow).toEqual([]);
+                if (size === 100) expect(layout.columns).toBe(2);
+            }
+        });
+
         test("distinguishes deployment from pilot access with the keyboard", async ({ page }) => {
             await page.goto("/marketing/context-fabric/use-cases#investigation");
             const sample = page.locator("#investigation");
