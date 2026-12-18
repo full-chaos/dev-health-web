@@ -5,10 +5,25 @@ test.describe("Marketing landing page", () => {
         await page.goto("/");
         await expect(
             page.getByRole("heading", {
-                name: /what is your engineering data/i,
+                name: /where is engineering work getting stuck/i,
             }),
         ).toBeVisible();
         await expect(page.getByText("Engineering intelligence", { exact: true })).toBeVisible();
+    });
+
+    test("opens the public example and comparison directly from Home", async ({ page }) => {
+        await page.goto("/");
+        await expect(page).toHaveTitle(
+            "Where is engineering work getting stuck? | Full Chaos Dev Health",
+        );
+        const main = page.getByRole("main");
+        await expect(main.getByRole("link", { name: "Compare plans" })).toHaveAttribute(
+            "href",
+            "/marketing/pricing",
+        );
+        await main.getByRole("link", { name: "See a sample investigation" }).click();
+        await expect(page).toHaveURL(/\/marketing\/context-fabric\/use-cases#investigation$/);
+        await expect(page.getByRole("radio", { name: "Rollout missing" })).toBeVisible();
     });
 
     test("nav contains pricing link", async ({ page }) => {
@@ -20,11 +35,11 @@ test.describe("Marketing landing page", () => {
 
     test("features section renders all five capabilities", async ({ page }) => {
         await page.goto("/");
-        await expect(page.getByText("Signals, not surveillance")).toBeVisible();
+        await expect(page.getByText("What can you learn from the work?")).toBeVisible();
         await expect(page.getByText("Investment View")).toBeVisible();
         await expect(page.getByText("Flow Metrics")).toBeVisible();
         await expect(page.getByText("DORA Dashboard")).toBeVisible();
-        await expect(page.getByText("Quadrant Explorer")).toBeVisible();
+        await expect(page.getByText("Diagnostic charts")).toBeVisible();
         await expect(page.getByText("Developer Health", { exact: true })).toBeVisible();
     });
 

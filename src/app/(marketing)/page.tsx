@@ -1,12 +1,15 @@
+import { EvidenceFact, EvidenceFactList } from "@/components/evidence/EvidenceFacts";
 import Link from "next/link";
 import { CTA_LABELS } from "@/lib/design/cta";
+
+const INVESTIGATION = "/marketing/context-fabric/use-cases#investigation";
 
 const FEATURES = [
     {
         label: "Investment View",
         title: "See where effort actually goes",
         description:
-            "Automatically categorize work into Feature Delivery, Maintenance, Operational Support, Quality, and Risk — so you can see the real allocation, not what was planned.",
+            "Compare the estimated work mix across Feature Delivery, Operational/Support, Maintenance/Tech Debt, Quality/Reliability and Risk/Security. Inspect the work behind each share.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -27,9 +30,9 @@ const FEATURES = [
     },
     {
         label: "Flow Metrics",
-        title: "Measure delivery health, not activity",
+        title: "Find where work waits",
         description:
-            "Track cycle time, review latency, WIP saturation, and throughput — the signals that reveal coordination debt before it becomes a crisis.",
+            "Compare cycle time, review wait and work in progress. Open the underlying pull requests to see which handoffs took longer.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -49,9 +52,9 @@ const FEATURES = [
     },
     {
         label: "DORA Dashboard",
-        title: "Ship faster with confidence",
+        title: "Check delivery and recovery",
         description:
-            "Deploy frequency, lead time, change failure rate, and recovery time — the four keys to software delivery performance, computed automatically from your existing tools.",
+            "Follow deployment frequency, lead time, change failure rate and recovery time when the relevant deployment and incident data is available.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -71,10 +74,10 @@ const FEATURES = [
         ),
     },
     {
-        label: "Quadrant Explorer",
-        title: "Spot systemic patterns early",
+        label: "Diagnostic charts",
+        title: "Look for changes worth investigating",
         description:
-            "Churn × Throughput, Cycle Time × Throughput, WIP × Throughput, Review Load × Latency — four diagnostic views that surface problems before they surface in retros.",
+            "Compare throughput with churn, cycle time or work in progress. Check review load alongside latency to decide what to inspect next.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -96,9 +99,9 @@ const FEATURES = [
     },
     {
         label: "Developer Health",
-        title: "Protect your people",
+        title: "Discuss workload with your team",
         description:
-            "After-hours work ratio, weekend commits, context-switching patterns — signals that help engineering leaders intervene before burnout takes hold.",
+            "Use changes in after-hours work, weekend commits and context switching to start a conversation about workload and support.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -123,19 +126,19 @@ const STEPS = [
         number: "01",
         title: "Connect your tools",
         description:
-            "Point Full Chaos Dev Health at your GitHub, GitLab, or Jira instance. Connectors pull commits, PRs, deployments, and work items automatically.",
+            "Choose the sources available on your plan. Link GitHub or GitLab for code and Jira or Linear for issues.",
     },
     {
         number: "02",
-        title: "Metrics compute daily",
+        title: "Check the first sync",
         description:
-            "The platform normalizes data across providers, computes daily rollups, and categorizes work into investment themes — no manual tagging required.",
+            "Verify which repositories and issues arrived. Check the last update and any gaps before interpreting the results.",
     },
     {
         number: "03",
-        title: "Explore patterns, not dashboards",
+        title: "Follow the daily refresh",
         description:
-            "Heatmaps reveal cyclical patterns. Quadrants surface systemic issues. Home frames everything through your role — IC, EM, PM, or Leadership.",
+            "Compare changes in daily metrics with the underlying work. Follow a pull request from review to deployment and check rollout evidence separately.",
     },
 ];
 
@@ -144,107 +147,109 @@ const PERSONAS = [
         role: "Individual Contributor",
         tag: "IC",
         focus: "Flow & Quality",
-        description:
-            "Understand your own delivery patterns. See review latency, context-switching signals, and after-hours trends — for reflection, not surveillance.",
+        description: "Reflect on review wait and interruptions in your own work.",
     },
     {
         role: "Engineering Manager",
         tag: "EM",
         focus: "Flow & Throughput",
         description:
-            "Spot coordination debt, WIP saturation, and review bottlenecks across your team. Intervene early on burnout signals.",
+            "Look for reviews waiting longer than usual and discuss coverage with the team.",
     },
     {
         role: "Product Manager",
         tag: "PM",
         focus: "Quality & Flow",
         description:
-            "See where engineering effort actually goes versus what was planned. Track investment mix across feature work, maintenance, and operational load.",
+            "Compare planned feature work with the estimated mix of maintenance and operational support.",
     },
     {
         role: "Leadership",
         tag: "VP / CTO",
         focus: "Quality & Throughput",
         description:
-            "Organization-level patterns across teams. DORA benchmarks, delivery pacing, and investment allocation — evidence for strategic decisions.",
+            "Review delivery trends and the balance of investment across teams before changing priorities.",
     },
 ];
 
 export default function MarketingPage() {
     return (
         <>
-            {/* Hero */}
-            <section className="mx-auto max-w-7xl px-6 pb-20 pt-16 sm:pt-24">
-                <div className="mx-auto max-w-3xl text-center">
+            <section className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+                <div className="min-w-0">
                     <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
                         Engineering intelligence
                     </p>
-                    <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        What is your engineering data{" "}
-                        <span className="text-(--accent-text)">actually</span> telling you?
+                    <h1 className="mt-5 text-balance font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
+                        Where is engineering work{" "}
+                        <span className="text-(--accent-text)">getting stuck?</span>
                     </h1>
-                    <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Full Chaos Dev Health is an open-source engineering intelligence platform
-                        for team operating modes and developer health. See how work is invested and
-                        what it costs your people.
+                    <p className="mt-6 max-w-xl text-lg leading-relaxed text-(--ink-muted)">
+                        Trace delays from issues to pull requests and deployments. See where
+                        engineering effort goes, what changed, and which evidence is missing.
                     </p>
-                    <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+                    <p className="mt-3 text-base">
+                        Understand the system without ranking your people.
+                    </p>
+                    <div className="mt-8 flex flex-wrap gap-3">
                         <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                            href={INVESTIGATION}
+                            className="rounded-full bg-(--accent) px-6 py-3 text-center text-sm font-semibold text-(--accent-foreground) transition hover:opacity-90"
                         >
-                            {CTA_LABELS.startForFree}
+                            {CTA_LABELS.seeSampleInvestigation}
                         </Link>
                         <Link
-                            href="https://github.com/full-chaos/dev-health-ops"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
+                            href="/marketing/pricing"
+                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-6 py-3 text-center text-sm font-medium transition hover:border-foreground/30"
                         >
-                            {CTA_LABELS.viewOnGitHub}
+                            {CTA_LABELS.comparePlans}
                         </Link>
                     </div>
                 </div>
-
-                {/* Mock dashboard preview */}
-                <div className="mx-auto mt-16 max-w-5xl">
-                    <div className="overflow-hidden rounded-3xl border border-(--card-stroke) bg-(--card-80) shadow-[0_20px_60px_-40px_rgba(0,0,0,0.4)]">
-                        <div className="border-b border-(--card-stroke) px-4 py-3">
-                            <div className="flex items-center gap-2">
-                                <div className="size-3 rounded-full bg-(--card-stroke)" />
-                                <div className="size-3 rounded-full bg-(--card-stroke)" />
-                                <div className="size-3 rounded-full bg-(--card-stroke)" />
-                                <span className="ml-3 text-xs text-(--ink-muted)">
-                                    Full Chaos Dev Health
-                                </span>
-                            </div>
-                        </div>
-                        <div className="grid gap-4 p-6 md:grid-cols-3">
-                            {["DORA", "Flow", "Quality"].map((tab) => (
-                                <div
-                                    key={tab}
-                                    className="rounded-2xl border border-(--card-stroke) bg-(--card) p-4"
-                                >
-                                    <p className="text-label-caps uppercase tracking-[0.2em] text-(--ink-muted)">
-                                        {tab}
-                                    </p>
-                                    <div className="mt-3 flex items-end gap-1">
-                                        {Array.from(
-                                            { length: 7 },
-                                            (_, index) => `bar-${tab}-${index}`,
-                                        ).map((key, index) => (
-                                            <div
-                                                key={key}
-                                                className="flex-1 rounded-sm bg-(--accent)/20"
-                                                style={{
-                                                    height: `${20 + Math.sin(index * 1.2) * 16 + index * 4}px`,
-                                                }}
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                <article
+                    className="@container min-w-0 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-5 sm:p-8"
+                    aria-labelledby="checkout-sample"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold tracking-wide text-(--accent-2)">
+                            Sample · Synthetic data
+                        </span>
+                        <span className="text-(--ink-muted)">6–12 May 2026</span>
                     </div>
-                </div>
+                    <h2 id="checkout-sample" className="mt-6 font-(--font-display) text-2xl">
+                        Checkout · Time to first review
+                    </h2>
+                    <div className="mt-2 mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <span className="font-(--font-display) text-4xl font-semibold tabular-nums">
+                            6 hours
+                        </span>
+                        <span className="text-sm text-(--ink-muted)">
+                            median, up from 3 hours the previous week
+                        </span>
+                    </div>
+                    <div className="border-t border-(--card-stroke) @max-xs:[&_dl>div]:flex-col @max-xs:[&_dl>div]:items-start @max-xs:[&_dd]:ml-0 @max-xs:[&_dd]:text-left">
+                        <EvidenceFactList aria-label="Sample checkout evidence">
+                            <EvidenceFact label="Review coverage" value="8 of 10 pull requests" />
+                            <EvidenceFact label="Linear · SHOP-42" value="In Progress" />
+                            <EvidenceFact
+                                label="GitHub"
+                                value={
+                                    <Link
+                                        href={INVESTIGATION}
+                                        className="text-(--accent-2) underline underline-offset-4"
+                                    >
+                                        {CTA_LABELS.samplePullRequest}
+                                    </Link>
+                                }
+                            />
+                            <EvidenceFact label="Production" value="Deployed 12 May at 10:42 UTC" />
+                        </EvidenceFactList>
+                    </div>
+                    <p className="mt-5 border-l-2 border-(--accent) pl-4 text-sm leading-relaxed">
+                        Can the pilot group use the new checkout? See how the answer changes when
+                        the rollout record is missing.
+                    </p>
+                </article>
             </section>
 
             {/* Features */}
@@ -254,11 +259,11 @@ export default function MarketingPage() {
                         Capabilities
                     </p>
                     <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Signals, not surveillance
+                        What can you learn from the work?
                     </h2>
                     <p className="mx-auto mt-4 max-w-2xl text-sm text-(--ink-muted)">
-                        Every metric traces to evidence. Every insight is a hypothesis starter, not
-                        a verdict. Trends over absolutes — direction matters more than point values.
+                        Start with a team trend. Check the records behind it before deciding what to
+                        change.
                     </p>
                 </div>
 
@@ -266,7 +271,7 @@ export default function MarketingPage() {
                     {FEATURES.map((feature) => (
                         <div
                             key={feature.label}
-                            className="group rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1"
+                            className="min-w-0 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6"
                         >
                             <div className="flex items-center gap-3">
                                 <div className="flex size-9 items-center justify-center rounded-xl bg-(--accent)/10 text-(--accent-text)">
@@ -292,7 +297,7 @@ export default function MarketingPage() {
                         How it works
                     </p>
                     <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        From zero to insights in minutes
+                        From the first connection to a team trend
                     </h2>
 
                     <div className="mt-12 grid gap-8 md:grid-cols-3">
@@ -323,14 +328,14 @@ export default function MarketingPage() {
             <section id="who-its-for" className="mx-auto max-w-7xl px-6 pb-24">
                 <div className="text-center">
                     <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Built for your role
+                        In the product
                     </p>
                     <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
                         One platform, four perspectives
                     </h2>
                     <p className="mx-auto mt-4 max-w-2xl text-sm text-(--ink-muted)">
-                        Home adapts to your role — surfacing the metrics and investigation paths
-                        that matter most to you.
+                        Home adapts to your role. These four perspectives change which signals you
+                        see first.
                     </p>
                 </div>
 
@@ -338,9 +343,9 @@ export default function MarketingPage() {
                     {PERSONAS.map((persona) => (
                         <div
                             key={persona.tag}
-                            className="group rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1"
+                            className="min-w-0 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6"
                         >
-                            <div className="flex items-center justify-between">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="rounded-full bg-(--accent)/10 px-3 py-1 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--accent-text)">
                                     {persona.tag}
                                 </span>
@@ -357,32 +362,27 @@ export default function MarketingPage() {
                 </div>
             </section>
 
-            {/* CTA */}
             <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Open source
-                    </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Built in the open, for everyone
+                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 text-center sm:p-12">
+                    <h2 className="font-(--font-display) text-3xl sm:text-4xl">
+                        What do you need to decide?
                     </h2>
                     <p className="mx-auto mt-4 max-w-xl text-sm text-(--ink-muted)">
-                        Full Chaos Dev Health is fully open source. Deploy it on your
-                        infrastructure, audit every metric computation, and contribute to the
-                        roadmap. Accessibility over extraction.
+                        Explore a forecast, trace a slow change, review the team queue or inspect a
+                        code hotspot.
                     </p>
-                    <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                    <div className="mt-8 flex flex-wrap justify-center gap-4">
                         <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                            href="/marketing"
+                            className="rounded-full bg-(--accent) px-6 py-3 text-sm font-semibold text-(--accent-foreground) hover:opacity-90"
                         >
-                            {CTA_LABELS.getStartedFree}
+                            {CTA_LABELS.exploreSolutions}
                         </Link>
                         <Link
-                            href="https://github.com/full-chaos/dev-health-ops"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
+                            href="/marketing/pricing"
+                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-6 py-3 text-sm font-medium hover:border-foreground/30"
                         >
-                            {CTA_LABELS.starOnGitHub}
+                            {CTA_LABELS.seePricing}
                         </Link>
                     </div>
                 </div>
