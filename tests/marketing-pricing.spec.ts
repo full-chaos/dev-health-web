@@ -153,7 +153,7 @@ test.describe("Pricing page", () => {
     }) => {
         await page.goto("/marketing/pricing");
         const heading = page.getByRole("heading", {
-            name: "Ready to put engineering intelligence to work?",
+            name: "Install Community",
             exact: true,
         });
         const section = page.locator("main section").filter({ has: heading });

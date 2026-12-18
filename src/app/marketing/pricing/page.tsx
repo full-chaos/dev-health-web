@@ -3,7 +3,11 @@ import Link from "next/link";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
 import { getSubscription } from "@/lib/billing/actions";
-import { LicenseLink, SELF_HOSTING_GUIDE_URL } from "@/components/marketing/SelfHosting";
+import {
+    LicenseLink,
+    SELF_HOSTING_GUIDE_URL,
+    SelfHostingSection,
+} from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata = marketingMetadata("/marketing/pricing");
@@ -397,32 +401,7 @@ export default async function PricingPage() {
                 </div>
             </section>
 
-            {/* CTA */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
-                    <h2 className="font-(--font-display) text-3xl sm:text-4xl">
-                        Ready to put engineering intelligence to work?
-                    </h2>
-                    <p className="mx-auto mt-4 max-w-xl text-sm text-(--ink-muted)">
-                        Check the Community license before deploying on your infrastructure, or
-                        contact us to discuss hosted options.
-                    </p>
-                    <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                        <a
-                            href={SELF_HOSTING_GUIDE_URL}
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
-                        >
-                            {CTA_LABELS.selfHostingGuide}
-                        </a>
-                        <a
-                            href="mailto:support@fullchaos.studio"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.talkToSales}
-                        </a>
-                    </div>
-                </div>
-            </section>
+            <SelfHostingSection showSalesContact />
         </>
     );
 }
