@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AgentSetup } from "../AgentSetup";
 import { DeliveryInvestigation } from "./DeliveryInvestigation";
 import { CTA_LABELS } from "@/lib/design/cta";
 
@@ -134,9 +135,8 @@ export default function ContextFabricUseCasesPage() {
                         Bring the surrounding context to the agent before it works
                     </h2>
                     <p className="mt-5 text-base leading-relaxed text-(--ink-muted)">
-                        Through ACR and MCP, compatible coding, review, documentation, CI, research,
-                        and automation agents can retrieve bounded context and expand supporting
-                        evidence instead of reconstructing the ecosystem from scratch.
+                        Ask a compatible agent to inspect the records you authorize, cite its
+                        sources and flag gaps before it proposes a change.
                     </p>
                 </div>
 
@@ -199,26 +199,24 @@ export default function ContextFabricUseCasesPage() {
             <section className="mx-auto max-w-7xl px-6 pb-24">
                 <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
                     <h2 className="font-(--font-display) text-3xl sm:text-4xl">
-                        Give the next agent the whole relevant context.
+                        Connect an agent to your evidence
                     </h2>
-                    <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-(--ink-muted)">
-                        Connect a compatible agent through the ACR MCP sidecar.
-                    </p>
+                    <div className="mx-auto max-w-2xl text-left">
+                        <AgentSetup />
+                    </div>
                     <div className="mt-8 flex flex-wrap justify-center gap-4">
                         <Link
+                            href="#investigation"
+                            className="rounded-xl border border-(--card-stroke) px-5 py-3 text-sm font-medium hover:border-(--accent-2)"
+                        >
+                            {CTA_LABELS.seeContextFabricInAction}
+                        </Link>
+                        <Link
                             href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                            className="rounded-xl bg-(--accent-2) px-5 py-3 text-sm font-semibold text-background hover:opacity-90"
                         >
                             {CTA_LABELS.getStarted}
                         </Link>
-                        <a
-                            href="https://github.com/full-chaos/context-fabric-agents"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.configureAcrAndMcp}
-                        </a>
                     </div>
                 </div>
             </section>
