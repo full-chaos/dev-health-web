@@ -25,10 +25,10 @@ export const metadata: Metadata = {
 };
 
 const DECISIONS = [
-    ["vp-engineering", "VP Engineering", "What can we finish?"],
-    ["platform-devex", "Platform / DevEx", "Where did the change wait?"],
-    ["engineering-manager", "Engineering managers", "Which reviews need help?"],
-    ["cto-architecture", "CTO / Architecture", "Which changes need a closer look?"],
+    ["/marketing/vp-engineering", "VP Engineering", "What can we finish?"],
+    ["/marketing/platform-devex", "Platform / DevEx", "Where did the change wait?"],
+    ["/marketing/engineering-manager", "Engineering managers", "Which reviews need help?"],
+    ["/marketing/cto-architecture", "CTO / Architecture", "Which changes need a closer look?"],
 ] as const;
 
 const AGENT_USE_CASES = [
@@ -104,10 +104,10 @@ export default function ContextFabricUseCasesPage() {
                     What do you need to decide?
                 </h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    {DECISIONS.map(([slug, role, question]) => (
+                    {DECISIONS.map(([href, role, question]) => (
                         <Link
-                            key={slug}
-                            href={`/marketing/${slug}`}
+                            key={href}
+                            href={href}
                             className="rounded-2xl border border-(--card-stroke) bg-(--card-80) p-5 hover:border-(--accent-2)"
                         >
                             <span className="block text-xs text-(--ink-muted)">{role}</span>
