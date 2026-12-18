@@ -517,6 +517,24 @@ describe("the registry of server-only modules", () => {
     });
 });
 
+describe("the hosted Team checkout action", () => {
+    const file = "src/app/(auth)/auth/trial-checkout/checkout.ts";
+    // Production minification renames functions. The failure destination survives.
+    const marker = "/dashboard?trial=checkout_failed";
+    it("detects the server-only checkout literal in a client chunk", () => {
+        const entries = SERVER_ONLY_MODULES.filter((entry) => entry.file === file);
+        const paths = tree({
+            client: `redirect("${marker}")`,
+            server: `fetch("/api/private/marker");x={HIDDEN_NAME:1,PUBLIC_ISH:2};redirect("${marker}")`,
+        });
+        write(join(paths.root, file), readFileSync(join(repositoryRoot, file), "utf8"));
+        const result = check(paths, { modules: [...MODULES, ...entries] });
+        expect(result.failures).toEqual([
+            `static/chunks/a.js: client file holds text of ${file} ("${marker}")`,
+        ]);
+    });
+});
+
 describe("the social provider helper (CHAOS-14942)", () => {
     const FILE = "src/lib/socialProviders.ts";
     const WARN =
