@@ -11,6 +11,7 @@ import {
     SELF_HOSTING_GUIDE_URL,
     SelfHostingSection,
 } from "@/components/marketing/SelfHosting";
+import { HostedTermsLinks } from "@/components/shared/HostedTermsLinks";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata = marketingMetadata("/marketing/pricing");
@@ -361,6 +362,16 @@ export default async function PricingPage() {
                         </article>
                     ))}
                 </div>
+            </section>
+
+            <section
+                aria-labelledby="hosted-terms"
+                className="mx-auto flex max-w-7xl flex-col items-center gap-3 px-6 pb-12"
+            >
+                <h2 id="hosted-terms" className="font-(--font-display) text-xl">
+                    Hosted service terms
+                </h2>
+                <HostedTermsLinks />
             </section>
 
             {/* Comparison Table */}

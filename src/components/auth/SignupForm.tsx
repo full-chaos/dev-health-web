@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { resolveOrigin } from "@/lib/origin";
 import { extractErrorMessage } from "@/lib/errorMessages";
 import { appendCallbackUrl, safePostLoginRedirect } from "@/lib/post-login-redirect";
+import { HostedTermsLinks } from "@/components/shared/HostedTermsLinks";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { trackOnboardingEvent } from "@/lib/onboarding/track";
 import { PasswordStrength } from "./PasswordStrength";
@@ -163,6 +164,8 @@ export function SignupForm({ plan, trialIntent = false, callbackUrl }: SignupFor
             </div>
 
             <PasswordStrength password={password} />
+
+            {!isTeamTrialIntent && <HostedTermsLinks />}
 
             <label className="flex items-start gap-3 cursor-pointer">
                 <input
