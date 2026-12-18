@@ -4,11 +4,11 @@ import { MarketingShell } from "@/components/marketing/MarketingShell";
 export const metadata: Metadata = {
     title: "Solutions — Full Chaos Dev Health",
     description:
-        "Buyer-aligned solutions for engineering leaders, platform teams, managers, and architecture. Open-source, inspectable, no surveillance.",
+        "Explore delivery, reliability and team health for engineering leaders, platform teams, managers and architects. Self-hosting available.",
     openGraph: {
         title: "Full Chaos Dev Health — Solutions for every engineering role",
         description:
-            "Buyer-aligned narratives mapped to the product surfaces that matter to each role.",
+            "See how engineering teams investigate delivery delays, workload and software risk.",
         type: "website",
         siteName: "Full Chaos Dev Health",
         images: [

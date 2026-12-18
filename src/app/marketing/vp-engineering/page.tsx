@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
+import { SelfHostingSection } from "@/components/marketing/SelfHosting";
 
 export const metadata: Metadata = {
     title: "For VP Engineering — Full Chaos Dev Health",
@@ -256,37 +257,7 @@ export default function VPEngineeringPage() {
             </section>
 
             {/* CTA */}
-            <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-3xl border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
-                    <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
-                        Open source
-                    </p>
-                    <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        Built in the open, for everyone
-                    </h2>
-                    <p className="mx-auto mt-4 max-w-xl text-sm text-(--ink-muted)">
-                        Full Chaos Dev Health is fully open source. Deploy it on your
-                        infrastructure, audit every metric computation, and contribute to the
-                        roadmap. Accessibility over extraction.
-                    </p>
-                    <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-                        <Link
-                            href="/auth/signup"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
-                        >
-                            {CTA_LABELS.getStartedFree}
-                        </Link>
-                        <Link
-                            href="https://github.com/full-chaos/dev-health-ops"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="rounded-full border border-(--card-stroke) bg-(--card-70) px-8 py-3 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.starOnGitHub}
-                        </Link>
-                    </div>
-                </div>
-            </section>
+            <SelfHostingSection />
         </>
     );
 }

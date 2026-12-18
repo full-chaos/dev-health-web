@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AuthHeaderLinks } from "@/components/auth/AuthHeaderLinks";
 import { SessionProvider } from "@/components/auth/SessionProvider";
 import fcLogo from "@/assets/fc-logo.svg";
+import { SelfHostingBadge, LicenseLink } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
 import { Toaster } from "sonner";
 
@@ -13,7 +14,7 @@ export default function AuthLayout({
 }>) {
     return (
         <SessionProvider>
-            <nav className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6">
+            <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 px-3 py-4 md:p-6">
                 <div className="flex items-center gap-3">
                     <Link
                         href="/"
@@ -36,13 +37,9 @@ export default function AuthLayout({
                             </span>
                         </div>
                     </Link>
-                    <div className="flex items-center gap-1.5">
-                        <span className="rounded-full border border-(--card-stroke) bg-(--card-70) px-2.5 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                            OSS
-                        </span>
-                    </div>
+                    <SelfHostingBadge />
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex flex-wrap items-center gap-4">
                     <Link
                         href="/marketing/pricing"
                         className="text-sm text-(--ink-muted) transition hover:text-foreground"
@@ -53,6 +50,9 @@ export default function AuthLayout({
                 </div>
             </nav>
             <main>{children}</main>
+            <footer className="p-4 text-center lg:hidden">
+                <LicenseLink />
+            </footer>
             <Toaster
                 containerAriaLabel="Notifications"
                 position="top-right"

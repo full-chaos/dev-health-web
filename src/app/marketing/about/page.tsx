@@ -4,7 +4,7 @@ import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 export const metadata: Metadata = {
     title: "About — Full Chaos Dev Health",
     description:
-        "Full Chaos Dev Health is an open-source analytics platform for team operating modes, investment patterns, and developer health without surveillance.",
+        "Learn how Dev Health helps teams understand work patterns and delivery pressure without ranking people. Self-hosting available.",
 };
 
 export default function AboutPage() {

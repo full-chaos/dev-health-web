@@ -35,6 +35,11 @@ describe("marketing offers without verified billing units", () => {
             "href",
             "/auth/signup?plan=team&trial=true",
         );
+        expect(screen.queryByText(/forever/i)).toBeNull();
+        expect(screen.getByRole("link", { name: "License" })).toHaveAttribute(
+            "href",
+            "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
+        );
         expect(fetchPlans).not.toHaveBeenCalled();
     });
 

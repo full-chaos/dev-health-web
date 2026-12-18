@@ -21,14 +21,19 @@ describe("MarketingShell brand", () => {
         expect(logo).toHaveClass("h-10", "w-auto");
     });
 
-    it("shows the OSS mark and no Beta mark in the header", () => {
+    it("separates self-hosting from the license in the header and keeps a footer link", () => {
         render(
             <MarketingShell>
                 <p>content</p>
             </MarketingShell>,
         );
-        expect(screen.getByText("OSS")).toBeInTheDocument();
-        expect(screen.queryByText(/^beta$/i)).toBeNull();
+        expect(screen.queryByText(/^(OSS|beta)$/i)).toBeNull();
+        expect(screen.getByText("Self-hosting available")).toBeInTheDocument();
+        for (const role of ["navigation", "contentinfo"]) {
+            expect(
+                screen.getByRole(role).querySelector('a[href$="/LICENSE.md"]'),
+            ).toHaveTextContent("License");
+        }
     });
 });
 

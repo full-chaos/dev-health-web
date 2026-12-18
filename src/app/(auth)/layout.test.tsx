@@ -19,6 +19,19 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 describe("auth layout brand", () => {
+    it("offers self-hosting with distinct desktop and mobile license access", () => {
+        render(<AuthLayout>content</AuthLayout>);
+        expect(screen.queryByText("OSS")).toBeNull();
+        expect(screen.getByText("Self-hosting available")).toBeInTheDocument();
+        for (const role of ["navigation", "contentinfo"]) {
+            expect(
+                within(screen.getByRole(role)).getByRole("link", { name: "License" }),
+            ).toHaveAttribute(
+                "href",
+                "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
+            );
+        }
+    });
     it("draws the SVG logo as a static file, in its 41 x 40 box (CHAOS-8545)", () => {
         render(
             <AuthLayout>

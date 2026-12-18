@@ -57,8 +57,12 @@ test.describe("Pricing page", () => {
         await expect(enterprise.getByRole("link")).toHaveCount(1);
         await expect(enterprise.getByRole("link", { name: "Contact sales" })).toBeVisible();
         await expect(page.getByText(/\$49|\$129|per contributor/i)).toHaveCount(0);
-        // Community is always free (use first() since 'Free' appears in multiple places)
-        await expect(page.getByText("Free").first()).toBeVisible();
+        const community = page.getByRole("article", { name: "Community" });
+        await expect(community.getByRole("link", { name: "License" })).toHaveAttribute(
+            "href",
+            "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
+        );
+        await expect(page.getByText(/forever/i)).toHaveCount(0);
     });
 
     test("shows comparison table", async ({ page }) => {
@@ -110,19 +114,42 @@ test.describe("Pricing page", () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     });
 
-    test("CTA buttons link to signup", async ({ page }) => {
+    test("separates Community installation from signup and the hosted Team trial", async ({
+        page,
+    }) => {
         await page.goto("/marketing/pricing");
-        const startTrial = page.getByRole("link", { name: /start free trial/i });
+        const header = page.getByRole("navigation", { name: "", exact: true });
+        await expect(
+            header.getByRole("link", { name: "Get started", exact: true }),
+        ).toHaveAttribute("href", "/auth/signup");
+        const community = page.getByRole("article", { name: "Community" });
+        await expect(
+            community.getByRole("link", { name: "Self-hosting guide", exact: true }),
+        ).toHaveAttribute("href", "https://docs.fullchaos.dev/operate/install/");
+        await expect(community.locator('a[href^="/auth/signup"]')).toHaveCount(0);
+        const team = page.getByRole("article", { name: "Team" });
+        await expect(team.getByText("Diagnostic charts", { exact: true })).toBeVisible();
+        const startTrial = team.getByRole("link", { name: "Start free trial", exact: true });
         await expect(startTrial).toHaveAttribute("href", "/auth/signup?plan=team&trial=true");
     });
 
-    test("bottom CTA section is visible", async ({ page }) => {
+    test("bottom CTA section offers the self-hosting guide and a sales contact", async ({
+        page,
+    }) => {
         await page.goto("/marketing/pricing");
-        await expect(
-            page.getByRole("heading", { name: /ready to put engineering intelligence to work/i }),
-        ).toBeVisible();
-        await expect(page.getByRole("link", { name: /get started free/i }).last()).toBeVisible();
-        await expect(page.getByRole("link", { name: /talk to sales/i })).toBeVisible();
+        const heading = page.getByRole("heading", {
+            name: "Ready to put engineering intelligence to work?",
+            exact: true,
+        });
+        const section = page.locator("main section").filter({ has: heading });
+        await expect(heading).toBeVisible();
+        const guide = section.getByRole("link", { name: "Self-hosting guide", exact: true });
+        const sales = section.getByRole("link", { name: "Talk to sales", exact: true });
+        await expect(guide).toBeVisible();
+        await expect(guide).toHaveAttribute("href", "https://docs.fullchaos.dev/operate/install/");
+        await expect(section.locator('a[href^="/auth/signup"]')).toHaveCount(0);
+        await expect(sales).toBeVisible();
+        await expect(sales).toHaveAttribute("href", "mailto:support@fullchaos.studio");
     });
 
     test("navigating from landing to pricing works", async ({ page }) => {
