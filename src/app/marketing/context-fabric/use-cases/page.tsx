@@ -92,7 +92,13 @@ export default function ContextFabricUseCasesPage() {
                     what you can tell customers.
                 </p>
                 <DeliveryInvestigation />
-                <div className="mt-8 flex flex-wrap gap-6 text-sm font-semibold text-(--accent-2)">
+                <div className="mt-8 flex flex-wrap items-center gap-6 text-sm font-semibold text-(--accent-2)">
+                    <Link
+                        href="/auth/signup"
+                        className="rounded-xl bg-(--accent-2) px-5 py-3 text-background hover:opacity-90"
+                    >
+                        {CTA_LABELS.getStarted}
+                    </Link>
                     <Link href="/marketing/context-fabric" className="hover:underline">
                         {CTA_LABELS.openContextFabricOverview}
                     </Link>

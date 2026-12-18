@@ -41,7 +41,7 @@ test.describe("Context Fabric marketing pages", () => {
         test("distinguishes deployment from pilot access with the keyboard", async ({ page }) => {
             await page.goto("/marketing/context-fabric/use-cases#investigation");
             const sample = page.locator("#investigation");
-            await expect(sample.getByText(/synthetic data/i)).toBeVisible();
+            await expect(sample.getByText(/sample investigation · synthetic data/i)).toBeVisible();
             const facts = sample.getByRole("definition");
             for (const value of [
                 "In Progress",
@@ -53,21 +53,24 @@ test.describe("Context Fabric marketing pages", () => {
                 await expect(facts.filter({ hasText: value })).toBeVisible();
             }
             const answer = sample.getByRole("status");
-            await expect(answer).toContainText("Access confirmed for the pilot group");
+            await expect(answer.getByText("Illustrative AI answer · Synthetic data")).toBeVisible();
+            await expect(answer).toContainText("Evidence suggests pilot access");
             const confirmed = sample.getByRole("radio", { name: "Rollout recorded" });
             await confirmed.focus();
             await confirmed.press("ArrowRight");
             const missing = sample.getByRole("radio", { name: "Rollout missing" });
             await expect(missing).toBeChecked();
             await expect(facts.filter({ hasText: "No rollout record" })).toBeVisible();
-            await expect(answer).toContainText("Availability is unconfirmed");
+            await expect(answer).toContainText("Availability remains unconfirmed");
             await expect(answer).toContainText("Check the rollout");
+            await expect(answer.getByText("Illustrative AI answer · Synthetic data")).toBeVisible();
+            await expect(answer).not.toContainText("Evidence suggests pilot access");
             await expect(facts.filter({ hasText: "Pilot group" })).toHaveCount(0);
             await expect(facts.filter({ hasText: "In Progress" })).toBeVisible();
             await expect(facts.filter({ hasText: "Deployed" })).toBeVisible();
             await missing.press("ArrowLeft");
             await expect(confirmed).toBeChecked();
-            await expect(answer).toContainText("Access confirmed for the pilot group");
+            await expect(answer).toContainText("Evidence suggests pilot access");
             for (const slug of [
                 "vp-engineering",
                 "platform-devex",
@@ -121,10 +124,12 @@ test.describe("Context Fabric marketing pages", () => {
     test("keeps public calls to action on supported destinations", async ({ page }) => {
         await page.goto("/marketing/context-fabric/use-cases");
 
-        await expect(page.getByRole("link", { name: "Get started" }).first()).toHaveAttribute(
-            "href",
-            "/auth/signup",
-        );
+        const signup = page
+            .getByRole("main")
+            .locator("#investigation")
+            .getByRole("link", { name: "Get started", exact: true });
+        await expect(signup).toBeVisible();
+        await expect(signup).toHaveAttribute("href", "/auth/signup");
         await expect(page.getByRole("link", { name: "Configure ACR and MCP" })).toHaveAttribute(
             "href",
             "https://github.com/full-chaos/context-fabric-agents",

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { EvidenceFact, EvidenceFactList } from "@/components/evidence/EvidenceFacts";
 
 export function DeliveryInvestigation() {
+    const rolloutGroup = useId();
     const [recorded, setRecorded] = useState(true);
     return (
         <div className="mt-8 grid gap-6 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-5 sm:p-8 lg:grid-cols-2">
@@ -49,7 +50,7 @@ export function DeliveryInvestigation() {
                             >
                                 <input
                                     type="radio"
-                                    name="rollout"
+                                    name={rolloutGroup}
                                     className="accent-(--accent-2)"
                                     checked={recorded === available}
                                     onChange={() => setRecorded(available)}
@@ -64,15 +65,18 @@ export function DeliveryInvestigation() {
                     aria-atomic="true"
                     className="mt-5 rounded-2xl border border-(--accent)/35 bg-(--accent)/10 p-5"
                 >
+                    <p className="mb-2 text-xs font-semibold text-(--accent-text)">
+                        Illustrative AI answer · Synthetic data
+                    </p>
                     <h3 className="font-(--font-display) text-2xl">
                         {recorded
-                            ? "Access confirmed for the pilot group"
-                            : "Availability is unconfirmed"}
+                            ? "Evidence suggests pilot access"
+                            : "Availability remains unconfirmed"}
                     </h3>
                     <p className="mt-3 text-sm leading-relaxed">
                         {recorded
-                            ? "The checkout deployed. The flag confirms access for the pilot group. Check for remaining work before closing SHOP-42."
-                            : "The checkout deployed. Without a flag record, we cannot tell who has access. Check the rollout before closing SHOP-42."}
+                            ? "The rollout record suggests the pilot group can use the new checkout. Check for remaining work before closing SHOP-42."
+                            : "The checkout appears to have deployed, but the records do not show who has access. Check the rollout before closing SHOP-42."}
                     </p>
                 </div>
             </div>
