@@ -278,6 +278,21 @@ export default async function PricingPage() {
                 </div>
             </section>
 
+            <nav
+                aria-label="Jump to a plan"
+                className="mx-auto mb-8 flex max-w-7xl flex-wrap justify-center gap-2 px-6 lg:hidden"
+            >
+                {displayTiers.map(({ name }) => (
+                    <a
+                        key={name}
+                        href={`#plan-${name.toLowerCase()}`}
+                        className="rounded-full border border-(--card-stroke) px-3 py-3 text-sm font-medium text-(--accent-text) hover:underline focus-visible:outline-2"
+                    >
+                        {name}
+                    </a>
+                ))}
+            </nav>
+
             {/* Tier Cards */}
             <section className="mx-auto max-w-7xl px-6 pb-24">
                 {trialNotice && (
@@ -285,20 +300,6 @@ export default async function PricingPage() {
                         {trialNotice}
                     </div>
                 )}
-                <nav
-                    aria-label="Jump to a plan"
-                    className="mb-8 flex flex-wrap justify-center gap-2 lg:hidden"
-                >
-                    {displayTiers.map(({ name }) => (
-                        <a
-                            key={name}
-                            href={`#plan-${name.toLowerCase()}`}
-                            className="rounded-full border border-(--card-stroke) px-3 py-3 text-sm font-medium text-(--accent-text) hover:underline focus-visible:outline-2"
-                        >
-                            {name}
-                        </a>
-                    ))}
-                </nav>
                 <div className="grid items-start gap-5 sm:grid-cols-3">
                     {displayTiers.map((tier) => (
                         <div

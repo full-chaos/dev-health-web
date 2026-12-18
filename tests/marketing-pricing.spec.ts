@@ -83,13 +83,27 @@ test.describe("Pricing page", () => {
         const region = page.getByRole("region", { name: "All features at a glance" });
         const enterprise = region.getByRole("columnheader", { name: "Enterprise" });
         await region.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
-        await expect(enterprise).toBeInViewport({ ratio: 0.95 });
-        const lines = await enterprise.evaluate((el) => {
+        // Check the label itself. At enlarged text sizes the cell can be wider than
+        // the scroll region even when the entire plan name is visible.
+        const bounds = await region.boundingBox();
+        expect(bounds).not.toBeNull();
+        const label = await enterprise.evaluate((el) => {
             const range = document.createRange();
             range.selectNodeContents(el);
-            return range.getClientRects().length;
+            const rect = range.getBoundingClientRect();
+            return {
+                lines: range.getClientRects().length,
+                left: rect.left,
+                right: rect.right,
+                top: rect.top,
+                bottom: rect.bottom,
+            };
         });
-        expect(lines).toBe(1);
+        expect(label.lines).toBe(1);
+        expect(label.left).toBeGreaterThanOrEqual(bounds!.x);
+        expect(label.right).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+        expect(label.top).toBeGreaterThanOrEqual(bounds!.y);
+        expect(label.bottom).toBeLessThanOrEqual(bounds!.y + bounds!.height);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     });
 
