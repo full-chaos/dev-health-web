@@ -413,6 +413,7 @@ export const CTA_LABELS = {
     backToUsers: "Back to Users",
     devHealthHome: "Full Chaos Dev Health home",
     solutions: "Solutions",
+    marketingMenu: "Menu",
     pricing: "Pricing",
     getStarted: "Get started",
     startForFree: "Start for free",

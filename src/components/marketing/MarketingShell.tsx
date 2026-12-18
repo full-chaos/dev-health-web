@@ -3,6 +3,8 @@ import Link from "next/link";
 import fcLogo from "@/assets/fc-logo.svg";
 import { CTA_LABELS } from "@/lib/design/cta";
 
+import { MarketingNavigation } from "./MarketingNavigation";
+
 /**
  * Shared chrome for every page rendered under the marketing surface.
  *
@@ -60,9 +62,9 @@ const FOOTER_LINKS: Record<
 
 export function MarketingShell({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
-        <div className="min-h-screen bg-(image:--hero-gradient) text-foreground">
-            <nav className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6">
-                <div className="flex items-center gap-3">
+        <div className="min-h-screen bg-(image:--hero-gradient) wrap-anywhere text-foreground">
+            <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-3 py-4 md:gap-4 md:p-6">
+                <div className="mr-auto flex items-center gap-3">
                     <Link
                         href="/"
                         className="flex items-center"
@@ -76,7 +78,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                             className="mr-2 h-10 w-auto"
                         />
                         <div className="flex flex-col">
-                            <span className="text-lg font-semibold leading-tight tracking-tight">
+                            <span className="text-sm font-semibold leading-tight tracking-tight md:text-lg">
                                 Full Chaos
                             </span>
                             <span className="text-xs font-semibold tracking-tight text-(--ink-muted)">
@@ -84,38 +86,19 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                             </span>
                         </div>
                     </Link>
-                    <div className="flex items-center gap-1.5">
+                    <div className="hidden md:flex md:items-center">
                         <span className="rounded-full border border-(--card-stroke) bg-(--card-70) px-2.5 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
                             OSS
                         </span>
                     </div>
                 </div>
-                <div className="flex items-center gap-4">
-                    <Link
-                        href="/marketing"
-                        className="text-sm text-(--ink-muted) transition hover:text-foreground"
-                    >
-                        {CTA_LABELS.solutions}
-                    </Link>
-                    <Link
-                        href="/marketing/pricing"
-                        className="text-sm text-(--ink-muted) transition hover:text-foreground"
-                    >
-                        {CTA_LABELS.pricing}
-                    </Link>
-                    <Link
-                        href="/auth/signin"
-                        className="text-sm text-(--ink-muted) transition hover:text-foreground"
-                    >
-                        {CTA_LABELS.signIn}
-                    </Link>
-                    <Link
-                        href="/auth/signup"
-                        className="rounded-full bg-(--accent) px-5 py-2 text-sm font-medium text-white transition hover:opacity-90"
-                    >
-                        {CTA_LABELS.getStarted}
-                    </Link>
-                </div>
+                <Link
+                    href="/auth/signup"
+                    className="inline-flex min-h-11 items-center rounded-full bg-(--accent) px-3 py-2 text-sm font-medium text-white transition hover:opacity-90 md:order-last md:min-h-0 md:px-5"
+                >
+                    {CTA_LABELS.getStarted}
+                </Link>
+                <MarketingNavigation />
             </nav>
 
             <main>{children}</main>

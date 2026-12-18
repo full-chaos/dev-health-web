@@ -94,3 +94,47 @@ test.describe("Pricing page", () => {
         ).toBeVisible();
     });
 });
+
+test.describe("public header", () => {
+    for (const route of ["/", "/marketing/pricing", "/marketing/vp-engineering"]) {
+        test(`fits and supports keyboard navigation on ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const nav = page.getByRole("navigation");
+            const menu = nav.getByRole("button", { name: "Menu", exact: true });
+            const signup = nav.getByRole("link", { name: "Get started" });
+            const solutions = nav.getByRole("link", { name: "Solutions" });
+            await expect(signup).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            for (const width of [320, 375, 390, 430, 1280]) {
+                await page.setViewportSize({ width, height: 844 });
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+                await expect(signup).toBeInViewport({ ratio: 1 });
+                if (width === 1280) {
+                    await expect(menu).toBeHidden();
+                    await expect(solutions).toBeVisible();
+                    continue;
+                }
+                await page.evaluate(() => {
+                    document.documentElement.style.fontSize = "200%";
+                });
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+                await expect(menu).toBeInViewport({ ratio: 1 });
+                await expect(signup).toBeInViewport({ ratio: 1 });
+                await page.evaluate(() => {
+                    document.documentElement.style.fontSize = "";
+                });
+                await expect(menu).toBeInViewport({ ratio: 1 });
+                await expect(solutions).toBeHidden();
+                await menu.press("Enter");
+                await expect(solutions).toBeVisible();
+                await expect(nav.getByRole("link", { name: "Pricing" })).toBeVisible();
+                await expect(nav.getByRole("link", { name: "Sign In" })).toBeVisible();
+                await page.keyboard.press("Tab");
+                await expect(solutions).toBeFocused();
+                await page.keyboard.press("Escape");
+                await expect(menu).toBeFocused();
+                await expect(solutions).toBeHidden();
+            }
+        });
+    }
+});
