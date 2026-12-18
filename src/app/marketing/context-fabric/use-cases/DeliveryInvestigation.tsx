@@ -7,20 +7,18 @@ export function DeliveryInvestigation() {
     const rolloutGroup = useId();
     const [recorded, setRecorded] = useState(true);
     return (
-        <div className="mt-8 grid gap-6 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-5 sm:p-8 lg:grid-cols-2">
-            <div>
+        <section
+            aria-label="Checkout investigation"
+            className="@container mt-8 grid grid-cols-1 gap-6 rounded-3xl border border-(--card-stroke) bg-(--card-80) p-3 wrap-anywhere sm:p-8 lg:grid-cols-2"
+        >
+            <div className="min-w-0 @max-2xs:[&_dl>div]:flex-col @max-2xs:[&_dl>div]:items-start @max-2xs:[&_dd]:ml-0 @max-2xs:[&_dd]:text-left">
                 <h2 className="font-(--font-display) text-2xl">Checkout · Delivery evidence</h2>
                 <p className="mt-2 mb-4 text-sm text-(--ink-muted)">12 May 2026 · All times UTC</p>
                 <EvidenceFactList aria-label="Delivery records">
                     <EvidenceFact label="Linear · SHOP-42" value="09:15 · In Progress" />
                     <EvidenceFact
                         label="GitHub · PR #318"
-                        value={
-                            <>
-                                10:24 · Merged ·{" "}
-                                <span className="whitespace-nowrap">Linked to SHOP-42</span>
-                            </>
-                        }
+                        value="10:24 · Merged · Linked to SHOP-42"
                     />
                     <EvidenceFact
                         label="GitHub Actions · Run 87"
@@ -36,8 +34,8 @@ export function DeliveryInvestigation() {
                     />
                 </EvidenceFactList>
             </div>
-            <div>
-                <fieldset>
+            <div className="min-w-0">
+                <fieldset className="min-w-0">
                     <legend className="text-sm font-medium">Choose the available evidence</legend>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         {[
@@ -63,7 +61,7 @@ export function DeliveryInvestigation() {
                 <div
                     role="status"
                     aria-atomic="true"
-                    className="mt-5 rounded-2xl border border-(--accent)/35 bg-(--accent)/10 p-5"
+                    className="mt-5 rounded-2xl border border-(--accent)/35 bg-(--accent)/10 p-3 sm:p-5"
                 >
                     <p className="mb-2 text-xs font-semibold text-(--accent-text)">
                         Illustrative AI answer · Synthetic data
@@ -80,6 +78,6 @@ export function DeliveryInvestigation() {
                     </p>
                 </div>
             </div>
-        </div>
+        </section>
     );
 }

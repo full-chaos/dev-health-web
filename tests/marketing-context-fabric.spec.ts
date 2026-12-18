@@ -59,6 +59,30 @@ test.describe("Context Fabric marketing pages", () => {
             }
         });
 
+        test("keeps evidence and rollout controls inside narrow screens at double text size", async ({
+            page,
+        }) => {
+            await page.goto("/marketing/context-fabric/use-cases");
+            await page.evaluate(() => {
+                document.documentElement.style.fontSize = "200%";
+                return document.fonts.ready;
+            });
+            const panel = page.getByRole("region", { name: "Checkout investigation" });
+            for (const width of [320, 375, 390]) {
+                await page.setViewportSize({ width, height: 844 });
+                const overflow = await panel.evaluate((node) =>
+                    [node, ...node.querySelectorAll("div, dl, dd, fieldset, label")]
+                        .filter(
+                            (el) =>
+                                el.scrollWidth > el.clientWidth ||
+                                el.getBoundingClientRect().right > window.innerWidth,
+                        )
+                        .map((el) => el.tagName),
+                );
+                expect(overflow).toEqual([]);
+            }
+        });
+
         test("distinguishes deployment from pilot access with the keyboard", async ({ page }) => {
             await page.goto("/marketing/context-fabric/use-cases#investigation");
             const sample = page.locator("#investigation");
