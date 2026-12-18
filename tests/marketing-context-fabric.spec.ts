@@ -35,22 +35,56 @@ test.describe("Context Fabric marketing pages", () => {
         );
     });
 
-    test("keeps project status as one use case, covers agent questions, with Ask Dev gone (CHAOS-6262)", async ({
-        page,
-    }) => {
-        await page.goto("/marketing/context-fabric/use-cases");
+    test.describe("signed-out investigation", () => {
+        test.use({ storageState: { cookies: [], origins: [] } });
 
+        test("distinguishes deployment from pilot access with the keyboard", async ({ page }) => {
+            await page.goto("/marketing/context-fabric/use-cases#investigation");
+            const sample = page.locator("#investigation");
+            await expect(sample.getByText(/synthetic data/i)).toBeVisible();
+            const facts = sample.getByRole("definition");
+            for (const value of [
+                "In Progress",
+                "Linked to SHOP-42",
+                "Passed",
+                "Deployed",
+                "Pilot group",
+            ]) {
+                await expect(facts.filter({ hasText: value })).toBeVisible();
+            }
+            const answer = sample.getByRole("status");
+            await expect(answer).toContainText("Access confirmed for the pilot group");
+            const confirmed = sample.getByRole("radio", { name: "Rollout recorded" });
+            await confirmed.focus();
+            await confirmed.press("ArrowRight");
+            const missing = sample.getByRole("radio", { name: "Rollout missing" });
+            await expect(missing).toBeChecked();
+            await expect(facts.filter({ hasText: "No rollout record" })).toBeVisible();
+            await expect(answer).toContainText("Availability is unconfirmed");
+            await expect(answer).toContainText("Check the rollout");
+            await expect(facts.filter({ hasText: "Pilot group" })).toHaveCount(0);
+            await expect(facts.filter({ hasText: "In Progress" })).toBeVisible();
+            await expect(facts.filter({ hasText: "Deployed" })).toBeVisible();
+            await missing.press("ArrowLeft");
+            await expect(confirmed).toBeChecked();
+            await expect(answer).toContainText("Access confirmed for the pilot group");
+            for (const slug of [
+                "vp-engineering",
+                "platform-devex",
+                "engineering-manager",
+                "cto-architecture",
+                "pricing",
+            ]) {
+                await expect(sample.locator(`a[href="/marketing/${slug}"]`)).toBeVisible();
+            }
+        });
+    });
+
+    test("keeps the public use cases focused on agents and evidence", async ({ page }) => {
+        await page.goto("/marketing/context-fabric/use-cases");
         await expect(
-            page.getByRole("heading", {
-                name: /understand the whole context behind an engineering decision/i,
-            }),
+            page.getByRole("heading", { name: /the ticket says “in progress.” did it ship/i }),
         ).toBeVisible();
-        await expect(
-            page.getByRole("heading", {
-                name: /the ticket says “in progress.” what is the actual state/i,
-            }),
-        ).toBeVisible();
-        await expect(page.getByText("Implemented, deployed, and available")).toBeVisible();
         await expect(
             page.getByRole("heading", {
                 name: /know what is complete, blocked, ready, or still uncertain/i,
