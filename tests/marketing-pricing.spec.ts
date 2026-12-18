@@ -44,13 +44,9 @@ test.describe("Pricing page", () => {
         await expect(
             page.getByRole("heading", { name: /simple, transparent pricing/i }),
         ).toBeVisible();
-        // All three tiers visible (scoped to tier card section to avoid comparison table duplicates)
-        const tierCards = page
-            .locator("section")
-            .filter({ has: page.locator(".grid.sm\\:grid-cols-3") });
-        await expect(tierCards.getByText("Community").first()).toBeVisible();
-        await expect(tierCards.getByText("Team").first()).toBeVisible();
-        await expect(tierCards.getByText("Enterprise").first()).toBeVisible();
+        for (const name of ["Community", "Team", "Enterprise"]) {
+            await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+        }
     });
 
     test("displays dynamic prices from billing API", async ({ page }) => {
@@ -68,6 +64,33 @@ test.describe("Pricing page", () => {
         await expect(
             page.getByRole("heading", { name: /all features at a glance/i }),
         ).toBeVisible();
+    });
+
+    test("keeps enlarged plan names readable and scrolling inside the comparison", async ({
+        page,
+    }) => {
+        await page.setViewportSize({ width: 320, height: 844 });
+        await page.goto("/marketing/pricing");
+        // Isolate the table from the independent mobile header and tier-card layouts.
+        await page.addStyleTag({
+            content: `
+                html { font-size: 200% }
+                main { overflow-wrap: anywhere }
+                nav, footer, main > section:not(:has(table)) { display: none }
+            `,
+        });
+        await page.evaluate(() => document.fonts.ready);
+        const region = page.getByRole("region", { name: "All features at a glance" });
+        const enterprise = region.getByRole("columnheader", { name: "Enterprise" });
+        await region.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
+        await expect(enterprise).toBeInViewport({ ratio: 0.95 });
+        const lines = await enterprise.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length;
+        });
+        expect(lines).toBe(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     });
 
     test("CTA buttons link to signup", async ({ page }) => {

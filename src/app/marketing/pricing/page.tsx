@@ -409,14 +409,14 @@ export default async function PricingPage() {
                         aria-labelledby="comparison-title"
                         aria-describedby="comparison-hint"
                         tabIndex={0}
-                        className="mt-6 max-h-[75dvh] overflow-auto focus-visible:outline-2"
+                        className="@container relative mt-6 max-h-[75dvh] overflow-auto wrap-normal focus-visible:outline-2"
                     >
                         <table aria-labelledby="comparison-title" className="w-full text-sm">
                             <thead className="sticky top-0 z-10 bg-(--card)">
                                 <tr className="border-b border-(--card-stroke)">
                                     <th
                                         scope="col"
-                                        className="sticky left-0 bg-(--card) py-4 pr-4 text-left text-xs uppercase tracking-[0.15em] text-(--ink-muted)"
+                                        className="@min-[14rem]:sticky left-0 bg-(--card) py-4 pr-4 text-left text-xs uppercase tracking-[0.15em] text-(--ink-muted)"
                                     >
                                         Feature
                                     </th>
@@ -439,7 +439,7 @@ export default async function PricingPage() {
                                     >
                                         <th
                                             scope="row"
-                                            className="sticky left-0 bg-(--card) py-4 pr-4 text-left text-sm font-normal"
+                                            className="@min-[14rem]:sticky left-0 bg-(--card) py-4 pr-4 text-left text-sm font-normal"
                                         >
                                             {row.feature}
                                         </th>
