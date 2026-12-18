@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -8,20 +8,14 @@ export const metadata: Metadata = {
     description: "See where change pressure is compounding architectural risk.",
 };
 
-type SurfaceConfig = {
-    title: string;
-    href: string;
-    description: string;
-    comingSoon?: boolean;
-    icon: ReactNode;
-};
-
-const SURFACES: SurfaceConfig[] = [
+const SURFACES: RoleCardProps[] = [
     {
-        title: "Compounding Risk",
+        title: "Where do risk signals overlap?",
+        description: "Look for components with rising churn and complexity.",
+        example:
+            "Checkout changed in nine releases while branching logic grew. Review those changes together and decide where extra tests would help.",
+        destination: "Compounding Risk",
         href: "/risk/compounding",
-        comingSoon: false,
-        description: "Track where high churn meets high complexity to identify system fragility.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -42,10 +36,12 @@ const SURFACES: SurfaceConfig[] = [
         ),
     },
     {
-        title: "Complexity trends",
+        title: "What added complexity?",
+        description: "Compare a component over time and inspect the changes behind the trend.",
+        example:
+            "Checkout validation added six branches in two releases. Check whether they handle distinct payment rules before simplifying the code.",
+        destination: "Complexity",
         href: "/complexity",
-        comingSoon: false,
-        description: "Monitor code complexity over time to prevent unmanageable technical debt.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -64,10 +60,12 @@ const SURFACES: SurfaceConfig[] = [
         ),
     },
     {
-        title: "Ownership concentration",
+        title: "Where is knowledge concentrated?",
+        description: "Review how widely a component’s maintenance is shared.",
+        example:
+            "One team made nearly all checkout edits this quarter. Check the runbook and arrange a cross-team review before the next migration.",
+        destination: "Churn and Ownership",
         href: "/code",
-        description:
-            "Identify key person dependencies and knowledge silos before they become bottlenecks.",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -89,10 +87,12 @@ const SURFACES: SurfaceConfig[] = [
         ),
     },
     {
-        title: "Hotspots",
-        href: "/code",
-        description:
-            "Pinpoint the areas of your codebase consuming the most effort and generating the most bugs.",
+        title: "Which changes deserve a closer look?",
+        description: "Inspect frequently changed files and the related pull requests.",
+        example:
+            "The checkout adapter changed in six of the last eight releases. Review the linked changes for repeated edits to the same boundary.",
+        destination: "Hotspots",
+        href: "/complexity?tab=hotspots",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -111,11 +111,13 @@ const SURFACES: SurfaceConfig[] = [
         ),
     },
     {
-        title: "Incident correlation",
-        href: "/incident-correlation",
-        comingSoon: false,
+        title: "What changed before the incident?",
         description:
-            "Connect system outages to recent deployment activity to speed up root cause analysis.",
+            "Compare deployment and incident timelines, then check the suspected connection.",
+        example:
+            "Build 87 deployed at 10:42 UTC. Checkout errors rose at 10:56. Compare affected versions and traffic before attributing the incident to the deploy.",
+        destination: "Incident Correlation",
+        href: "/incident-correlation",
         icon: (
             <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -183,48 +185,9 @@ export default function CTOArchitecturePage() {
                 </div>
 
                 <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {SURFACES.map((surface) => {
-                        const cardInner = (
-                            <>
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex size-9 items-center justify-center rounded-xl bg-(--accent)/10 text-(--accent-text)">
-                                        {surface.icon}
-                                    </div>
-                                    {surface.comingSoon && (
-                                        <span className="rounded-full border border-(--card-stroke) bg-(--card) px-2 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            Coming soon
-                                        </span>
-                                    )}
-                                </div>
-                                <h3 className="mt-4 font-(--font-display) text-lg group-hover:text-(--accent-text) transition-colors">
-                                    {surface.title}
-                                </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {surface.description}
-                                </p>
-                            </>
-                        );
-                        if (surface.comingSoon) {
-                            return (
-                                <div
-                                    key={surface.title}
-                                    className="block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 opacity-90"
-                                    aria-disabled="true"
-                                >
-                                    {cardInner}
-                                </div>
-                            );
-                        }
-                        return (
-                            <Link
-                                key={surface.title}
-                                href={surface.href}
-                                className="group block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1"
-                            >
-                                {cardInner}
-                            </Link>
-                        );
-                    })}
+                    {SURFACES.map((surface) => (
+                        <RoleCard key={surface.href} {...surface} />
+                    ))}
                 </div>
             </section>
 

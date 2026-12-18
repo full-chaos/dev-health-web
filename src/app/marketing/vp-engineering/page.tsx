@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
 import Link from "next/link";
+import { RoleCard, type RoleCardProps } from "@/components/marketing/RoleCard";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -8,21 +8,14 @@ export const metadata: Metadata = {
     description: "Know where delivery is constrained before it becomes a miss.",
 };
 
-type SurfaceConfig = {
-    label: string;
-    title: string;
-    description: string;
-    href: string;
-    comingSoon?: boolean;
-    icon: ReactNode;
-};
-
-const SURFACES: SurfaceConfig[] = [
+const SURFACES: RoleCardProps[] = [
     {
-        label: "Operating Review",
-        title: "Engineering Operating Review",
+        title: "What changed this week?",
         description:
-            "Align engineering outputs with business outcomes. See organizational throughput and delivery pacing at a glance.",
+            "Review delivery, investment and reliability together before setting priorities.",
+        example:
+            "The checkout team finished eight items this week, down from twelve. Two incident reviews are still open. Check what work shifted before revising the plan.",
+        destination: "Operating Review (preview)",
         href: "/operating-review",
         icon: (
             <svg
@@ -44,9 +37,11 @@ const SURFACES: SurfaceConfig[] = [
     },
     {
         label: "Completion Forecast",
-        title: "Predictable Capacity",
-        description:
-            "Forecast delivery constraints based on historical throughput, cycle time trends, and WIP saturation.",
+        title: "Can the backlog fit?",
+        description: "Use past throughput and remaining work to explore a completion range.",
+        example:
+            "Checkout has twelve items left. At four to six items a week, that suggests two to three weeks. Revisit the estimate if the scope changes.",
+        destination: "Completion Forecast",
         href: "/capacity-planning",
         icon: (
             <svg
@@ -68,9 +63,11 @@ const SURFACES: SurfaceConfig[] = [
     },
     {
         label: "Bottlenecks",
-        title: "Delivery Bottleneck Summary",
-        description:
-            "Spot where work is piling up. Identify high review latency and coordination debt before it impacts ship dates.",
+        title: "Where is work waiting?",
+        description: "Compare work in progress with the queue for review.",
+        example:
+            "Six of nine open checkout changes are waiting for review. Check the age of those requests before starting more work.",
+        destination: "Bottlenecks",
         href: "/bottleneck",
         icon: (
             <svg
@@ -94,9 +91,11 @@ const SURFACES: SurfaceConfig[] = [
     },
     {
         label: "Investment",
-        title: "Investment Allocation",
-        description:
-            "See the exact mix of feature delivery, operational support, maintenance, and technical debt across the organization.",
+        title: "How did the work mix shift?",
+        description: "Inspect the evidence behind estimated shares of engineering work.",
+        example:
+            "Operational / Support grew from 15% to 25% of checkout work. Review the linked support issues before adjusting the roadmap.",
+        destination: "Investment",
         href: "/investment",
         icon: (
             <svg
@@ -118,9 +117,11 @@ const SURFACES: SurfaceConfig[] = [
     },
     {
         label: "Reliability",
-        title: "Reliability & Incidents",
-        description:
-            "Connect incident volume to delivery velocity. Understand the cost of poor quality on feature throughput.",
+        title: "How stable were releases?",
+        description: "Compare recent deployments with change failures and rework.",
+        example:
+            "Two of the last ten checkout deployments needed a rollback. Inspect their changes and follow-up fixes before the next release.",
+        destination: "Quality",
         href: "/quality",
         icon: (
             <svg
@@ -185,53 +186,9 @@ export default function VPEngineeringPage() {
                     </h2>
                 </div>
                 <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {SURFACES.map((surface) => {
-                        const cardInner = (
-                            <>
-                                <div className="flex items-center justify-between gap-3">
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex size-9 items-center justify-center rounded-xl bg-(--accent)/10 text-(--accent-text)">
-                                            {surface.icon}
-                                        </div>
-                                        <p className="text-label-caps uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            {surface.label}
-                                        </p>
-                                    </div>
-                                    {surface.comingSoon && (
-                                        <span className="rounded-full border border-(--card-stroke) bg-(--card) px-2 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                                            Coming soon
-                                        </span>
-                                    )}
-                                </div>
-                                <h3 className="mt-4 font-(--font-display) text-lg">
-                                    {surface.title}
-                                </h3>
-                                <p className="mt-2 text-sm leading-relaxed text-(--ink-muted)">
-                                    {surface.description}
-                                </p>
-                            </>
-                        );
-                        if (surface.comingSoon) {
-                            return (
-                                <div
-                                    key={surface.label}
-                                    className="block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 opacity-90"
-                                    aria-disabled="true"
-                                >
-                                    {cardInner}
-                                </div>
-                            );
-                        }
-                        return (
-                            <Link
-                                key={surface.label}
-                                href={surface.href}
-                                className="group block rounded-3xl border border-(--card-stroke) bg-(--card-80) p-6 transition hover:-translate-y-1"
-                            >
-                                {cardInner}
-                            </Link>
-                        );
-                    })}
+                    {SURFACES.map((surface) => (
+                        <RoleCard key={surface.href} {...surface} />
+                    ))}
                 </div>
             </section>
 
