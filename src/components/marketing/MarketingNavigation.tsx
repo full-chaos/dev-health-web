@@ -2,7 +2,7 @@
 
 import { Menu, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { CTA_LABELS } from "@/lib/design/cta";
 
@@ -15,11 +15,24 @@ const links = [
 export function MarketingNavigation() {
     const [open, setOpen] = useState(false);
     const menuId = useId();
+    const navigation = useRef<HTMLDivElement>(null);
     const toggle = useRef<HTMLButtonElement>(null);
     const Icon = open ? X : Menu;
 
+    useEffect(() => {
+        if (!open) return;
+        function closeOutside(event: MouseEvent) {
+            if (event.target instanceof Node && !navigation.current?.contains(event.target)) {
+                setOpen(false);
+            }
+        }
+        document.addEventListener("click", closeOutside, true);
+        return () => document.removeEventListener("click", closeOutside, true);
+    }, [open]);
+
     return (
         <div
+            ref={navigation}
             className="contents"
             onKeyDown={(event) => {
                 if (open && event.key === "Escape") {

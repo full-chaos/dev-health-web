@@ -62,7 +62,7 @@ const FOOTER_LINKS: Record<
 
 export function MarketingShell({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
-        <div className="min-h-screen bg-(image:--hero-gradient) wrap-anywhere text-foreground">
+        <div className="@container min-h-screen bg-(image:--hero-gradient) text-foreground">
             <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-2 px-3 py-4 md:gap-4 md:p-6">
                 <div className="mr-auto flex items-center gap-3">
                     <Link
@@ -101,7 +101,9 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                 <MarketingNavigation />
             </nav>
 
-            <main>{children}</main>
+            {/* Below 20rem of available text space, long words overflow the page.
+                Tables keep their intrinsic width and scroll inside their own wrapper. */}
+            <main className="@max-xs:wrap-anywhere @max-xs:[&_table]:wrap-normal">{children}</main>
 
             <footer className="border-t border-(--card-stroke)">
                 <div className="mx-auto grid max-w-7xl gap-8 px-6 py-12 sm:grid-cols-2 lg:grid-cols-5">

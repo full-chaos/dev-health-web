@@ -96,6 +96,26 @@ test.describe("Pricing page", () => {
 });
 
 test.describe("public header", () => {
+    test("dismisses an open menu on outside click or link selection", async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto("/marketing");
+        const nav = page.getByRole("navigation");
+        const menu = nav.getByRole("button", { name: "Menu", exact: true });
+        await menu.click();
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+        await page.getByRole("heading", { level: 1 }).click();
+        await expect(menu).toHaveAttribute("aria-expanded", "false");
+        await menu.click();
+        await nav.getByRole("link", { name: "Pricing" }).click();
+        await expect(page).toHaveURL(/\/marketing\/pricing$/u);
+        await expect(menu).toHaveAttribute("aria-expanded", "false");
+        const table = page.getByRole("table");
+        await page.evaluate(() => {
+            document.documentElement.style.fontSize = "200%";
+        });
+        await expect(table).toHaveCSS("overflow-wrap", "normal");
+    });
+
     for (const route of ["/", "/marketing/pricing", "/marketing/vp-engineering"]) {
         test(`fits and supports keyboard navigation on ${route}`, async ({ page }) => {
             await page.goto(route);
