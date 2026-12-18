@@ -12,7 +12,7 @@ const sections: LegalSection[] = [
         title: "Overview",
         paragraphs: [
             "This Privacy Policy explains how Full Chaos Studios, the team behind Full Chaos Dev Health, collects, uses, and protects information when you visit our website, create an account, start a trial, or use the hosted Full Chaos Dev Health service.",
-            "Full Chaos Dev Health is also available as open-source software. If your organization self-hosts Full Chaos Dev Health, that organization controls its own deployment and data practices, and this policy applies only to information we handle for our own website and hosted service.",
+            "If your organization hosts Dev Health, it controls its own deployment and data practices. This policy applies only to information we handle for our website and hosted service.",
         ],
     },
     {

@@ -50,7 +50,7 @@ export const metadata: Metadata = {
         template: "%s | Full Chaos Dev Health",
     },
     description:
-        "Open-source engineering intelligence platform for team operating modes and developer health. See how work is invested and what it costs your people.",
+        "Explore how engineering teams work, where effort goes and how delivery pressure changes. Self-hosting available.",
     openGraph: {
         title: "Full Chaos Dev Health — Engineering Intelligence",
         description:
@@ -70,7 +70,7 @@ export const metadata: Metadata = {
     twitter: {
         card: "summary_large_image",
         title: "Full Chaos Dev Health — Engineering Intelligence",
-        description: "Open-source analytics for team operating modes and developer health.",
+        description: "Explore engineering workflows and developer health. Self-hosting available.",
         images: ["/opengraph-image.png"],
     },
 };

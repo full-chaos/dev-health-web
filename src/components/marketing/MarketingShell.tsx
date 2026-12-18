@@ -4,6 +4,7 @@ import fcLogo from "@/assets/fc-logo.svg";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 import { MarketingNavigation } from "./MarketingNavigation";
+import { SelfHostingBadge, LICENSE_URL } from "./SelfHosting";
 
 /**
  * Shared chrome for every page rendered under the marketing surface.
@@ -43,7 +44,7 @@ const FOOTER_LINKS: Record<
             external: true,
         },
         {
-            label: "Self-hosting guide",
+            label: CTA_LABELS.selfHostingGuide,
             href: "https://docs.fullchaos.dev/operate/install/",
             external: true,
         },
@@ -54,6 +55,7 @@ const FOOTER_LINKS: Record<
         },
     ],
     Legal: [
+        { label: CTA_LABELS.license, href: LICENSE_URL, external: true },
         { label: "Privacy", href: "/marketing/privacy" },
         { label: "Security", href: "/marketing/security" },
         { label: "Terms", href: "/marketing/terms" },
@@ -91,11 +93,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                             </span>
                         </div>
                     </Link>
-                    <div className="hidden md:flex md:items-center">
-                        <span className="rounded-full border border-(--card-stroke) bg-(--card-70) px-2.5 py-0.5 text-label-caps font-semibold uppercase tracking-[0.2em] text-(--ink-muted)">
-                            OSS
-                        </span>
-                    </div>
+                    <SelfHostingBadge />
                 </div>
                 <Link
                     href="/auth/signup"
@@ -115,7 +113,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                     <div>
                         <p className="text-lg font-semibold">Full Chaos Dev Health</p>
                         <p className="mt-2 text-sm text-(--ink-muted)">
-                            Open-source analytics for team operating modes and developer health.
+                            Explore team workflows and developer health. Self-hosting available.
                         </p>
                     </div>
                     {Object.entries(FOOTER_LINKS).map(([group, links]) => (

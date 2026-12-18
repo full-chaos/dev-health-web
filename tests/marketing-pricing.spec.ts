@@ -57,8 +57,12 @@ test.describe("Pricing page", () => {
         await expect(enterprise.getByRole("link")).toHaveCount(1);
         await expect(enterprise.getByRole("link", { name: "Contact sales" })).toBeVisible();
         await expect(page.getByText(/\$49|\$129|per contributor/i)).toHaveCount(0);
-        // Community is always free (use first() since 'Free' appears in multiple places)
-        await expect(page.getByText("Free").first()).toBeVisible();
+        const community = page.getByRole("article", { name: "Community" });
+        await expect(community.getByRole("link", { name: "License" })).toHaveAttribute(
+            "href",
+            "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
+        );
+        await expect(page.getByText(/forever/i)).toHaveCount(0);
     });
 
     test("shows comparison table", async ({ page }) => {
@@ -121,7 +125,9 @@ test.describe("Pricing page", () => {
         await expect(
             page.getByRole("heading", { name: /ready to put engineering intelligence to work/i }),
         ).toBeVisible();
-        await expect(page.getByRole("link", { name: /get started free/i }).last()).toBeVisible();
+        await expect(
+            page.getByRole("link", { name: "Get started", exact: true }).last(),
+        ).toBeVisible();
         await expect(page.getByRole("link", { name: /talk to sales/i })).toBeVisible();
     });
 

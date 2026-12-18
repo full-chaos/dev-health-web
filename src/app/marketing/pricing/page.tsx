@@ -3,11 +3,12 @@ import Link from "next/link";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
 import { getSubscription } from "@/lib/billing/actions";
+import { LicenseLink } from "@/components/marketing/SelfHosting";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
     title: "Pricing — Full Chaos Dev Health",
-    description: "Simple, transparent pricing. Start free, scale as you grow.",
+    description: "Compare Community, Team and Enterprise plans and hosting options.",
 };
 
 // The catalog has amounts and intervals but no verified billing unit.
@@ -76,7 +77,7 @@ const TIERS: Tier[] = [
             "Community support",
             "Self-hosted only",
         ],
-        cta: "Get started free",
+        cta: CTA_LABELS.getStarted,
         ctaHref: "/auth/signup",
         highlighted: false,
     },
@@ -191,8 +192,7 @@ export default async function PricingPage() {
                         Simple, transparent pricing
                     </h1>
                     <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Start free with the Community plan. Scale to Team when you need full
-                        analytics. Enterprise for organizations with compliance needs.
+                        Compare hosting options, analytics and support across the three plans.
                     </p>
                 </div>
             </section>
@@ -245,11 +245,11 @@ export default async function PricingPage() {
                             </h2>
 
                             {tier.name === "Community" ? (
-                                <div className="mt-4 flex items-baseline gap-1">
-                                    <span className="font-(--font-display) text-4xl font-semibold">
-                                        Free
-                                    </span>
-                                    <span className="text-sm text-(--ink-muted)">forever</span>
+                                <div className="mt-4">
+                                    <p className="font-(--font-display) text-2xl font-semibold">
+                                        Self-hosted
+                                    </p>
+                                    <LicenseLink />
                                 </div>
                             ) : tier.name === "Enterprise" ? (
                                 <p className="mt-4 font-(--font-display) text-2xl font-semibold">
@@ -407,15 +407,15 @@ export default async function PricingPage() {
                         Ready to put engineering intelligence to work?
                     </h2>
                     <p className="mx-auto mt-4 max-w-xl text-sm text-(--ink-muted)">
-                        Start with the Community plan — free forever. Upgrade when your team is
-                        ready for deeper insights.
+                        Check the Community license before deploying on your infrastructure, or
+                        contact us to discuss hosted options.
                     </p>
                     <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
                         <Link
                             href="/auth/signup"
                             className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
                         >
-                            {CTA_LABELS.getStartedFree}
+                            {CTA_LABELS.getStarted}
                         </Link>
                         <a
                             href="mailto:support@fullchaos.studio"

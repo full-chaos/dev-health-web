@@ -414,6 +414,8 @@ export const CTA_LABELS = {
     devHealthHome: "Full Chaos Dev Health home",
     solutions: "Solutions",
     marketingMenu: "Menu",
+    license: "License",
+    selfHostingGuide: "Self-hosting guide",
     pricing: "Pricing",
     contactForPricing: "Contact us for pricing",
     getStarted: "Get started",
