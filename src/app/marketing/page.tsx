@@ -111,7 +111,7 @@ export default function MarketingHubPage() {
                     href="https://github.com/full-chaos/context-fabric-agents"
                     className="hover:underline"
                 >
-                    {CTA_LABELS.openHostedMcpGuide}
+                    {CTA_LABELS.connectAgentViaMcp}
                 </a>
                 <Link href="/marketing/pricing" className="hover:underline">
                     {CTA_LABELS.seePricing}
