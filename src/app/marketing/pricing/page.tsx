@@ -1,5 +1,6 @@
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
+import { TRIAL_CHECKOUT, withTrial } from "@/lib/onboarding/routing";
 import { getBackendUrl } from "@/lib/origin";
 import { auth } from "@/lib/auth";
 import { getSubscription } from "@/lib/billing/actions";
@@ -10,7 +11,7 @@ export const metadata = marketingMetadata("/marketing/pricing");
 
 // The catalog has amounts and intervals but no verified billing unit.
 // Only signed-in Team actions need to know whether the plan exists.
-async function hasTeamPlan(): Promise<boolean> {
+async function hasActiveTeamOffer(): Promise<boolean> {
     try {
         const baseUrl = getBackendUrl();
         const response = await fetch(`${baseUrl}/api/v1/billing/plans`, {
@@ -20,14 +21,25 @@ async function hasTeamPlan(): Promise<boolean> {
 
         if (!response.ok) return false;
         const plans: unknown = await response.json();
-        return Array.isArray(plans) && plans.some((plan) => plan?.key === "team");
+        return (
+            Array.isArray(plans) &&
+            plans.some(
+                (plan) =>
+                    plan?.key === "team" &&
+                    plan.is_active === true &&
+                    Array.isArray(plan.prices) &&
+                    plan.prices.some(
+                        (price: { is_active?: boolean } | null) => price?.is_active === true,
+                    ),
+            )
+        );
     } catch {
         return false;
     }
 }
 
 // ---------------------------------------------------------------------------
-// Static design data (original 3-tier layout)
+// Public comparison
 // ---------------------------------------------------------------------------
 
 const CHECK = (
@@ -54,88 +66,43 @@ const DASH = (
     </span>
 );
 
-type Tier = {
-    name: string;
-    description: string;
-    features: string[];
-    cta: string;
-    ctaHref: string;
-    highlighted: boolean;
-};
-
-const TIERS: Tier[] = [
+// Standard feature thresholds mirror ops/internal/api/licensing/registry.go.
+// An organization's configured access can differ. A price cannot establish a limit.
+const TIERS = [
     {
         name: "Community",
-        description: "For individuals and small teams getting started with engineering analytics.",
-        features: [
-            "Up to 5 repos",
-            "Up to 10 contributors",
-            "Core metrics (DORA, Flow)",
-            "Community support",
-            "Self-hosted only",
-        ],
-        cta: CTA_LABELS.selfHostingGuide,
-        ctaHref: SELF_HOSTING_GUIDE_URL,
-        highlighted: false,
+        description: "Run Dev Health on your infrastructure and explore your first dataset.",
+        features: ["Git sync", "Work item sync", "Basic analytics"],
+        action: { label: CTA_LABELS.selfHostingGuide, href: SELF_HOSTING_GUIDE_URL },
     },
     {
         name: "Team",
         description:
-            "For growing teams that need full visibility into delivery health and investment patterns.",
+            "Follow delivery across tools and use past throughput to plan your next release.",
         features: [
-            "Unlimited repos",
-            "Unlimited contributors",
-            "All analytics views",
+            "GitHub, GitLab, Jira and Linear integrations",
             "Investment View",
             "Diagnostic charts",
-            "Priority support",
-            "Cloud or self-hosted",
+            "Completion forecast",
         ],
-        cta: "Start free trial",
-        ctaHref: "/auth/signup?plan=team&trial=true",
-        highlighted: true,
+        action: { label: CTA_LABELS.tryHostedTeam, href: withTrial("/auth/signup", true) },
     },
     {
         name: "Enterprise",
-        description:
-            "For organizations that need enterprise-grade security, compliance, and dedicated support.",
-        features: [
-            "Everything in Team",
-            "SSO / SAML",
-            "Audit logs",
-            "Dedicated support",
-            "Custom integrations",
-            "SLA guarantees",
-        ],
-        cta: "Contact sales",
-        ctaHref: "mailto:support@fullchaos.studio",
-        highlighted: false,
+        description: "Set organization-wide sign-in, audit and data retention requirements.",
+        features: ["SAML single sign-on", "Audit logs", "Custom retention"],
+        action: {
+            label: CTA_LABELS.contactEnterpriseSales,
+            href: "mailto:support@fullchaos.studio",
+        },
     },
-];
+] as const;
 
-const COMPARISON = [
-    { feature: "Repos", community: "5", team: "Unlimited", enterprise: "Unlimited" },
-    { feature: "Contributors", community: "10", team: "Unlimited", enterprise: "Unlimited" },
-    { feature: "DORA Metrics", community: true, team: true, enterprise: true },
-    { feature: "Flow Metrics", community: true, team: true, enterprise: true },
-    { feature: "Investment View", community: false, team: true, enterprise: true },
-    { feature: "Diagnostic charts", community: false, team: true, enterprise: true },
-    { feature: "Developer Health", community: false, team: true, enterprise: true },
-    { feature: "Heatmaps", community: false, team: true, enterprise: true },
-    { feature: "SSO / SAML", community: false, team: false, enterprise: true },
-    { feature: "Audit Logs", community: false, team: false, enterprise: true },
-    { feature: "Custom Integrations", community: false, team: false, enterprise: true },
-    { feature: "Support", community: "Community", team: "Priority", enterprise: "Dedicated" },
-    {
-        feature: "Deployment",
-        community: "Self-hosted",
-        team: "Cloud + Self-hosted",
-        enterprise: "Cloud + Self-hosted",
-    },
-];
+const comparison = TIERS.flatMap((tier, firstPlan) =>
+    tier.features.map((feature) => ({ feature, firstPlan })),
+);
 
-function ComparisonCell({ value }: { value: boolean | string }) {
-    if (typeof value === "string") return <span className="text-sm">{value}</span>;
+function ComparisonCell({ value }: { value: boolean }) {
     return (
         <>
             {value ? CHECK : DASH}
@@ -148,34 +115,79 @@ function ComparisonCell({ value }: { value: boolean | string }) {
 // Page component
 // ---------------------------------------------------------------------------
 
-export default async function PricingPage() {
+type TeamOffer = {
+    action: { label: string; href: string } | null;
+    notice: string;
+};
+
+const trialNotice =
+    "Trial eligibility varies. A previous trial may mean only a paid subscription is available. Review the price and billing date before confirming.";
+
+function activeTrialNotice(end: string | null): string {
+    const time = Date.parse(end ?? "");
+    if (!Number.isFinite(time))
+        return "Your trial is active. Check billing for its end date and payment details.";
+    const date = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(
+        time,
+    );
+    return `Your trial ends on ${date} (UTC). Check billing for payment details.`;
+}
+
+async function teamOffer(): Promise<TeamOffer> {
     const session = await auth();
-    let trialNotice: string | null = null;
-    let isTrialing = false;
-    let isLoggedInCommunity = false;
-
-    if (session?.user?.org_id) {
-        const subRes = await getSubscription();
-        if (!subRes.error && subRes.data?.status === "trialing") {
-            isTrialing = true;
-            const trialEnd = new Date(subRes.data.trial_end ?? "");
-            const now = new Date();
-            const diffMs = trialEnd.getTime() - now.getTime();
-            const days = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-
-            trialNotice = `You're currently on a Team trial (${days} ${days === 1 ? "day" : "days"} remaining)`;
-        } else if (!subRes.data || subRes.data.status === "canceled") {
-            isLoggedInCommunity = true;
-        }
+    const user = session?.user;
+    if (!user) return { action: TIERS[1].action, notice: trialNotice };
+    if ((!user.org_id || user.needs_onboarding) && !user.is_impersonating)
+        return {
+            action: { label: CTA_LABELS.tryHostedTeam, href: withTrial("/auth/onboard", true) },
+            notice: trialNotice,
+        };
+    if (
+        user.is_impersonating ||
+        !(user.is_superuser || user.role === "owner" || user.role === "admin")
+    ) {
+        return {
+            action: null,
+            notice: "Ask your organization administrator about billing and trial eligibility.",
+        };
     }
 
-    const showTeamActions = (isTrialing || isLoggedInCommunity) && (await hasTeamPlan());
-    const displayTiers = TIERS.map((tier) => {
-        if (tier.name !== "Team" || !showTeamActions) return tier;
-        return isTrialing
-            ? { ...tier, cta: "Manage subscription", ctaHref: "/settings/billing" }
-            : { ...tier, ctaHref: "/auth/trial-checkout?plan=team&trial=true" };
-    });
+    const manage = { label: CTA_LABELS.manageSubscription, href: "/org/admin/settings" };
+    const subscription = await getSubscription();
+    if (subscription.error || subscription.data === undefined) {
+        return {
+            action: manage,
+            notice: "We could not check your subscription. Review billing in your organization settings.",
+        };
+    }
+    if (subscription.data) {
+        return {
+            action: manage,
+            notice:
+                subscription.data.status === "trialing"
+                    ? activeTrialNotice(subscription.data.trial_end)
+                    : "Review your subscription and available options in organization settings.",
+        };
+    }
+    if (!(await hasActiveTeamOffer())) {
+        return {
+            action: manage,
+            notice: "We cannot verify trial availability. Check billing in your organization settings.",
+        };
+    }
+    return {
+        action: { label: CTA_LABELS.tryHostedTeam, href: TRIAL_CHECKOUT },
+        notice: trialNotice,
+    };
+}
+
+export default async function PricingPage() {
+    const team = await teamOffer();
+    const displayTiers = TIERS.map((tier) => ({
+        ...tier,
+        highlighted: tier.name === "Team",
+        action: tier.name === "Team" ? team.action : tier.action,
+    }));
 
     return (
         <>
@@ -186,10 +198,11 @@ export default async function PricingPage() {
                         Pricing
                     </p>
                     <h1 className="mt-6 font-(--font-display) text-4xl leading-tight sm:text-5xl">
-                        Simple, transparent pricing
+                        Choose a plan
                     </h1>
                     <p className="mx-auto mt-6 max-w-2xl text-lg text-(--ink-muted)">
-                        Compare hosting options, analytics and support across the three plans.
+                        Compare the standard features for self-hosted Community, hosted Team and
+                        Enterprise.
                     </p>
                 </div>
             </section>
@@ -211,28 +224,17 @@ export default async function PricingPage() {
 
             {/* Tier Cards */}
             <section className="mx-auto max-w-7xl px-6 pb-24">
-                {trialNotice && (
-                    <div className="mx-auto mb-8 max-w-3xl rounded-xl border border-(--accent)/20 bg-(--accent)/10 p-4 text-center text-sm font-medium text-(--accent-text)">
-                        {trialNotice}
-                    </div>
-                )}
-                <div className="grid items-start gap-5 sm:grid-cols-3">
+                <div className="grid gap-5 lg:grid-cols-3">
                     {displayTiers.map((tier) => (
                         <article
                             key={tier.name}
                             aria-label={tier.name}
-                            className={`rounded-3xl border p-6 transition ${
+                            className={`flex min-w-0 flex-col rounded-3xl border p-6 transition ${
                                 tier.highlighted
-                                    ? "relative border-(--accent) bg-(--card-80) shadow-[0_8px_40px_-12px_rgba(103,80,164,0.3)] sm:-mt-4 sm:p-8"
+                                    ? "border-(--accent) bg-(--card-80)"
                                     : "border-(--card-stroke) bg-(--card-80)"
                             }`}
                         >
-                            {tier.highlighted && (
-                                <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-(--accent) px-4 py-1 text-label-caps font-semibold uppercase tracking-[0.2em] text-white">
-                                    Most Popular
-                                </span>
-                            )}
-
                             <h2
                                 id={`plan-${tier.name.toLowerCase()}`}
                                 tabIndex={-1}
@@ -265,52 +267,38 @@ export default async function PricingPage() {
                                 {tier.description}
                             </p>
 
-                            <ul className="mt-6 space-y-3">
+                            <p className="mt-6 text-sm font-semibold">
+                                {tier.name === "Community"
+                                    ? "Core features"
+                                    : tier.name === "Team"
+                                      ? "Everything in Community, plus"
+                                      : "Everything in Team, plus"}
+                            </p>
+                            <ul className="mt-3 mb-5 space-y-2 text-sm">
                                 {tier.features.map((feature) => (
-                                    <li key={feature} className="flex items-center gap-3 text-sm">
-                                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-(--accent)/10 text-(--accent-text)">
-                                            <svg
-                                                xmlns="http://www.w3.org/2000/svg"
-                                                width="12"
-                                                height="12"
-                                                viewBox="0 0 24 24"
-                                                fill="none"
-                                                stroke="currentColor"
-                                                strokeWidth="3"
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                aria-hidden="true"
-                                            >
-                                                <path d="M20 6 9 17l-5-5" />
-                                            </svg>
-                                        </span>
+                                    <li key={feature} className="flex items-center gap-2">
+                                        <span className="shrink-0">{CHECK}</span>
                                         {feature}
                                     </li>
                                 ))}
                             </ul>
-
-                            <div className="mt-8">
-                                {!tier.ctaHref.startsWith("/") ? (
-                                    <a
-                                        href={tier.ctaHref}
-                                        className={`block w-full rounded-full py-3 text-center text-sm font-medium transition ${
-                                            tier.highlighted
-                                                ? "bg-(--accent) text-white hover:opacity-90"
-                                                : "border border-(--card-stroke) bg-(--card-70) hover:border-foreground/30"
-                                        }`}
-                                    >
-                                        {tier.cta}
-                                    </a>
-                                ) : (
+                            <div className="mt-auto">
+                                {tier.name === "Team" && (
+                                    <p className="mb-4 text-sm leading-relaxed text-(--ink-muted)">
+                                        {team.notice}
+                                    </p>
+                                )}
+                                {tier.action && (
                                     <Link
-                                        href={tier.ctaHref}
-                                        className={`block w-full rounded-full py-3 text-center text-sm font-medium transition ${
+                                        prefetch={false}
+                                        href={tier.action.href}
+                                        className={`block rounded-full px-3 py-3 text-center text-sm font-medium transition ${
                                             tier.highlighted
-                                                ? "bg-(--accent) text-white hover:opacity-90"
+                                                ? "bg-(--accent) text-(--accent-foreground) hover:opacity-90"
                                                 : "border border-(--card-stroke) bg-(--card-70) hover:border-foreground/30"
                                         }`}
                                     >
-                                        {tier.cta}
+                                        {tier.action.label}
                                     </Link>
                                 )}
                             </div>
@@ -329,9 +317,15 @@ export default async function PricingPage() {
                         id="comparison-title"
                         className="mt-4 font-(--font-display) text-3xl sm:text-4xl"
                     >
-                        All features at a glance
+                        Standard plan features
                     </h2>
 
+                    <p className="mt-4 max-w-3xl text-sm leading-relaxed text-(--ink-muted)">
+                        Your agreement can change feature access, repository limits, data history
+                        and support. User accounts provide sign-in access. Contributors are people
+                        represented in your engineering data. Confirm the billing unit and terms
+                        with sales.
+                    </p>
                     <p id="comparison-hint" className="mt-3 text-sm text-(--ink-muted) md:hidden">
                         Scroll sideways to compare all plans.
                     </p>
@@ -363,7 +357,7 @@ export default async function PricingPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {COMPARISON.map((row) => (
+                                {comparison.map((row) => (
                                     <tr
                                         key={row.feature}
                                         className="border-b border-(--card-stroke)/50"
@@ -374,21 +368,15 @@ export default async function PricingPage() {
                                         >
                                             {row.feature}
                                         </th>
-                                        <td className="py-4 px-4 text-center">
-                                            <span className="inline-flex justify-center">
-                                                <ComparisonCell value={row.community} />
-                                            </span>
-                                        </td>
-                                        <td className="py-4 px-4 text-center">
-                                            <span className="inline-flex justify-center">
-                                                <ComparisonCell value={row.team} />
-                                            </span>
-                                        </td>
-                                        <td className="py-4 px-4 text-center">
-                                            <span className="inline-flex justify-center">
-                                                <ComparisonCell value={row.enterprise} />
-                                            </span>
-                                        </td>
+                                        {displayTiers.map((tier, index) => (
+                                            <td key={tier.name} className="px-4 py-4 text-center">
+                                                <span className="inline-flex justify-center">
+                                                    <ComparisonCell
+                                                        value={index >= row.firstPlan}
+                                                    />
+                                                </span>
+                                            </td>
+                                        ))}
                                     </tr>
                                 ))}
                             </tbody>

@@ -27,7 +27,7 @@ describe("Pricing comparison", () => {
     });
 
     it("names every feature, plan and inclusion state", () => {
-        const table = within(screen.getByRole("table", { name: "All features at a glance" }));
+        const table = within(screen.getByRole("table", { name: "Standard plan features" }));
         const columns = table.getAllByRole("columnheader");
         expect(columns.map((column) => column.textContent)).toEqual([
             "Feature",
@@ -37,19 +37,28 @@ describe("Pricing comparison", () => {
         ]);
         for (const column of columns) expect(column).toHaveAttribute("scope", "col");
         const headers = table.getAllByRole("rowheader");
-        expect(headers).toHaveLength(13);
         for (const header of headers) expect(header).toHaveAttribute("scope", "row");
         const firstIncludedPlan = {
-            "DORA Metrics": 0,
-            "Flow Metrics": 0,
+            "Git sync": 0,
+            "Work item sync": 0,
+            "Basic analytics": 0,
+            "GitHub, GitLab, Jira and Linear integrations": 1,
             "Investment View": 1,
             "Diagnostic charts": 1,
-            "Developer Health": 1,
-            Heatmaps: 1,
-            "SSO / SAML": 2,
-            "Audit Logs": 2,
-            "Custom Integrations": 2,
+            "Completion forecast": 1,
+            "SAML single sign-on": 2,
+            "Audit logs": 2,
+            "Custom retention": 2,
         };
+        expect(headers).toHaveLength(Object.keys(firstIncludedPlan).length);
+        for (const [index, name] of ["Community", "Team", "Enterprise"].entries()) {
+            const card = within(screen.getByRole("article", { name }));
+            expect(card.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+                Object.keys(firstIncludedPlan).filter(
+                    (key) => firstIncludedPlan[key as keyof typeof firstIncludedPlan] === index,
+                ),
+            );
+        }
         for (const [name, first] of Object.entries(firstIncludedPlan)) {
             const row = table.getByRole("rowheader", { name }).closest("tr")!;
             const cells = within(row).getAllByRole("cell");

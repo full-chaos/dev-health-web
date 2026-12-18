@@ -4,7 +4,7 @@ test("signed-in pricing shows a contact path for each paid plan without an unver
     page,
 }) => {
     await page.goto("/marketing/pricing");
-    await expect(page.getByRole("heading", { name: /simple, transparent pricing/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /choose a plan/i })).toBeVisible();
     for (const [plan, action] of [
         ["Team", "Contact us for pricing"],
         ["Enterprise", "Contact sales"],

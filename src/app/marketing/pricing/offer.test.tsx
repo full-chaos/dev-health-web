@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { within } from "@testing-library/react";
 import { render, screen } from "@/test/utils";
-
 import PricingPage from "./page";
 
 const { session, subscription } = vi.hoisted(() => ({
@@ -11,86 +11,166 @@ vi.mock("@/lib/auth", () => ({ auth: session }));
 vi.mock("@/lib/billing/actions", () => ({ getSubscription: subscription }));
 vi.mock("@/lib/origin", () => ({ getBackendUrl: () => "https://api.example.invalid" }));
 
-const plans = ["team", "enterprise"].map((key, i) => ({
-    key,
+const paidPlan = {
+    key: "team",
     is_active: true,
-    prices: [{ interval: "monthly", is_active: true, amount: [1200, 12900][i], currency: "usd" }],
-}));
+    prices: [{ interval: "monthly", is_active: true, amount: 1200, currency: "usd" }],
+};
+const admin = { user: { org_id: "test-org", role: "admin" } };
+const support = "mailto:support@fullchaos.studio";
 
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.resetAllMocks();
 });
 
-describe("marketing offers without verified billing units", () => {
-    it("gives signed-out visitors contact pricing and preserves the Team signup link", async () => {
-        const fetchPlans = vi.fn().mockResolvedValue(Response.json(plans));
-        vi.stubGlobal("fetch", fetchPlans);
+describe("public plan actions", () => {
+    it("keeps signed-out comparison independent of account and billing reads", async () => {
+        const catalog = vi.fn();
+        vi.stubGlobal("fetch", catalog);
         render(await PricingPage());
-        expect(screen.getByRole("link", { name: "Contact us for pricing" })).toBeVisible();
-        expect(screen.getByText("Custom pricing")).toBeVisible();
-        expect(screen.getByRole("link", { name: "Contact sales" })).toBeVisible();
-        expect(screen.queryByText(/\$12|per contributor/i)).toBeNull();
-        expect(screen.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
+        expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
             "href",
             "/auth/signup?plan=team&trial=true",
         );
+        expect(screen.getByText(/eligibility/i)).toBeVisible();
+        expect(screen.getByRole("link", { name: "Contact us for pricing" })).toHaveAttribute(
+            "href",
+            support,
+        );
+        expect(screen.getByRole("link", { name: "Contact sales" })).toHaveAttribute(
+            "href",
+            support,
+        );
+        expect(screen.getByText("Custom pricing")).toBeVisible();
+        expect(
+            screen.queryByText(
+                /most popular|unlimited|SLA guarantees|priority support|per contributor|up to 5 repos/i,
+            ),
+        ).toBeNull();
         expect(screen.queryByText(/forever/i)).toBeNull();
-        expect(screen.getByRole("link", { name: "License" })).toHaveAttribute(
+        expect(
+            within(screen.getByRole("article", { name: "Community" })).getByRole("link", {
+                name: "License",
+            }),
+        ).toHaveAttribute(
             "href",
             "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
         );
-        expect(fetchPlans).not.toHaveBeenCalled();
+        expect(catalog).not.toHaveBeenCalled();
+        expect(subscription).not.toHaveBeenCalled();
+    });
+    it("continues onboarding without reading a subscription when the workspace is missing", async () => {
+        session.mockResolvedValue({ user: { needs_onboarding: true } });
+        render(await PricingPage());
+        expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
+            "href",
+            "/auth/onboard?plan=team&trial=true",
+        );
+        expect(subscription).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ["active", plans, "/auth/trial-checkout?plan=team&trial=true"],
-        [
-            "inactive prices",
-            plans.map((p) => ({
-                ...p,
-                prices: p.prices.map((price) => ({ ...price, is_active: false })),
-            })),
+    it("avoids checkout when no workspace is selected during impersonation", async () => {
+        session.mockResolvedValue({ user: { is_impersonating: true, is_superuser: true } });
+        render(await PricingPage());
+        expect(
+            screen.queryByRole("link", { name: /Try hosted Team|Manage subscription/ }),
+        ).toBeNull();
+        expect(subscription).not.toHaveBeenCalled();
+    });
+
+    it("offers checkout to a Community admin only with an active Team offer", async () => {
+        session.mockResolvedValue(admin);
+        subscription.mockResolvedValue({ data: null });
+        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([paidPlan])));
+        render(await PricingPage());
+        expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
+            "href",
             "/auth/trial-checkout?plan=team&trial=true",
-        ],
-        ["missing", [], "/auth/signup?plan=team&trial=true"],
-        ["failed", null, "/auth/signup?plan=team&trial=true"],
+        );
+        expect(screen.queryByText(/\$12|per contributor/i)).toBeNull();
+    });
+    it.each([
+        ["missing", []],
+        ["inactive", [{ ...paidPlan, is_active: false }]],
+        ["inactive price", [{ ...paidPlan, prices: [{ interval: "monthly", is_active: false }] }]],
+        ["malformed", [{ key: "team", is_active: true, prices: "missing" }]],
+        ["read failure", null],
     ] as const)(
-        "keeps contact pricing and the existing Community action with %s catalog data",
-        async (_, data, href) => {
-            session.mockResolvedValue({ user: { org_id: "test-org" } });
+        "keeps a signed-in admin away from checkout on %s catalog data",
+        async (_, plans) => {
+            session.mockResolvedValue(admin);
             subscription.mockResolvedValue({ data: null });
             vi.stubGlobal(
                 "fetch",
                 vi
                     .fn()
                     .mockResolvedValue(
-                        data ? Response.json(data) : new Response(null, { status: 503 }),
+                        plans ? Response.json(plans) : new Response(null, { status: 503 }),
                     ),
             );
             render(await PricingPage());
-            for (const name of ["Contact us for pricing", "Contact sales"]) {
-                expect(screen.getByRole("link", { name })).toHaveAttribute(
-                    "href",
-                    "mailto:support@fullchaos.studio",
-                );
-            }
-            expect(screen.queryByText(/\$12|per contributor/i)).toBeNull();
-            expect(screen.getByRole("link", { name: "Start free trial" })).toHaveAttribute(
+            expect(screen.queryByRole("link", { name: "Try hosted Team" })).toBeNull();
+            expect(screen.getByText(/cannot verify trial availability/i)).toBeVisible();
+            expect(screen.getByRole("link", { name: "Contact us for pricing" })).toHaveAttribute(
                 "href",
-                href,
+                support,
             );
         },
     );
-
-    it("retains subscription management for a trialing organization", async () => {
-        session.mockResolvedValue({ user: { org_id: "test-org" } });
-        subscription.mockResolvedValue({ data: { status: "trialing", trial_end: "2035-01-01" } });
-        vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(plans)));
+    it.each(["active", "past_due", "incomplete", "canceled", "trialing"])(
+        "routes %s subscriptions to organization billing without consulting the catalog",
+        async (status) => {
+            session.mockResolvedValue(admin);
+            subscription.mockResolvedValue({ data: { status, trial_end: "invalid" } });
+            const catalog = vi.fn();
+            vi.stubGlobal("fetch", catalog);
+            render(await PricingPage());
+            expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
+                "href",
+                "/org/admin/settings",
+            );
+            expect(screen.queryByText(/NaN|Try hosted Team/)).toBeNull();
+            expect(catalog).not.toHaveBeenCalled();
+        },
+    );
+    it("shows a usable trial end in UTC when the subscription supplies it", async () => {
+        session.mockResolvedValue(admin);
+        subscription.mockResolvedValue({
+            data: { status: "trialing", trial_end: "2035-01-01T23:30:00-08:00" },
+        });
+        render(await PricingPage());
+        expect(screen.getByText(/January 2, 2035 .*UTC/)).toBeVisible();
+    });
+    it("preserves Team intent if an organization still needs onboarding", async () => {
+        session.mockResolvedValue({ user: { ...admin.user, needs_onboarding: true } });
+        render(await PricingPage());
+        expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
+            "href",
+            "/auth/onboard?plan=team&trial=true",
+        );
+        expect(subscription).not.toHaveBeenCalled();
+    });
+    it("does not treat a failed subscription read as Community", async () => {
+        session.mockResolvedValue(admin);
+        subscription.mockResolvedValue({ error: "private details" });
         render(await PricingPage());
         expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
             "href",
-            "/settings/billing",
+            "/org/admin/settings",
         );
+        expect(screen.queryByText(/Try hosted Team|private details/)).toBeNull();
     });
+    it.each([{ role: "member" }, { role: "admin", is_impersonating: true }])(
+        "does not suggest a billing action to a restricted viewer",
+        async (user) => {
+            session.mockResolvedValue({ user: { org_id: "example", ...user } });
+            render(await PricingPage());
+            expect(
+                screen.queryByRole("link", { name: /Try hosted Team|Manage subscription/ }),
+            ).toBeNull();
+            expect(screen.getByText(/organization administrator/i)).toBeVisible();
+            expect(subscription).not.toHaveBeenCalled();
+        },
+    );
 });
