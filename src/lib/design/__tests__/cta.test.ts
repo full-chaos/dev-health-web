@@ -35,7 +35,6 @@ describe("CTA registry (Part D)", () => {
             solutions: "Solutions",
             pricing: "Pricing",
             getStarted: "Get started",
-            startForFree: "Start for free",
             connectAgentViaMcp: "Connect your agent via MCP",
             seePricing: "See pricing",
             talkToSales: "Talk to sales",
