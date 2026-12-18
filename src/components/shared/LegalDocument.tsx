@@ -1,4 +1,8 @@
+import type { ReactNode } from "react";
+
 type LegalSection = {
+    id?: string;
+    link?: ReactNode;
     title: string;
     paragraphs: string[];
     items?: string[];
@@ -33,7 +37,11 @@ export function LegalDocument({
 
                 <div className="mt-12 space-y-10">
                     {sections.map((section) => (
-                        <section key={section.title} className="space-y-4">
+                        <section
+                            key={section.title}
+                            id={section.id}
+                            className="scroll-mt-6 space-y-4"
+                        >
                             <h2 className="font-(--font-display) text-2xl">{section.title}</h2>
                             {section.paragraphs.map((paragraph) => (
                                 <p
@@ -43,6 +51,7 @@ export function LegalDocument({
                                     {paragraph}
                                 </p>
                             ))}
+                            {section.link}
                             {section.items ? (
                                 <ul className="list-disc space-y-2 pl-5 text-sm leading-7 text-(--ink-muted) sm:text-base">
                                     {section.items.map((item) => (

@@ -1,3 +1,4 @@
+import { LicenseLink } from "@/components/marketing/SelfHosting";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import { LegalDocument, type LegalSection } from "@/components/shared/LegalDocument";
 
@@ -45,16 +46,33 @@ const sections: LegalSection[] = [
         ],
     },
     {
+        title: "Self-hosted software",
+        paragraphs: [
+            "The hosted service terms describe access to a service run by Full Chaos Studios. If you run Dev Health on your own infrastructure, review the software license for your intended use. Your organization manages the data and backups on that infrastructure.",
+        ],
+        link: <LicenseLink />,
+    },
+    {
         title: "Open-source components",
         paragraphs: [
             "Full Chaos Dev Health includes open-source software. Use of open-source components is subject to the applicable licenses that accompany those components. Nothing in these Terms limits rights you may have under those licenses.",
         ],
     },
     {
-        title: "Fees, trials, and billing",
+        id: "trials-and-billing",
+        title: "Hosted trials, billing and renewal",
         paragraphs: [
+            "Creating an account does not start billing. Pricing shows the default Team trial length when a trial is available. A previous trial can affect eligibility. Checkout may offer only a paid subscription.",
+            "Before confirming, check the trial end date, payment requirements, first charge and renewal schedule. A trial can convert to a paid subscription under the terms shown at checkout. If required payment details are missing, the subscription may end when the trial ends.",
             "Paid plans, if offered, are billed according to the pricing and billing terms presented to you at purchase. Unless otherwise stated, fees are non-refundable except where required by law.",
             "Trials and promotional access may be limited in duration, scope, or features. We may suspend or end trial access at the end of the trial period or earlier if necessary to protect the service.",
+        ],
+    },
+    {
+        id: "cancellation",
+        title: "Subscription cancellation",
+        paragraphs: [
+            "To check cancellation options, open your workspace billing settings or ask your billing administrator. Check whether cancellation takes effect immediately or at the end of the billing period. If you want to avoid a charge, check the cancellation deadline before the trial ends or the subscription renews.",
         ],
     },
     {
@@ -65,9 +83,11 @@ const sections: LegalSection[] = [
         ],
     },
     {
-        title: "Termination",
+        id: "termination-and-data",
+        title: "Termination, data export and deletion",
         paragraphs: [
             "You may stop using the service at any time. We may suspend or terminate access if you violate these Terms, if continued access creates security or legal risk, or if fees remain unpaid after reasonable notice.",
+            "Canceling a subscription is separate from requesting a data export or deletion. For questions about available exports, deletion or retention, contact support@fullchaos.studio before you lose access.",
             "Upon termination, your right to use the hosted service ends immediately. We may delete or return customer data according to our then-current retention and offboarding practices, subject to legal obligations.",
         ],
     },
@@ -82,7 +102,7 @@ const sections: LegalSection[] = [
     {
         title: "Changes to the service or terms",
         paragraphs: [
-            "We may modify the service and these Terms from time to time. If we make material changes to these Terms, we will post the updated version and update the effective date above. Your continued use of Full Chaos Dev Health after the updated Terms take effect means you accept the revised Terms.",
+            "We may modify the service and these Terms from time to time. If we make material changes to these Terms, we will post the updated version and update the effective date for those changes. Your continued use of Full Chaos Dev Health after the updated Terms take effect means you accept the revised Terms.",
         ],
     },
     {
@@ -99,7 +119,7 @@ export default function TermsPage() {
             eyebrow="Legal"
             title="Terms of Service"
             summary="The rules that govern access to the Full Chaos Dev Health website, hosted service, trials, and related offerings."
-            lastUpdated="April 4, 2026"
+            lastUpdated="December 18, 2026"
             sections={sections}
         />
     );
