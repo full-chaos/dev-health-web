@@ -53,11 +53,11 @@ test.describe("Pricing page", () => {
         await expect(tierCards.getByText("Enterprise").first()).toBeVisible();
     });
 
-    test("displays dynamic prices from billing API", async ({ page }) => {
+    test("offers contact pricing when monthly amounts have no billing unit", async ({ page }) => {
         await page.goto("/marketing/pricing");
-        // Mock server returns Team=$49 (4900 cents) and Enterprise=$129 (12900 cents)
-        await expect(page.getByText("$49").first()).toBeVisible();
-        await expect(page.getByText("$129").first()).toBeVisible();
+        const contacts = page.getByRole("link", { name: "Contact us for pricing" });
+        await expect(contacts).toHaveCount(2);
+        await expect(page.getByText(/\$49|\$129|per contributor/i)).toHaveCount(0);
         // Community is always free (use first() since 'Free' appears in multiple places)
         await expect(page.getByText("Free").first()).toBeVisible();
     });

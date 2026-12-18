@@ -10,39 +10,9 @@ export const metadata: Metadata = {
     description: "Simple, transparent pricing. Start free, scale as you grow.",
 };
 
-// ---------------------------------------------------------------------------
-// Billing API types & data fetching
-// ---------------------------------------------------------------------------
-
-type BillingPrice = {
-    id: string;
-    interval: string;
-    amount: number;
-    currency: string;
-    is_active: boolean;
-};
-
-type FeatureBundle = {
-    id: string;
-    key: string;
-    name: string;
-    description: string | null;
-    features: string[];
-};
-
-type BillingPlan = {
-    id: string;
-    key: string;
-    name: string;
-    description: string | null;
-    tier: string;
-    is_active: boolean;
-    display_order: number;
-    prices: BillingPrice[];
-    bundles: FeatureBundle[];
-};
-
-async function fetchPlans(): Promise<BillingPlan[]> {
+// The catalog has amounts and intervals but no verified billing unit.
+// Only signed-in Team actions need to know whether the plan exists.
+async function hasTeamPlan(): Promise<boolean> {
     try {
         const baseUrl = getBackendUrl();
         const response = await fetch(`${baseUrl}/api/v1/billing/plans`, {
@@ -50,27 +20,12 @@ async function fetchPlans(): Promise<BillingPlan[]> {
             next: { revalidate: 300 },
         });
 
-        if (!response.ok) {
-            return [];
-        }
-
-        const plans = (await response.json()) as BillingPlan[];
-        if (!Array.isArray(plans) || plans.length === 0) {
-            return [];
-        }
-
-        return plans.sort((a, b) => a.display_order - b.display_order);
+        if (!response.ok) return false;
+        const plans: unknown = await response.json();
+        return Array.isArray(plans) && plans.some((plan) => plan?.key === "team");
     } catch {
-        return [];
+        return false;
     }
-}
-
-function formatPrice(amountInCents: number, currency: string): string {
-    return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: currency.toUpperCase(),
-        maximumFractionDigits: 0,
-    }).format(amountInCents / 100);
 }
 
 // ---------------------------------------------------------------------------
@@ -103,8 +58,6 @@ const DASH = (
 
 type Tier = {
     name: string;
-    price: string;
-    period: string;
     description: string;
     features: string[];
     cta: string;
@@ -115,8 +68,6 @@ type Tier = {
 const TIERS: Tier[] = [
     {
         name: "Community",
-        price: "Free",
-        period: "forever",
         description: "For individuals and small teams getting started with engineering analytics.",
         features: [
             "Up to 5 repos",
@@ -131,8 +82,6 @@ const TIERS: Tier[] = [
     },
     {
         name: "Team",
-        price: "Contact us",
-        period: "for pricing",
         description:
             "For growing teams that need full visibility into delivery health and investment patterns.",
         features: [
@@ -150,8 +99,6 @@ const TIERS: Tier[] = [
     },
     {
         name: "Enterprise",
-        price: "Custom",
-        period: "pricing",
         description:
             "For organizations that need enterprise-grade security, compliance, and dedicated support.",
         features: [
@@ -220,40 +167,12 @@ export default async function PricingPage() {
         }
     }
 
-    const plans = await fetchPlans();
-
-    // Overlay dynamic API prices onto static tiers
-    const teamPlan = plans.find((p) => p.key === "team");
-    const enterprisePlan = plans.find((p) => p.key === "enterprise");
-
-    const displayTiers: Tier[] = TIERS.map((tier) => {
-        let tierData = { ...tier };
-        if (tier.name === "Team" && teamPlan) {
-            const monthly = teamPlan.prices.find((p) => p.interval === "monthly" && p.is_active);
-            tierData = {
-                ...tierData,
-                price: monthly ? formatPrice(monthly.amount, monthly.currency) : tier.price,
-            };
-
-            if (isTrialing) {
-                tierData.cta = "Manage subscription";
-                tierData.ctaHref = "/settings/billing";
-            } else if (isLoggedInCommunity) {
-                tierData.cta = "Start free trial";
-                tierData.ctaHref = "/auth/trial-checkout?plan=team&trial=true";
-            }
-        }
-        if (tier.name === "Enterprise" && enterprisePlan) {
-            const monthly = enterprisePlan.prices.find(
-                (p) => p.interval === "monthly" && p.is_active,
-            );
-            tierData = {
-                ...tierData,
-                price: monthly ? formatPrice(monthly.amount, monthly.currency) : tier.price,
-                period: monthly ? "per contributor / month" : tier.period,
-            };
-        }
-        return tierData;
+    const showTeamActions = (isTrialing || isLoggedInCommunity) && (await hasTeamPlan());
+    const displayTiers = TIERS.map((tier) => {
+        if (tier.name !== "Team" || !showTeamActions) return tier;
+        return isTrialing
+            ? { ...tier, cta: "Manage subscription", ctaHref: "/settings/billing" }
+            : { ...tier, ctaHref: "/auth/trial-checkout?plan=team&trial=true" };
     });
 
     return (
@@ -301,12 +220,21 @@ export default async function PricingPage() {
                                 {tier.name}
                             </p>
 
-                            <div className="mt-4 flex items-baseline gap-1">
-                                <span className="font-(--font-display) text-4xl font-semibold">
-                                    {tier.price}
-                                </span>
-                                <span className="text-sm text-(--ink-muted)">{tier.period}</span>
-                            </div>
+                            {tier.name === "Community" ? (
+                                <div className="mt-4 flex items-baseline gap-1">
+                                    <span className="font-(--font-display) text-4xl font-semibold">
+                                        Free
+                                    </span>
+                                    <span className="text-sm text-(--ink-muted)">forever</span>
+                                </div>
+                            ) : (
+                                <a
+                                    href="mailto:support@fullchaos.studio"
+                                    className="mt-4 inline-block font-(--font-display) text-2xl font-semibold text-(--accent-text) underline decoration-1 underline-offset-4"
+                                >
+                                    {CTA_LABELS.contactForPricing}
+                                </a>
+                            )}
 
                             <p className="mt-4 text-sm leading-relaxed text-(--ink-muted)">
                                 {tier.description}
