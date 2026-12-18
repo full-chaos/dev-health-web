@@ -1,3 +1,6 @@
+import { TeamTrialSummary } from "@/components/auth/TeamTrialSummary";
+import { hasTeamTrialIntent } from "@/lib/team-trial";
+import { withTrial } from "@/lib/onboarding/routing";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { getAvailableSocialProviders } from "@/lib/auth";
@@ -7,18 +10,22 @@ type SearchParams = Promise<{ plan?: string; trial?: string; callbackUrl?: strin
 
 export default async function SignUpPage({ searchParams }: { searchParams: SearchParams }) {
     const params = await searchParams;
-    const plan = params.plan?.toLowerCase();
-    const trialIntent = plan === "team" && params.trial === "true";
+    const trialIntent = hasTeamTrialIntent(params);
+    const plan = trialIntent ? "team" : undefined;
     const callbackUrl = safePostLoginRedirect(params.callbackUrl);
-    const signInHref = appendCallbackUrl(
-        trialIntent ? "/auth/signin?plan=team&trial=true" : "/auth/signin",
-        callbackUrl,
-    );
+    const signInHref = appendCallbackUrl(withTrial("/auth/signin", trialIntent), callbackUrl);
     const providers = getAvailableSocialProviders();
 
     return (
         <div className="flex min-h-screen flex-col items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[var(--background)]">
-            <AuthCard callbackUrl={callbackUrl} signInHref={signInHref} providers={providers}>
+            {trialIntent && <TeamTrialSummary title="Start your hosted Team trial" />}
+            <AuthCard
+                trialIntent={trialIntent}
+                signUpHref={appendCallbackUrl(withTrial("/auth/signup", trialIntent), callbackUrl)}
+                callbackUrl={callbackUrl}
+                signInHref={signInHref}
+                providers={providers}
+            >
                 <SignupForm callbackUrl={callbackUrl} plan={plan} trialIntent={trialIntent} />
             </AuthCard>
         </div>

@@ -9,6 +9,7 @@ type AuthCardProps = {
     signUpHref?: string;
     providers?: string[];
     callbackUrl?: string;
+    trialIntent?: boolean;
 };
 
 export function AuthCard({
@@ -17,12 +18,17 @@ export function AuthCard({
     signUpHref,
     providers = [],
     callbackUrl,
+    trialIntent,
 }: AuthCardProps) {
     return (
         <div className="w-full max-w-md rounded-2xl border border-[var(--card-stroke)] bg-[var(--card)] p-6 sm:p-8 shadow-lg space-y-6">
             <AuthTabs signInHref={signInHref} signUpHref={signUpHref} />
 
-            <SocialLoginButtons callbackUrl={callbackUrl} providers={providers} />
+            <SocialLoginButtons
+                trialIntent={trialIntent}
+                callbackUrl={callbackUrl}
+                providers={providers}
+            />
 
             <div className="flex items-center gap-3">
                 <div className="h-px flex-1 bg-[var(--card-stroke)]" />

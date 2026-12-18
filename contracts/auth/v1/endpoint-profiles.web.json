@@ -10484,6 +10484,62 @@
             }
         },
         {
+            "id": "server_action:src/app/(auth)/auth/trial-checkout/checkout.ts#continueToCheckout",
+            "surface_kind": "server_action",
+            "method": null,
+            "route": null,
+            "graphql_field_name": null,
+            "service": "dev-health-web",
+            "source": {
+                "file": "src/app/(auth)/auth/trial-checkout/checkout.ts",
+                "line": 29
+            },
+            "classification": "protected",
+            "public_rationale": null,
+            "accepted_credential_classes": ["auth_js_browser_session"],
+            "primary_validator": {
+                "description": "continueToCheckout calls trialWorkspace (checkout.ts:8-25) before billing. The caller must have a session, a matching organization and an eligible role. getSubscription requires an access token through resolveOrgId. startTrialCheckout calls getAuthHeaders again before contacting billing.",
+                "anchor": {
+                    "path": "src/lib/billing/actions/_shared.ts",
+                    "line": 20,
+                    "line_end": 32
+                }
+            },
+            "token_shape": {
+                "token_type": "auth_js_browser_session",
+                "issuer": null,
+                "audience": null,
+                "algorithm": null
+            },
+            "reachable_validators": [
+                {
+                    "description": "The page normally passes the proxy session check. Action dispatch can use a different pathname, so the action checks the caller independently.",
+                    "anchor": {
+                        "path": "src/proxy.ts",
+                        "line": 534,
+                        "line_end": 556
+                    },
+                    "earlier_auth_gate": true,
+                    "foreign_class_validator": false,
+                    "is_intended_validator": false
+                }
+            ],
+            "action": "Continue Team checkout for the current organization as an owner, admin or superuser. Refuse impersonation and any existing subscription.",
+            "resource_resolver": "trialWorkspace reads the current session organization and requires the nonempty bound organization to match it. Billing reads and writes use the current session token.",
+            "tenant_requirement": "org_scoped",
+            "current_state_cache_behavior": "Recheck the session, organization and uncached subscription on every submission.",
+            "impersonation_policy": "subject_to_impersonation_override",
+            "entitlement_requirement": null,
+            "disclosure_behavior": "Redirect on failed checks. Existing subscribers return to organization settings. Checkout failures return to the dashboard without disclosing the backend error.",
+            "gaps": [
+                "entitlement_requirement: the web action checks the caller and subscription status. The billing service determines trial eligibility. No separate web feature key was identified."
+            ],
+            "exposure": {
+                "reachability": "public_via_edge",
+                "source": "The trial review form submits this server action through the public web origin. Authorization runs again at submission."
+            }
+        },
+        {
             "id": "server_action:src/lib/billing/actions/subscription.ts#startTrialCheckout",
             "surface_kind": "server_action",
             "method": null,

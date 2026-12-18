@@ -1,5 +1,6 @@
 "use client";
 
+import { onboardedDestination } from "@/lib/onboarding/routing";
 import { useState } from "react";
 import { signIn, getSession } from "next-auth/react";
 import Link from "next/link";
@@ -65,7 +66,7 @@ export function LoginForm({ plan, trialIntent = false, callbackUrl }: LoginFormP
                         ? isTeamTrialIntent
                             ? "/auth/onboard?plan=team&trial=true"
                             : "/auth/onboard"
-                        : (postLoginTarget ?? "/dashboard");
+                        : (postLoginTarget ?? onboardedDestination(isTeamTrialIntent));
                 // Hard navigation (not router.push) guarantees the new auth cookie
                 // is attached to the request for `destination`. Soft App Router
                 // navigation is racy immediately after signIn in e2e environments.
@@ -98,6 +99,7 @@ export function LoginForm({ plan, trialIntent = false, callbackUrl }: LoginFormP
                     <p className="font-medium">Please verify your email</p>
                     <p className="mt-1 text-(--caution)">
                         Check your inbox for a verification link before signing in.
+                        {isTeamTrialIntent && " Return to this tab to continue with hosted Team."}
                     </p>
                 </div>
             )}

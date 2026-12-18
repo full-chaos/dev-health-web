@@ -1,5 +1,6 @@
 "use client";
 
+import { TEAM_ONBOARD } from "@/lib/team-trial";
 import { signIn } from "next-auth/react";
 import { safePostLoginRedirect } from "@/lib/post-login-redirect";
 import { CTA_LABELS } from "@/lib/design/cta";
@@ -46,11 +47,17 @@ function GitLabIcon() {
 type SocialLoginButtonsProps = {
     providers?: string[];
     callbackUrl?: string;
+    trialIntent?: boolean;
 };
 
-export function SocialLoginButtons({ providers = [], callbackUrl }: SocialLoginButtonsProps) {
+export function SocialLoginButtons({
+    providers = [],
+    callbackUrl,
+    trialIntent,
+}: SocialLoginButtonsProps) {
     if (providers.length === 0) return null;
-    const postLoginTarget = safePostLoginRedirect(callbackUrl);
+    const postLoginTarget =
+        safePostLoginRedirect(callbackUrl) ?? (trialIntent ? TEAM_ONBOARD : undefined);
 
     const buttonClass =
         "w-full rounded-lg border border-[var(--card-stroke)] bg-transparent py-3 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--card-stroke)]/20 transition-colors flex items-center justify-center gap-2";

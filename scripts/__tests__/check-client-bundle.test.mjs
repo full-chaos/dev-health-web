@@ -483,6 +483,7 @@ describe("prerendered output the server sends as is", () => {
 describe("the registry of server-only modules", () => {
     it("names the auth, key, signing and session-memo modules", () => {
         expect(SERVER_ONLY_MODULES.map((entry) => entry.file)).toEqual([
+            "src/app/(auth)/auth/trial-checkout/checkout.ts",
             "src/lib/auth.ts",
             "src/lib/authServiceWire.ts",
             "src/lib/authValidationMemo.ts",
@@ -513,6 +514,24 @@ describe("the registry of server-only modules", () => {
         expect(source).toMatch(/^import "server-only";$/m);
         expect(entry.markers.length).toBeGreaterThan(0);
         for (const marker of entry.markers) expect(source).toContain(marker);
+    });
+});
+
+describe("the hosted Team checkout action", () => {
+    const file = "src/app/(auth)/auth/trial-checkout/checkout.ts";
+    // Production minification renames functions. The failure destination survives.
+    const marker = "/dashboard?trial=checkout_failed";
+    it("detects the server-only checkout literal in a client chunk", () => {
+        const entries = SERVER_ONLY_MODULES.filter((entry) => entry.file === file);
+        const paths = tree({
+            client: `redirect("${marker}")`,
+            server: `fetch("/api/private/marker");x={HIDDEN_NAME:1,PUBLIC_ISH:2};redirect("${marker}")`,
+        });
+        write(join(paths.root, file), readFileSync(join(repositoryRoot, file), "utf8"));
+        const result = check(paths, { modules: [...MODULES, ...entries] });
+        expect(result.failures).toEqual([
+            `static/chunks/a.js: client file holds text of ${file} ("${marker}")`,
+        ]);
     });
 });
 

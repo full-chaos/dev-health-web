@@ -243,3 +243,20 @@ describe("SignInPage", () => {
         );
     });
 });
+
+it("resumes the fixed Team checkout after a protected route sign-in", async () => {
+    authMock.mockResolvedValue({ user: { org_id: "workspace", needs_onboarding: false } });
+    await expect(
+        renderPage({ callbackUrl: "/auth/trial-checkout?plan=team&trial=true" }),
+    ).rejects.toThrow("NEXT_REDIRECT:/auth/trial-checkout?plan=team&trial=true");
+});
+it.each<Record<string, string>>([
+    { from: "reset" },
+    { reauth: "consent" },
+    { callbackUrl: "/accept-invite?token=invite" },
+])("keeps the primary sign-in flow for %j", async (params) => {
+    authMock.mockResolvedValue(null);
+    render(await renderPage({ ...params, plan: "team", trial: "true" }));
+    expect(screen.getByTestId("login-form")).toHaveAttribute("data-trial-intent", "false");
+    expect(screen.queryByText(/hosted Team trial/i)).toBeNull();
+});

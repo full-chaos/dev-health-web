@@ -107,8 +107,13 @@ const drivenClasses = classes.flatMap((c) => {
 });
 const notDrivenClasses = classes.filter((c) => carrierFor(c, mint) === null);
 
+const TRIAL_ACTION =
+    "server_action:src/app/(auth)/auth/trial-checkout/checkout.ts#continueToCheckout";
+
 // Arguments that get a server action past its input checks to its guard; every other action takes none.
 const ACTION_ARGS: Record<string, unknown[]> = {
+    // Match the workspace bound by the review form for the session minted below.
+    [TRIAL_ACTION]: ["org-1"],
     "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite": ["wrong-class-invite-token"],
     "server_action:src/lib/admin/server/credentials.ts#createCredential": [
         { provider: "github", name: "default", credentials: {} },
@@ -152,6 +157,7 @@ const ACTION_ARGS: Record<string, unknown[]> = {
 // Rows whose session (accept) cell must reach this backend endpoint: a refusal of the action's own input
 // checks would otherwise pass as "a session got another answer than the anonymous refusal".
 const ACCEPT_REACHES: Record<string, string> = {
+    [TRIAL_ACTION]: `${BACKEND}/api/v1/billing/subscriptions?org_id=org-1`,
     "server_action:src/lib/onboarding/acceptInvite.ts#acceptInvite": `${BACKEND}/api/v1/auth/accept-invite`,
     "POST /api/oauth/consent [dev-health-web]": `${BACKEND}/oauth/authorize`,
 };

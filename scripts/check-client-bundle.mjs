@@ -41,6 +41,10 @@ import { fileURLToPath } from "node:url";
  */
 export const SERVER_ONLY_MODULES = [
     {
+        file: "src/app/(auth)/auth/trial-checkout/checkout.ts",
+        markers: ["/dashboard?trial=checkout_failed"],
+    },
+    {
         file: "src/lib/auth.ts",
         markers: ["/api/v1/auth/social-login"],
     },
