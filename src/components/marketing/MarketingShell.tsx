@@ -37,7 +37,12 @@ const FOOTER_LINKS: Record<
         { label: "About", href: "/marketing/about" },
         {
             label: "Documentation",
-            href: "https://github.com/full-chaos/dev-health-ops",
+            href: "https://docs.fullchaos.dev/",
+            external: true,
+        },
+        {
+            label: "Self-hosting guide",
+            href: "https://docs.fullchaos.dev/operate/install/",
             external: true,
         },
         {
