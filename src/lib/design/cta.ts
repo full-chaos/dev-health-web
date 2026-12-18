@@ -436,7 +436,6 @@ export const CTA_LABELS = {
     samplePullRequest: "Pull request #318 · Merged",
     comparePlans: "Compare plans",
     exploreSolutions: "Explore solutions",
-    startForFree: "Start for free",
     seePricing: "See pricing",
     talkToSales: "Talk to sales",
     stopImpersonating: "Stop Impersonating",
