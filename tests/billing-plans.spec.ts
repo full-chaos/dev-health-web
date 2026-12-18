@@ -1,15 +1,22 @@
 import { expect, test } from "@playwright/test";
 
-test("pricing page renders plans from billing API", async ({ page }) => {
+test("signed-in pricing shows a contact path for each paid plan without an unverified price", async ({
+    page,
+}) => {
     await page.goto("/marketing/pricing");
-
     await expect(page.getByRole("heading", { name: /simple, transparent pricing/i })).toBeVisible();
-    // Team tier card is visible with dynamic price from mock API ($49 = 4900 cents)
-    const tierCards = page
-        .locator("section")
-        .filter({ has: page.locator(".grid.sm\\:grid-cols-3") });
-    await expect(tierCards.getByText("Team").first()).toBeVisible();
-    await expect(page.getByText("$49", { exact: false })).toBeVisible();
+    for (const [plan, action] of [
+        ["Team", "Contact us for pricing"],
+        ["Enterprise", "Contact sales"],
+    ]) {
+        const card = page.getByRole("article", { name: plan, exact: true });
+        await expect(card.locator('a[href^="mailto:"]')).toHaveCount(1);
+        await expect(card.getByRole("link", { name: action, exact: true })).toHaveAttribute(
+            "href",
+            "mailto:support@fullchaos.studio",
+        );
+        await expect(card).not.toContainText(/\$49|\$129|per contributor/i);
+    }
 });
 
 test("superadmin billing plan management supports CRUD and sync", async ({ page }) => {

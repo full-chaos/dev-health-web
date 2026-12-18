@@ -415,6 +415,7 @@ export const CTA_LABELS = {
     solutions: "Solutions",
     marketingMenu: "Menu",
     pricing: "Pricing",
+    contactForPricing: "Contact us for pricing",
     getStarted: "Get started",
     startForFree: "Start for free",
     viewOnGitHub: "View on GitHub",

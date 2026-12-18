@@ -49,11 +49,14 @@ test.describe("Pricing page", () => {
         }
     });
 
-    test("displays dynamic prices from billing API", async ({ page }) => {
+    test("offers contact pricing when monthly amounts have no billing unit", async ({ page }) => {
         await page.goto("/marketing/pricing");
-        // Mock server returns Team=$49 (4900 cents) and Enterprise=$129 (12900 cents)
-        await expect(page.getByText("$49").first()).toBeVisible();
-        await expect(page.getByText("$129").first()).toBeVisible();
+        await expect(page.getByRole("link", { name: "Contact us for pricing" })).toBeVisible();
+        const enterprise = page.getByRole("article", { name: "Enterprise" });
+        await expect(enterprise.getByText("Custom pricing")).toBeVisible();
+        await expect(enterprise.getByRole("link")).toHaveCount(1);
+        await expect(enterprise.getByRole("link", { name: "Contact sales" })).toBeVisible();
+        await expect(page.getByText(/\$49|\$129|per contributor/i)).toHaveCount(0);
         // Community is always free (use first() since 'Free' appears in multiple places)
         await expect(page.getByText("Free").first()).toBeVisible();
     });
