@@ -52,7 +52,9 @@ describe("Role page examples", () => {
         async ({ Page, paths }) => {
             const user = userEvent.setup();
             render(<Page />);
-            const cards = screen.getAllByRole("article");
+            const cards = screen
+                .getAllByRole("article")
+                .filter((card) => card.querySelector("details"));
             expect(cards).toHaveLength(paths.length);
             const examples = new Set<string>();
             for (const [index, card] of cards.entries()) {
