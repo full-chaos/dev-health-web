@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Context Fabric marketing pages", () => {
-    test("renders the ecosystem-wide product story for the agent experience, with Ask Dev gone (CHAOS-6262)", async ({
+    test("connects a public delivery question to the sample before agent setup", async ({
         page,
     }) => {
         await page.goto("/marketing/context-fabric");
 
         await expect(
             page.getByRole("heading", {
-                name: /give people and agents the context behind the work/i,
+                name: /what changed after the ticket was filed/i,
             }),
         ).toBeVisible();
         await expect(
@@ -20,20 +20,42 @@ test.describe("Context Fabric marketing pages", () => {
         await expect(page.getByRole("heading", { name: "What", exact: true })).toBeVisible();
         await expect(page.getByRole("heading", { name: "Why", exact: true })).toBeVisible();
         await expect(page.getByRole("heading", { name: "How", exact: true })).toBeVisible();
-        await expect(
-            page.getByRole("img", {
-                name: "Context Fabric connects the engineering ecosystem to ACR MCP consumers",
-                exact: true,
-            }),
-        ).toBeVisible();
-        await expect(page.getByRole("heading", { name: "Ask Dev" })).toHaveCount(0);
-        await expect(page.getByText("Ask Dev")).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "ACR and MCP" })).toBeVisible();
-        await expect(page.getByRole("link", { name: "Explore use cases" }).first()).toHaveAttribute(
+        const preview = page.getByRole("region", { name: "Checkout · Synthetic data" });
+        for (const fact of [
+            "SHOP-42",
+            "In Progress",
+            "Pull request #318",
+            "Build 87",
+            "Rollout record missing",
+        ]) {
+            await expect(preview).toContainText(fact);
+        }
+        await expect(page.getByRole("main")).not.toContainText(/ask dev|sidecar/i);
+        const example = page.getByRole("link", { name: "See Context Fabric in action" }).first();
+        await expect(example).toHaveAttribute(
             "href",
-            "/marketing/context-fabric/use-cases",
+            "/marketing/context-fabric/use-cases#investigation",
         );
+        await example.click();
+        await expect(page.locator("#investigation")).toBeInViewport();
     });
+
+    for (const route of ["/marketing/context-fabric", "/marketing/context-fabric/use-cases"]) {
+        test(`separates hosted and self-hosted agent setup on ${route}`, async ({ page }) => {
+            await page.goto(route);
+            const main = page.getByRole("main");
+            await expect(main).not.toContainText(/ask dev|sidecar/i);
+            await expect(
+                main.getByRole("link", { name: "Connect your agent via MCP" }),
+            ).toHaveAttribute("href", "https://github.com/full-chaos/context-fabric-agents");
+            await expect(
+                main.getByRole("link", { name: "Self-hosted agent setup" }),
+            ).toHaveAttribute(
+                "href",
+                "https://github.com/full-chaos/context-fabric-agents/blob/main/docs/self-hosted.md",
+            );
+        });
+    }
 
     test.describe("signed-out investigation", () => {
         test.use({ storageState: { cookies: [], origins: [] } });
@@ -175,10 +197,9 @@ test.describe("Context Fabric marketing pages", () => {
             .getByRole("link", { name: "Get started", exact: true });
         await expect(signup).toBeVisible();
         await expect(signup).toHaveAttribute("href", "/auth/signup");
-        await expect(page.getByRole("link", { name: "Configure ACR and MCP" })).toHaveAttribute(
-            "href",
-            "https://github.com/full-chaos/context-fabric-agents",
-        );
+        await expect(
+            page.getByRole("link", { name: "See Context Fabric in action" }),
+        ).toHaveAttribute("href", "#investigation");
         await expect(page.getByRole("link", { name: "Context Fabric overview" })).toHaveAttribute(
             "href",
             "/marketing/context-fabric",

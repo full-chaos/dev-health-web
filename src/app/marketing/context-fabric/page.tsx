@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AgentSetup } from "./AgentSetup";
 import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata: Metadata = {
@@ -23,11 +24,10 @@ export const metadata: Metadata = {
     },
 };
 
-const CONNECTED_SIGNALS = [
-    "Work and priorities",
-    "Code and delivery",
-    "Teams and ownership",
-    "Reliability and operations",
+const CHECKOUT_EVIDENCE = [
+    ["09:15", "Issue SHOP-42", "In Progress"],
+    ["10:24", "Pull request #318", "Merged · Linked to SHOP-42"],
+    ["10:42", "Build 87", "Deployed to production"],
 ] as const;
 
 const CONTEXT_DIMENSIONS = [
@@ -98,26 +98,24 @@ function QuestionList({ questions }: Readonly<{ questions: readonly string[] }>)
 export default function ContextFabricMarketingPage() {
     return (
         <>
-            <section className="mx-auto grid max-w-7xl gap-12 px-6 pb-20 pt-16 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(22.5rem,0.8fr)] lg:items-center">
+            <section className="mx-auto grid max-w-7xl gap-12 px-6 pb-20 pt-16 sm:pt-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:items-center">
                 <div>
                     <p className="text-xs uppercase tracking-[0.2em] text-(--accent-text)">
                         Context Fabric
                     </p>
                     <h1 className="mt-6 max-w-4xl font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
-                        Give people and agents the context behind the work.
+                        What changed after the ticket was filed?
                     </h1>
                     <p className="mt-6 max-w-2xl text-lg leading-relaxed text-(--ink-muted)">
-                        Context Fabric turns the engineering evidence already flowing through Dev
-                        Health into shared operating context: who owns and is affected by the work,
-                        what is actually happening, why it matters, how systems and decisions
-                        relate, and what evidence should guide the next action.
+                        Context Fabric connects tickets with pull requests and deployments. Follow a
+                        checkout change from an open issue to production, then check who can use it.
                     </p>
                     <div className="mt-10 flex flex-wrap gap-4">
                         <Link
-                            href="/marketing/context-fabric/use-cases"
+                            href="/marketing/context-fabric/use-cases#investigation"
                             className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
                         >
-                            {CTA_LABELS.exploreContextFabricUseCases}
+                            {CTA_LABELS.seeContextFabricInAction}
                         </Link>
                         <Link
                             href="/auth/signup"
@@ -128,34 +126,38 @@ export default function ContextFabricMarketingPage() {
                     </div>
                 </div>
 
-                <div
-                    className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-5 shadow-2xl shadow-black/10 sm:p-7"
-                    role="img"
-                    aria-label="Context Fabric connects the engineering ecosystem to ACR MCP consumers"
+                <section
+                    aria-labelledby="checkout-preview"
+                    className="min-w-0 rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-5 sm:p-7"
                 >
-                    <div className="grid grid-cols-2 gap-3">
-                        {CONNECTED_SIGNALS.map((signal) => (
-                            <div
-                                key={signal}
-                                className="rounded-2xl border border-(--card-stroke) bg-(--card) px-4 py-3 text-sm text-(--ink-muted)"
+                    <h2 id="checkout-preview" className="font-(--font-display) text-2xl">
+                        Checkout · Synthetic data
+                    </h2>
+                    <p className="mt-2 text-sm text-(--ink-muted)">12 May 2026 · All times UTC</p>
+                    <ol className="mt-4 divide-y divide-(--card-stroke)">
+                        {CHECKOUT_EVIDENCE.map(([time, record, detail]) => (
+                            <li
+                                key={record}
+                                className="flex flex-wrap items-baseline gap-x-5 gap-y-1 py-3"
                             >
-                                {signal}
-                            </div>
+                                <time className="text-sm tabular-nums text-(--ink-muted)">
+                                    {time}
+                                </time>
+                                <div className="min-w-0 flex-1 basis-36">
+                                    <p className="font-semibold">{record}</p>
+                                    <p className="text-sm text-(--ink-muted)">{detail}</p>
+                                </div>
+                            </li>
                         ))}
-                    </div>
-                    <div className="mx-auto my-5 h-8 w-px bg-(--card-stroke)" aria-hidden="true" />
-                    <div className="rounded-3xl border border-(--accent)/40 bg-(--accent)/10 p-6 text-center">
-                        <p className="font-(--font-display) text-2xl">Context Fabric</p>
-                        <p className="mt-2 text-xs uppercase tracking-[0.14em] text-(--ink-muted)">
-                            State → Pressure → Cause → Evidence → Action
-                        </p>
-                    </div>
-                    <div className="mx-auto my-5 h-8 w-px bg-(--card-stroke)" aria-hidden="true" />
-                    <div className="rounded-2xl border border-(--card-stroke) bg-(--card) p-4 text-center">
-                        <p className="font-(--font-display) text-lg">ACR / MCP</p>
-                        <p className="mt-1 text-xs text-(--ink-muted)">For developers and agents</p>
-                    </div>
-                </div>
+                    </ol>
+                    <p className="mt-3 rounded-2xl border border-(--accent)/40 bg-(--accent)/10 p-4 text-sm leading-relaxed">
+                        <strong className="block text-(--accent-text)">
+                            Rollout record missing?
+                        </strong>
+                        Deployment alone cannot tell you who has access. Compare the two rollout
+                        scenarios in the sample.
+                    </p>
+                </section>
             </section>
 
             <section className="mx-auto max-w-7xl px-6 pb-24">
@@ -210,7 +212,7 @@ export default function ContextFabricMarketingPage() {
                             needs before it changes anything.
                         </p>
                         <Link
-                            href="/marketing/context-fabric/use-cases"
+                            href="/marketing/context-fabric/use-cases#investigation"
                             className="mt-7 inline-flex rounded-full bg-(--accent) px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeContextFabricInAction}
@@ -235,29 +237,20 @@ export default function ContextFabricMarketingPage() {
                         For agents
                     </p>
                     <h2 className="mt-4 font-(--font-display) text-3xl sm:text-4xl">
-                        One fabric, built for agents
+                        Give your agent the same evidence
                     </h2>
                 </div>
                 <div className="mt-10 mx-auto max-w-2xl">
                     <article className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-7 sm:p-9">
-                        <p className="text-xs uppercase tracking-[0.2em] text-(--accent-text)">
-                            For developers and agents
-                        </p>
-                        <h3 className="mt-4 font-(--font-display) text-3xl">ACR and MCP</h3>
+                        <h3 className="font-(--font-display) text-3xl">
+                            Before you ask an agent to make a change
+                        </h3>
                         <p className="mt-4 text-sm leading-relaxed text-(--ink-muted)">
-                            Compatible coding, review, documentation, CI, research, and automation
-                            agents can receive scoped context and supporting evidence before they
-                            begin work instead of starting cold or rediscovering the ecosystem.
+                            Ask it to check the related work, recent failures and source coverage
+                            first.
                         </p>
                         <QuestionList questions={AGENT_QUESTIONS} />
-                        <a
-                            href="https://github.com/full-chaos/context-fabric-agents"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-8 inline-flex rounded-full border border-(--card-stroke) bg-(--card-70) px-6 py-2.5 text-sm font-medium transition hover:border-foreground/30"
-                        >
-                            {CTA_LABELS.configureAcrMcpSidecar}
-                        </a>
+                        <AgentSetup />
                     </article>
                 </div>
             </section>
@@ -293,10 +286,10 @@ export default function ContextFabricMarketingPage() {
             <section className="mx-auto max-w-7xl px-6 pb-24">
                 <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
                     <h2 className="font-(--font-display) text-3xl sm:text-4xl">
-                        Understand the whole context before deciding what happens next.
+                        Try a delivery investigation
                     </h2>
                     <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-(--ink-muted)">
-                        Use ACR and MCP when an agent needs scoped context before it works.
+                        Check the records in the public example before connecting your own tools.
                     </p>
                     <div className="mt-8 flex flex-wrap justify-center gap-4">
                         <Link

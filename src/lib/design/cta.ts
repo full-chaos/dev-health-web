@@ -475,8 +475,8 @@ export const CTA_LABELS = {
     exploreContextFabricUseCases: "Explore use cases",
     openContextFabricOverview: "Context Fabric overview",
     seeContextFabricInAction: "See Context Fabric in action",
-    configureAcrMcpSidecar: "Configure the ACR MCP sidecar",
-    configureAcrAndMcp: "Configure ACR and MCP",
+    connectAgentViaMcp: "Connect your agent via MCP",
+    selfHostedAgentSetup: "Self-hosted agent setup",
 } as const;
 
 export type CtaKey = keyof typeof CTA_LABELS;
