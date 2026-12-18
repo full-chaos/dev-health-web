@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import { NoSurveillanceContract } from "@/components/NoSurveillanceContract";
 
-export const metadata: Metadata = {
-    title: "About — Full Chaos Dev Health",
-    description:
-        "Learn how Dev Health helps teams understand work patterns and delivery pressure without ranking people. Self-hosting available.",
-};
+export const metadata = marketingMetadata("/marketing/about");
 
 export default function AboutPage() {
     return (

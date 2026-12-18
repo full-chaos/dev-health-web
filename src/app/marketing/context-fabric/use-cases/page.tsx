@@ -1,29 +1,10 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { AgentSetup } from "../AgentSetup";
 import { DeliveryInvestigation } from "./DeliveryInvestigation";
 import { CTA_LABELS } from "@/lib/design/cta";
 
-export const metadata: Metadata = {
-    title: "Context Fabric use cases — Full Chaos Dev Health",
-    description:
-        "See how Context Fabric helps people and agents understand project status, health, workload, investment, operational deficiencies, source trust, and the context behind engineering work.",
-    openGraph: {
-        title: "Context Fabric use cases — Evidence-backed engineering context",
-        description:
-            "Explore practical Context Fabric use cases for teams, leaders, developers, and agents.",
-        type: "website",
-        siteName: "Full Chaos Dev Health",
-        images: [
-            {
-                url: "/opengraph-image.png",
-                width: 1200,
-                height: 630,
-                alt: "Full Chaos Dev Health Context Fabric use cases",
-            },
-        ],
-    },
-};
+export const metadata = marketingMetadata("/marketing/context-fabric/use-cases");
 
 const DECISIONS = [
     ["/marketing/vp-engineering", "VP Engineering", "What can we finish?"],

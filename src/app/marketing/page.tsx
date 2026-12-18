@@ -1,26 +1,8 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { CTA_LABELS } from "@/lib/design/cta";
 
-const description =
-    "Plan around team capacity, compare CI and review times, share review work and assess risky changes. Follow a sample release from ticket to rollout.";
-const preview = {
-    title: "What do you need to decide? | Full Chaos Dev Health",
-    description,
-    images: ["/opengraph-image.png"],
-};
-
-export const metadata: Metadata = {
-    title: "Engineering decisions",
-    description,
-    openGraph: {
-        ...preview,
-        type: "website",
-        url: "/marketing",
-        siteName: "Full Chaos Dev Health",
-    },
-    twitter: { ...preview, card: "summary_large_image" },
-};
+export const metadata = marketingMetadata("/marketing");
 
 const decisions = [
     {

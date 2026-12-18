@@ -1,11 +1,7 @@
-import type { Metadata } from "next";
+import { marketingMetadata } from "@/lib/marketing-metadata";
 import { LegalDocument, type LegalSection } from "@/components/shared/LegalDocument";
 
-export const metadata: Metadata = {
-    title: "Security — Full Chaos Dev Health",
-    description:
-        "How Full Chaos Dev Health handles repository metadata, code hosting provider credentials, and customer data deletion.",
-};
+export const metadata = marketingMetadata("/marketing/security");
 
 const sections: LegalSection[] = [
     {
