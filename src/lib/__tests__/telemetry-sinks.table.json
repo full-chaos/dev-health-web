@@ -139,6 +139,10 @@
         "log": 1,
         "sentry": 1
     },
+    "src/app/marketing/events/route.ts": {
+        "log": 1,
+        "sentry": 0
+    },
     "src/components/admin/llm/ByoLlmSpendSummary.tsx": {
         "log": 2,
         "sentry": 0
