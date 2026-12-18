@@ -35,3 +35,14 @@ describe("SocialLoginButtons", () => {
         expect(mockSignIn).toHaveBeenCalledWith("gitlab", undefined);
     });
 });
+
+test.each(["github", "gitlab", "google"])(
+    "selects the fixed trial onboarding target for %s",
+    async (provider) => {
+        renderWithToaster(<SocialLoginButtons trialIntent providers={[provider]} />);
+        await userEvent.click(screen.getByRole("button"));
+        expect(mockSignIn).toHaveBeenCalledWith(provider, {
+            redirectTo: "/auth/onboard?plan=team&trial=true",
+        });
+    },
+);

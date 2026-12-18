@@ -1,26 +1,38 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
-import { startTrialCheckout } from "@/lib/billing/actions";
+import { TeamTrialSummary } from "@/components/auth/TeamTrialSummary";
+import { CTA_LABELS } from "@/lib/design/cta";
+import { continueToCheckout, trialWorkspace } from "./checkout";
 
 type SearchParams = Promise<{ plan?: string; trial?: string }>;
 
 export default async function TrialCheckoutPage({ searchParams }: { searchParams: SearchParams }) {
-    const session = await auth();
-    if (!session?.user) {
-        redirect("/auth/signin");
-    }
-
     const params = await searchParams;
-    const isTrialIntent = params.plan?.toLowerCase() === "team" && params.trial === "true";
-
-    if (!isTrialIntent) {
+    if (
+        typeof params.plan !== "string" ||
+        params.plan.toLowerCase() !== "team" ||
+        params.trial !== "true"
+    ) {
         redirect("/dashboard");
     }
-
-    const checkout = await startTrialCheckout();
-    if (checkout.error || !checkout.data?.url) {
-        redirect("/dashboard?trial=checkout_failed");
-    }
-
-    redirect(checkout.data.url);
+    const orgId = await trialWorkspace();
+    return (
+        <section className="mx-auto max-w-md px-4 py-12 wrap-anywhere">
+            <TeamTrialSummary title="Review your hosted Team trial" />
+            <form
+                action={continueToCheckout.bind(null, orgId)}
+                className="flex flex-wrap items-center gap-4"
+            >
+                <button
+                    type="submit"
+                    className="rounded-full bg-(--accent) px-6 py-3 font-medium text-(--accent-foreground)"
+                >
+                    {CTA_LABELS.continue}
+                </button>
+                <Link href="/dashboard" className="underline underline-offset-4">
+                    {CTA_LABELS.cancel}
+                </Link>
+            </form>
+        </section>
+    );
 }

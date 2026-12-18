@@ -313,6 +313,28 @@ describe("LoginForm", () => {
         });
     });
 
+    test("continues to Team checkout for an onboarded account", async () => {
+        mockSignIn.mockResolvedValue({
+            error: undefined,
+            code: undefined,
+            status: 200,
+            ok: true,
+            url: null,
+        });
+        mockGetSession.mockResolvedValue({ user: { needs_onboarding: false } });
+        renderWithToaster(<LoginForm plan="team" trialIntent />);
+
+        await userEvent.type(screen.getByLabelText(/email/i), "tester@example.com");
+        await userEvent.type(screen.getByLabelText(/password/i), "password");
+        await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+
+        await waitFor(() => {
+            expect(locationAssign).toHaveBeenCalledWith(
+                "/auth/trial-checkout?plan=team&trial=true",
+            );
+        });
+    });
+
     test("falls back to /dashboard when getSession returns null after retry", async () => {
         mockSignIn.mockResolvedValue({
             error: undefined,

@@ -79,3 +79,18 @@ describe("SignUpPage", () => {
         expect(screen.getByTestId("signup-form")).toHaveAttribute("data-trial-intent", "true");
     });
 });
+
+it("explains hosted Team eligibility before signup without promising a price or duration", async () => {
+    render(await renderPage({ plan: "team", trial: "true" }));
+    expect(screen.getByRole("heading", { name: "Start your hosted Team trial" })).toBeVisible();
+    expect(screen.getByText(/previous trial/i)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Contact us for pricing" })).toHaveAttribute(
+        "href",
+        "mailto:support@fullchaos.studio",
+    );
+    expect(screen.queryByText(/14 days|\$12/)).toBeNull();
+});
+it("leaves plain signup free of trial copy", async () => {
+    render(await renderPage());
+    expect(screen.queryByText(/hosted Team trial/i)).toBeNull();
+});

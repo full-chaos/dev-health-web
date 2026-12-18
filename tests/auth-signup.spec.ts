@@ -83,3 +83,29 @@ test("sign in tab navigates to signin page", async ({ page }) => {
 
     await expect(page).toHaveURL(/\/auth\/signin/);
 });
+
+test("hosted Team stays selected through tabs and the email verification handoff", async ({
+    page,
+}) => {
+    const trial = "?plan=team&trial=true";
+    const main = page.getByRole("main");
+    await page.goto("/auth/signup" + trial);
+    await expect(main.getByRole("heading", { name: "Start your hosted Team trial" })).toBeVisible();
+    await main.getByRole("link", { name: "Sign In", exact: true }).click();
+    await expect(page).toHaveURL("/auth/signin" + trial);
+    await main.getByRole("link", { name: "Create account", exact: true }).click();
+    await expect(page).toHaveURL("/auth/signup" + trial);
+    await page.getByLabel("Email").fill("trial-signup@example.com");
+    await page.getByLabel("Password").fill("SecurePass123!");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL("/auth/signin?registered=true&plan=team&trial=true");
+    await expect(main.getByText(/return to this tab/i)).toBeVisible();
+    const verify = await page.context().newPage();
+    await verify.goto("/auth/verify?token=valid-token");
+    await expect(verify.getByText(/Email verified successfully/i)).toBeVisible();
+    await verify.close();
+    await expect(
+        main.getByRole("heading", { name: "Continue your hosted Team trial" }),
+    ).toBeVisible();
+});

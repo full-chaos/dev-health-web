@@ -1,3 +1,6 @@
+import { TeamTrialSummary } from "@/components/auth/TeamTrialSummary";
+import { hasTeamTrialIntent } from "@/lib/team-trial";
+import { withTrial, onboardedDestination } from "@/lib/onboarding/routing";
 import { redirect } from "next/navigation";
 import { auth, getAvailableSocialProviders } from "@/lib/auth";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -24,20 +27,17 @@ type SearchParams = Promise<{
 
 export default async function SignInPage({ searchParams }: { searchParams: SearchParams }) {
     const params = await searchParams;
-    const plan = params.plan?.toLowerCase();
-    const trialIntent = plan === "team" && params.trial === "true";
+    const trialIntent = hasTeamTrialIntent(params);
+    const plan = trialIntent ? "team" : undefined;
     const callbackUrl = safePostLoginRedirect(params.callbackUrl);
-    const signupHref = appendCallbackUrl(
-        trialIntent ? "/auth/signup?plan=team&trial=true" : "/auth/signup",
-        callbackUrl,
-    );
+    const signupHref = appendCallbackUrl(withTrial("/auth/signup", trialIntent), callbackUrl);
 
     const session = await auth();
     if (session?.user && params.from !== "reset" && params.reauth !== "consent") {
         if (session.user.needs_onboarding && !isInviteAcceptTarget(callbackUrl)) {
-            redirect(trialIntent ? "/auth/onboard?plan=team&trial=true" : "/auth/onboard");
+            redirect(withTrial("/auth/onboard", trialIntent));
         }
-        redirect(callbackUrl ?? "/dashboard");
+        redirect(callbackUrl ?? onboardedDestination(trialIntent));
     }
 
     const justRegistered = params.registered === "true";
@@ -46,9 +46,12 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
 
     return (
         <div className="flex min-h-screen flex-col items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-[var(--background)]">
+            {trialIntent && <TeamTrialSummary title="Continue your hosted Team trial" />}
             {justRegistered && (
                 <div className="mb-4 w-full max-w-md p-3 text-sm text-(--positive) bg-(--positive)/12 rounded-md border border-(--positive)/30 text-center">
                     Account created successfully. Please sign in.
+                    {trialIntent &&
+                        " If verification is required, open the email link and return to this tab."}
                 </div>
             )}
             {params.signedOut === "partial" && (
@@ -61,7 +64,13 @@ export default async function SignInPage({ searchParams }: { searchParams: Searc
                     <SocialLoginError error={socialError} />
                 </Notice>
             )}
-            <AuthCard callbackUrl={callbackUrl} signUpHref={signupHref} providers={providers}>
+            <AuthCard
+                trialIntent={trialIntent}
+                signInHref={appendCallbackUrl(withTrial("/auth/signin", trialIntent), callbackUrl)}
+                callbackUrl={callbackUrl}
+                signUpHref={signupHref}
+                providers={providers}
+            >
                 <LoginForm callbackUrl={callbackUrl} plan={plan} trialIntent={trialIntent} />
             </AuthCard>
         </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { withTrial } from "@/lib/onboarding/routing";
+import { hasTeamTrialIntent } from "@/lib/team-trial";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
@@ -28,17 +30,23 @@ export function inviteCallbackOf(
     return isInviteAcceptTarget(target) ? target : undefined;
 }
 
-function HeaderAuthLinks({ callbackUrl }: { callbackUrl?: string }) {
+function HeaderAuthLinks({
+    callbackUrl,
+    trialIntent = false,
+}: {
+    callbackUrl?: string;
+    trialIntent?: boolean;
+}) {
     return (
         <>
             <Link
-                href={appendCallbackUrl("/auth/signin", callbackUrl)}
+                href={appendCallbackUrl(withTrial("/auth/signin", trialIntent), callbackUrl)}
                 className="text-sm text-(--ink-muted) transition hover:text-foreground"
             >
                 {CTA_LABELS.signIn}
             </Link>
             <Link
-                href={appendCallbackUrl("/auth/signup", callbackUrl)}
+                href={appendCallbackUrl(withTrial("/auth/signup", trialIntent), callbackUrl)}
                 className="rounded-full bg-(--accent) px-5 py-2 text-sm font-medium text-white transition hover:opacity-90"
             >
                 {CTA_LABELS.getStarted}
@@ -48,7 +56,20 @@ function HeaderAuthLinks({ callbackUrl }: { callbackUrl?: string }) {
 }
 
 function InviteAwareHeaderAuthLinks() {
-    return <HeaderAuthLinks callbackUrl={inviteCallbackOf(usePathname(), useSearchParams())} />;
+    const path = usePathname();
+    const params = useSearchParams();
+    const trialIntent =
+        (path === "/auth/signin" || path === "/auth/signup") &&
+        hasTeamTrialIntent({
+            plan: params?.get("plan") ?? undefined,
+            trial: params?.get("trial") ?? undefined,
+            callbackUrl: params?.get("callbackUrl") ?? undefined,
+            from: params?.get("from") ?? undefined,
+            reauth: params?.get("reauth") ?? undefined,
+        });
+    return (
+        <HeaderAuthLinks callbackUrl={inviteCallbackOf(path, params)} trialIntent={trialIntent} />
+    );
 }
 
 /** The auth header's Sign In and Get started; they keep the invite as the callback. */

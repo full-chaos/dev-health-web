@@ -483,6 +483,7 @@ describe("prerendered output the server sends as is", () => {
 describe("the registry of server-only modules", () => {
     it("names the auth, key, signing and session-memo modules", () => {
         expect(SERVER_ONLY_MODULES.map((entry) => entry.file)).toEqual([
+            "src/app/(auth)/auth/trial-checkout/checkout.ts",
             "src/lib/auth.ts",
             "src/lib/authServiceWire.ts",
             "src/lib/authValidationMemo.ts",
