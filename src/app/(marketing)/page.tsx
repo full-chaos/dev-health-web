@@ -175,12 +175,12 @@ const PERSONAS = [
 export default function MarketingPage() {
     return (
         <>
-            <section className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 sm:py-20 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
+            <section className="mx-auto grid max-w-7xl items-center gap-10 px-6 py-12 sm:py-20 @5xl:grid-cols-[1.15fr_1fr] @5xl:gap-16">
                 <div className="min-w-0">
                     <p className="text-xs uppercase tracking-[0.15em] text-(--ink-muted)">
                         Engineering intelligence
                     </p>
-                    <h1 className="mt-5 text-balance font-(--font-display) text-4xl leading-tight sm:text-5xl lg:text-6xl">
+                    <h1 className="mt-5 text-balance font-(--font-display) text-4xl leading-tight @2xl:text-5xl @5xl:text-6xl">
                         Where is engineering work{" "}
                         <span className="text-(--accent-text)">getting stuck?</span>
                     </h1>
@@ -267,7 +267,7 @@ export default function MarketingPage() {
                     </p>
                 </div>
 
-                <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-14 grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-3">
                     {FEATURES.map((feature) => (
                         <div
                             key={feature.label}
@@ -307,8 +307,7 @@ export default function MarketingPage() {
                                     <div className="absolute right-0 top-6 hidden h-px w-full translate-x-1/2 bg-(--card-stroke) md:block" />
                                 )}
                                 <div className="relative">
-                                    {/* design-lint-disable-next-line no-orange-text -- decorative 30% alpha step numeral, not read text */}
-                                    <span className="font-(--font-mono) text-3xl font-semibold text-(--accent)/30">
+                                    <span className="font-(--font-mono) text-3xl font-semibold text-(--accent-text)">
                                         {step.number}
                                     </span>
                                     <h3 className="mt-3 font-(--font-display) text-lg">
@@ -339,7 +338,7 @@ export default function MarketingPage() {
                     </p>
                 </div>
 
-                <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-14 grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
                     {PERSONAS.map((persona) => (
                         <div
                             key={persona.tag}

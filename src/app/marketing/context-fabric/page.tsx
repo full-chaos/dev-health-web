@@ -94,7 +94,7 @@ export default function ContextFabricMarketingPage() {
                     <div className="mt-10 flex flex-wrap gap-4">
                         <Link
                             href="/marketing/context-fabric/use-cases#investigation"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeContextFabricInAction}
                         </Link>
@@ -157,7 +157,7 @@ export default function ContextFabricMarketingPage() {
                         opaque score.
                     </p>
                 </div>
-                <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-12 grid gap-5 @2xl:grid-cols-2 @5xl:grid-cols-4">
                     {CONTEXT_DIMENSIONS.map((dimension) => (
                         <article
                             key={dimension.title}
@@ -194,12 +194,12 @@ export default function ContextFabricMarketingPage() {
                         </p>
                         <Link
                             href="/marketing/context-fabric/use-cases#investigation"
-                            className="mt-7 inline-flex rounded-full bg-(--accent) px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
+                            className="mt-7 inline-flex rounded-full bg-(--accent) px-6 py-2.5 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.seeContextFabricInAction}
                         </Link>
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 @2xl:grid-cols-2">
                         {USE_CASE_TEASERS.map((useCase) => (
                             <div
                                 key={useCase}
@@ -237,7 +237,7 @@ export default function ContextFabricMarketingPage() {
             </section>
 
             <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="grid gap-8 rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-7 sm:p-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
+                <div className="grid gap-8 rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-7 sm:p-10 @5xl:grid-cols-[0.8fr_1.2fr] @5xl:items-center">
                     <div>
                         <p className="text-xs uppercase tracking-[0.2em] text-(--accent-text)">
                             Evidence before confidence
@@ -251,7 +251,7 @@ export default function ContextFabricMarketingPage() {
                             of turning incomplete data into certainty.
                         </p>
                     </div>
-                    <ul className="grid gap-3 sm:grid-cols-2">
+                    <ul className="grid gap-3 @2xl:grid-cols-2">
                         {TRUST_POINTS.map((point) => (
                             <li
                                 key={point}
@@ -265,7 +265,7 @@ export default function ContextFabricMarketingPage() {
             </section>
 
             <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
+                <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-[min(6vw,3rem)] text-center">
                     <h2 className="font-(--font-display) text-3xl sm:text-4xl">
                         Try a delivery investigation
                     </h2>
@@ -275,7 +275,7 @@ export default function ContextFabricMarketingPage() {
                     <div className="mt-8 flex flex-wrap justify-center gap-4">
                         <Link
                             href="/marketing/context-fabric/use-cases"
-                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-white transition hover:opacity-90"
+                            className="rounded-full bg-(--accent) px-8 py-3 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90"
                         >
                             {CTA_LABELS.exploreContextFabricUseCases}
                         </Link>

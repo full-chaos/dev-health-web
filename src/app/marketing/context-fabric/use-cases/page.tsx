@@ -91,7 +91,7 @@ export default function ContextFabricUseCasesPage() {
                 <h2 className="mt-12 font-(--font-display) text-2xl">
                     What do you need to decide?
                 </h2>
-                <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-4 grid gap-4 @2xl:grid-cols-2 @5xl:grid-cols-4">
                     {DECISIONS.map(([href, role, question]) => (
                         <Link
                             key={href}
@@ -178,7 +178,7 @@ export default function ContextFabricUseCasesPage() {
             </section>
 
             <section className="mx-auto max-w-7xl px-6 pb-24">
-                <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-8 text-center sm:p-12">
+                <div className="rounded-[2rem] border border-(--card-stroke) bg-(--card-80) p-[min(6vw,3rem)] text-center">
                     <h2 className="font-(--font-display) text-3xl sm:text-4xl">
                         Connect an agent to your evidence
                     </h2>

@@ -86,7 +86,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                         />
                         <div className="flex flex-col">
                             <span className="text-sm font-semibold leading-tight tracking-tight md:text-lg">
-                                Full Chaos
+                                Full Chaos{" "}
                             </span>
                             <span className="text-xs font-semibold tracking-tight text-(--ink-muted)">
                                 Dev Health
@@ -97,7 +97,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
                 </div>
                 <Link
                     href="/auth/signup"
-                    className="inline-flex min-h-11 items-center rounded-full bg-(--accent) px-3 py-2 text-sm font-medium text-white transition hover:opacity-90 md:order-last md:min-h-0 md:px-5"
+                    className="inline-flex min-h-11 items-center rounded-full bg-(--accent) px-3 py-2 text-sm font-medium text-(--accent-foreground) transition hover:opacity-90 md:order-last md:min-h-0 md:px-5"
                 >
                     {CTA_LABELS.getStarted}
                 </Link>
@@ -109,7 +109,7 @@ export function MarketingShell({ children }: Readonly<{ children: React.ReactNod
             <main className="@max-xs:wrap-anywhere @max-xs:[&_table]:wrap-normal">{children}</main>
 
             <footer className="border-t border-(--card-stroke)">
-                <div className="mx-auto grid max-w-7xl gap-8 px-6 py-12 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="mx-auto grid max-w-7xl gap-8 px-6 py-12 @2xl:grid-cols-2 @5xl:grid-cols-5">
                     <div>
                         <p className="text-lg font-semibold">Full Chaos Dev Health</p>
                         <p className="mt-2 text-sm text-(--ink-muted)">

@@ -177,7 +177,7 @@ export default function VPEngineeringPage() {
                 <h2 className="text-center font-(--font-display) text-3xl text-balance sm:text-4xl">
                     What should you check before committing?
                 </h2>
-                <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-5">
                     {SURFACES.map((surface) => (
                         <RoleCard key={surface.href} {...surface} />
                     ))}
