@@ -73,11 +73,6 @@ const ALLOWED: Allowed[] = [
         reason: "`bucket` is `?bucket=month` or empty (a query string).",
     },
     {
-        file: "app/marketing/page.tsx",
-        template: "/marketing/${buyer.slug}",
-        reason: "`buyer.slug` is a fixed slug from the static buyer list in this file.",
-    },
-    {
         file: "lib/telemetry/routePatterns.ts",
         template: '/${normalized.join("/")}',
         reason: "Builds a route pattern label (`/people/[person_id]`) for telemetry, not a link.",
