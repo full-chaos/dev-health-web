@@ -34,12 +34,13 @@ afterEach(() => {
 describe("public plan actions", () => {
     it("links to hosted terms before signup", async () => {
         await renderPricing();
+        const terms = within(screen.getByRole("region", { name: "Hosted service terms" }));
         for (const [name, id] of [
             ["Trials and billing", "trials-and-billing"],
             ["Cancellation", "cancellation"],
             ["Export and deletion", "termination-and-data"],
         ]) {
-            expect(screen.getByRole("link", { name })).toHaveAttribute(
+            expect(terms.getByRole("link", { name })).toHaveAttribute(
                 "href",
                 "/marketing/terms#" + id,
             );

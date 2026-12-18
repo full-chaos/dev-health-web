@@ -27,6 +27,7 @@ describe("Hosted terms", () => {
         render(<TermsPage />);
         expect(screen.getByText(/provided by Full Chaos Studios/i)).toBeVisible();
         expect(screen.getByText("Last updated: December 18, 2026")).toBeVisible();
+        expect(screen.queryByText(/creating an account does not start billing/i)).toBeNull();
         expect(screen.queryByText(/effective date above/i)).toBeNull();
         const section = screen
             .getByRole("heading", { name: "Self-hosted software" })

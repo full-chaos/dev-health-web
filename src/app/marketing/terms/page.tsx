@@ -62,7 +62,7 @@ const sections: LegalSection[] = [
         id: "trials-and-billing",
         title: "Hosted trials, billing and renewal",
         paragraphs: [
-            "Creating an account does not start billing. Pricing shows the default Team trial length when a trial is available. A previous trial can affect eligibility. Checkout may offer only a paid subscription.",
+            "Pricing shows the default Team trial length when a trial is available. A previous trial can affect eligibility. Checkout may offer only a paid subscription.",
             "Before confirming, check the trial end date, payment requirements, first charge and renewal schedule. A trial can convert to a paid subscription under the terms shown at checkout. If required payment details are missing, the subscription may end when the trial ends.",
             "Paid plans, if offered, are billed according to the pricing and billing terms presented to you at purchase. Unless otherwise stated, fees are non-refundable except where required by law.",
             "Trials and promotional access may be limited in duration, scope, or features. We may suspend or end trial access at the end of the trial period or earlier if necessary to protect the service.",
