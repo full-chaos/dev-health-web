@@ -50,7 +50,7 @@ describe("Pricing comparison", () => {
             "Audit logs": 2,
             "Custom retention": 2,
         };
-        expect(headers).toHaveLength(Object.keys(firstIncludedPlan).length);
+        expect(headers).toHaveLength(Object.keys(firstIncludedPlan).length + 5);
         for (const [index, name] of ["Community", "Team", "Enterprise"].entries()) {
             const card = within(screen.getByRole("article", { name }));
             expect(card.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
@@ -59,7 +59,10 @@ describe("Pricing comparison", () => {
                 ),
             );
         }
-        for (const [name, first] of Object.entries(firstIncludedPlan)) {
+        for (const [name, first] of Object.entries({
+            ...firstIncludedPlan,
+            "Priority support": 2,
+        })) {
             const row = table.getByRole("rowheader", { name }).closest("tr")!;
             const cells = within(row).getAllByRole("cell");
             expect(cells).toHaveLength(3);

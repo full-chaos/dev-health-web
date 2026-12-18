@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import { render, screen } from "@/test/utils";
 import PricingPage from "./page";
@@ -19,14 +19,18 @@ const paidPlan = {
 const admin = { user: { org_id: "test-org", role: "admin" } };
 const support = "mailto:support@fullchaos.studio";
 
+beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([paidPlan])));
+});
+
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.resetAllMocks();
 });
 
 describe("public plan actions", () => {
-    it("keeps signed-out comparison independent of account and billing reads", async () => {
-        const catalog = vi.fn();
+    it("uses only public billing data for signed-out visitors", async () => {
+        const catalog = vi.fn().mockResolvedValue(Response.json([paidPlan]));
         vi.stubGlobal("fetch", catalog);
         render(await PricingPage());
         expect(screen.getByRole("link", { name: "Try hosted Team" })).toHaveAttribute(
@@ -45,7 +49,7 @@ describe("public plan actions", () => {
         expect(screen.getByText("Custom pricing")).toBeVisible();
         expect(
             screen.queryByText(
-                /most popular|unlimited|SLA guarantees|priority support|per contributor|up to 5 repos/i,
+                /most popular|unlimited|SLA guarantees|per contributor|up to 5 repos/i,
             ),
         ).toBeNull();
         expect(screen.queryByText(/forever/i)).toBeNull();
@@ -57,7 +61,7 @@ describe("public plan actions", () => {
             "href",
             "https://github.com/full-chaos/dev-health-ops/blob/main/LICENSE.md",
         );
-        expect(catalog).not.toHaveBeenCalled();
+        expect(catalog).toHaveBeenCalledTimes(1);
         expect(subscription).not.toHaveBeenCalled();
     });
     it("continues onboarding without reading a subscription when the workspace is missing", async () => {
@@ -119,11 +123,11 @@ describe("public plan actions", () => {
         },
     );
     it.each(["active", "past_due", "incomplete", "canceled", "trialing"])(
-        "routes %s subscriptions to organization billing without consulting the catalog",
+        "routes %s subscriptions to organization billing independently of the catalog",
         async (status) => {
             session.mockResolvedValue(admin);
             subscription.mockResolvedValue({ data: { status, trial_end: "invalid" } });
-            const catalog = vi.fn();
+            const catalog = vi.fn().mockResolvedValue(Response.json([paidPlan]));
             vi.stubGlobal("fetch", catalog);
             render(await PricingPage());
             expect(screen.getByRole("link", { name: "Manage subscription" })).toHaveAttribute(
@@ -131,7 +135,7 @@ describe("public plan actions", () => {
                 "/org/admin/settings",
             );
             expect(screen.queryByText(/NaN|Try hosted Team/)).toBeNull();
-            expect(catalog).not.toHaveBeenCalled();
+            expect(catalog).toHaveBeenCalledTimes(1);
         },
     );
     it("shows a usable trial end in UTC when the subscription supplies it", async () => {

@@ -1,3 +1,5 @@
+import { formatNumber } from "@/lib/formatters";
+import { publicPlans, type PlanDefaults } from "./public-plans";
 import { marketingMetadata } from "@/lib/marketing-metadata";
 import Link from "next/link";
 import { TRIAL_CHECKOUT, withTrial } from "@/lib/onboarding/routing";
@@ -9,33 +11,19 @@ import { CTA_LABELS } from "@/lib/design/cta";
 
 export const metadata = marketingMetadata("/marketing/pricing");
 
-// The catalog has amounts and intervals but no verified billing unit.
-// Only signed-in Team actions need to know whether the plan exists.
-async function hasActiveTeamOffer(): Promise<boolean> {
+// Read the public Ops Billing catalog without the visitor’s credentials.
+// Account-specific billing reads stay separate from this shared cache.
+async function readCatalog() {
     try {
-        const baseUrl = getBackendUrl();
-        const response = await fetch(`${baseUrl}/api/v1/billing/plans`, {
+        const response = await fetch(`${getBackendUrl()}/api/v1/billing/plans`, {
             signal: AbortSignal.timeout(5_000),
             next: { revalidate: 300 },
         });
-
-        if (!response.ok) return false;
-        const plans: unknown = await response.json();
-        return (
-            Array.isArray(plans) &&
-            plans.some(
-                (plan) =>
-                    plan?.key === "team" &&
-                    plan.is_active === true &&
-                    Array.isArray(plan.prices) &&
-                    plan.prices.some(
-                        (price: { is_active?: boolean } | null) => price?.is_active === true,
-                    ),
-            )
-        );
+        if (response.ok) return publicPlans(await response.json());
     } catch {
-        return false;
+        // Local evaluation and older installations can lack a billing endpoint.
     }
+    return publicPlans([]);
 }
 
 // ---------------------------------------------------------------------------
@@ -70,12 +58,14 @@ const DASH = (
 // An organization's configured access can differ. A price cannot establish a limit.
 const TIERS = [
     {
+        key: "community",
         name: "Community",
         description: "Run Dev Health on your infrastructure and explore your first dataset.",
         features: ["Git sync", "Work item sync", "Basic analytics"],
         action: { label: CTA_LABELS.selfHostingGuide, href: SELF_HOSTING_GUIDE_URL },
     },
     {
+        key: "team",
         name: "Team",
         description:
             "Follow delivery across tools and use past throughput to plan your next release.",
@@ -88,6 +78,7 @@ const TIERS = [
         action: { label: CTA_LABELS.tryHostedTeam, href: withTrial("/auth/signup", true) },
     },
     {
+        key: "enterprise",
         name: "Enterprise",
         description: "Set organization-wide sign-in, audit and data retention requirements.",
         features: ["SAML single sign-on", "Audit logs", "Custom retention"],
@@ -98,11 +89,26 @@ const TIERS = [
     },
 ] as const;
 
+const limitRows = [
+    ["max_repos", "Repositories"],
+    ["max_users", "User accounts"],
+    ["max_work_items", "Work items"],
+    ["backfill_days", "History import"],
+    ["priority_support", "Priority support"],
+] as const;
+
+function limitText(value: number | null, unit?: string, plural?: string) {
+    if (value === null) return "No default cap";
+    const number = formatNumber(value);
+    return unit ? `${number} ${value === 1 ? unit : (plural ?? unit + "s")}` : number;
+}
+
 const comparison = TIERS.flatMap((tier, firstPlan) =>
     tier.features.map((feature) => ({ feature, firstPlan })),
 );
 
-function ComparisonCell({ value }: { value: boolean }) {
+function ComparisonCell({ value }: { value: boolean | string }) {
+    if (typeof value === "string") return <span>{value}</span>;
     return (
         <>
             {value ? CHECK : DASH}
@@ -120,9 +126,6 @@ type TeamOffer = {
     notice: string;
 };
 
-const trialNotice =
-    "Trial eligibility varies. A previous trial may mean only a paid subscription is available. Review the price and billing date before confirming.";
-
 function activeTrialNotice(end: string | null): string {
     const time = Date.parse(end ?? "");
     if (!Number.isFinite(time))
@@ -133,19 +136,27 @@ function activeTrialNotice(end: string | null): string {
     return `Your trial ends on ${date} (UTC). Check billing for payment details.`;
 }
 
-async function teamOffer(): Promise<TeamOffer> {
+async function teamOffer(plan: {
+    limits: PlanDefaults;
+    hasActivePrice: boolean;
+}): Promise<TeamOffer> {
     const session = await auth();
     const user = session?.user;
-    if (!user) return { action: TIERS[1].action, notice: trialNotice };
-    if ((!user.org_id || user.needs_onboarding) && !user.is_impersonating)
+    const days = plan.limits.trial_days;
+    const trialNotice = days
+        ? `The default trial lasts ${limitText(days, "day")} for eligible workspaces. A prior trial can affect eligibility. Review billing terms at checkout.`
+        : "Contact us to discuss Team access and pricing.";
+    if (!user) return { action: days ? TIERS[1].action : null, notice: trialNotice };
+    const impersonating = user.is_impersonating === true;
+    if ((!user.org_id || user.needs_onboarding) && !impersonating) {
         return {
-            action: { label: CTA_LABELS.tryHostedTeam, href: withTrial("/auth/onboard", true) },
+            action: days
+                ? { label: CTA_LABELS.tryHostedTeam, href: withTrial("/auth/onboard", true) }
+                : null,
             notice: trialNotice,
         };
-    if (
-        user.is_impersonating ||
-        !(user.is_superuser || user.role === "owner" || user.role === "admin")
-    ) {
+    }
+    if (impersonating || !(user.is_superuser || user.role === "owner" || user.role === "admin")) {
         return {
             action: null,
             notice: "Ask your organization administrator about billing and trial eligibility.",
@@ -169,7 +180,8 @@ async function teamOffer(): Promise<TeamOffer> {
                     : "Review your subscription and available options in organization settings.",
         };
     }
-    if (!(await hasActiveTeamOffer())) {
+    if (!days) return { action: null, notice: trialNotice };
+    if (!plan.hasActivePrice) {
         return {
             action: manage,
             notice: "We cannot verify trial availability. Check billing in your organization settings.",
@@ -182,12 +194,30 @@ async function teamOffer(): Promise<TeamOffer> {
 }
 
 export default async function PricingPage() {
-    const team = await teamOffer();
+    const catalog = await readCatalog();
+    const team = await teamOffer(catalog.team);
     const displayTiers = TIERS.map((tier) => ({
         ...tier,
+        limits: catalog[tier.key].limits,
         highlighted: tier.name === "Team",
         action: tier.name === "Team" ? team.action : tier.action,
     }));
+
+    const rows = [
+        ...limitRows.map(([key, feature]) => ({
+            feature,
+            values: displayTiers.map(({ limits }) => {
+                const value = limits[key];
+                return typeof value === "boolean"
+                    ? value
+                    : limitText(value, key === "backfill_days" ? "day" : undefined);
+            }),
+        })),
+        ...comparison.map(({ feature, firstPlan }) => ({
+            feature,
+            values: displayTiers.map((_, index) => index >= firstPlan),
+        })),
+    ];
 
     return (
         <>
@@ -267,6 +297,25 @@ export default async function PricingPage() {
                                 {tier.description}
                             </p>
 
+                            <div className="mt-5 border-y border-(--card-stroke) py-3 text-sm">
+                                <p className="mb-1 text-xs font-medium text-(--ink-muted)">
+                                    Default limits
+                                </p>
+                                <p>
+                                    {tier.limits.max_repos === null
+                                        ? "Repositories · No default cap"
+                                        : limitText(
+                                              tier.limits.max_repos,
+                                              "repository",
+                                              "repositories",
+                                          )}
+                                </p>
+                                <p>
+                                    {tier.limits.max_users === null
+                                        ? "User accounts · No default cap"
+                                        : limitText(tier.limits.max_users, "user account")}
+                                </p>
+                            </div>
                             <p className="mt-6 text-sm font-semibold">
                                 {tier.name === "Community"
                                     ? "Core features"
@@ -321,10 +370,9 @@ export default async function PricingPage() {
                     </h2>
 
                     <p className="mt-4 max-w-3xl text-sm leading-relaxed text-(--ink-muted)">
-                        Your agreement can change feature access, repository limits, data history
-                        and support. User accounts provide sign-in access. Contributors are people
-                        represented in your engineering data. Confirm the billing unit and terms
-                        with sales.
+                        These are plan defaults. Your workspace settings or license can change them.
+                        User accounts let people sign in. Contributors are people represented in
+                        your engineering data. Confirm the billing unit with sales.
                     </p>
                     <p id="comparison-hint" className="mt-3 text-sm text-(--ink-muted) md:hidden">
                         Scroll sideways to compare all plans.
@@ -357,7 +405,7 @@ export default async function PricingPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {comparison.map((row) => (
+                                {rows.map((row) => (
                                     <tr
                                         key={row.feature}
                                         className="border-b border-(--card-stroke)/50"
@@ -371,9 +419,7 @@ export default async function PricingPage() {
                                         {displayTiers.map((tier, index) => (
                                             <td key={tier.name} className="px-4 py-4 text-center">
                                                 <span className="inline-flex justify-center">
-                                                    <ComparisonCell
-                                                        value={index >= row.firstPlan}
-                                                    />
+                                                    <ComparisonCell value={row.values[index]} />
                                                 </span>
                                             </td>
                                         ))}

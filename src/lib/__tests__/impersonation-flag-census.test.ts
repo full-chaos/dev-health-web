@@ -80,6 +80,8 @@ const ALLOWED: Readonly<Record<string, readonly string[]>> = {
     "src/lib/auth/platform/limits.ts": [
         'return session.user?.is_impersonating === true ? "impersonating" : null;',
     ],
+    // Pricing suppresses all trial and subscription actions while impersonating.
+    "src/app/marketing/pricing/page.tsx": ["const impersonating = user.is_impersonating === true;"],
     // Display and attribution readers of the session field.
     "src/components/admin/ImpersonationBanner.tsx": [
         "const isImpersonating = !!session?.user?.is_impersonating;",
