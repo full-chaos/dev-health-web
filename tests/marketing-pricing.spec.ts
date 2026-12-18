@@ -56,9 +56,7 @@ test.describe("Marketing landing page", () => {
 test.describe("Pricing page", () => {
     test("renders pricing page heading and all three tiers", async ({ page }) => {
         await page.goto("/marketing/pricing");
-        await expect(
-            page.getByRole("heading", { name: /simple, transparent pricing/i }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /choose a plan/i })).toBeVisible();
         for (const name of ["Community", "Team", "Enterprise"]) {
             await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
         }
@@ -83,9 +81,7 @@ test.describe("Pricing page", () => {
     test("shows comparison table", async ({ page }) => {
         await page.goto("/marketing/pricing");
         await expect(page.getByText("Compare plans")).toBeVisible();
-        await expect(
-            page.getByRole("heading", { name: /all features at a glance/i }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /standard plan features/i })).toBeVisible();
     });
 
     test("keeps enlarged plan names readable and scrolling inside the comparison", async ({
@@ -102,7 +98,7 @@ test.describe("Pricing page", () => {
             `,
         });
         await page.evaluate(() => document.fonts.ready);
-        const region = page.getByRole("region", { name: "All features at a glance" });
+        const region = page.getByRole("region", { name: "Standard plan features" });
         const enterprise = region.getByRole("columnheader", { name: "Enterprise" });
         await region.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
         // Check the label itself. At enlarged text sizes the cell can be wider than
@@ -144,7 +140,7 @@ test.describe("Pricing page", () => {
         await expect(community.locator('a[href^="/auth/signup"]')).toHaveCount(0);
         const team = page.getByRole("article", { name: "Team" });
         await expect(team.getByText("Diagnostic charts", { exact: true })).toBeVisible();
-        const startTrial = team.getByRole("link", { name: "Start free trial", exact: true });
+        const startTrial = team.getByRole("link", { name: "Try hosted Team", exact: true });
         await expect(startTrial).toHaveAttribute("href", "/auth/signup?plan=team&trial=true");
     });
 
@@ -171,9 +167,7 @@ test.describe("Pricing page", () => {
         await page.goto("/");
         await page.getByRole("navigation").getByRole("link", { name: "Pricing" }).click();
         await expect(page).toHaveURL(/\/pricing/);
-        await expect(
-            page.getByRole("heading", { name: /simple, transparent pricing/i }),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /choose a plan/i })).toBeVisible();
     });
 });
 
