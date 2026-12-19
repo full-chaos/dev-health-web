@@ -11359,7 +11359,7 @@
             "service": "dev-health-web",
             "source": {
                 "file": "src/app/marketing/events/route.ts",
-                "line": 26
+                "line": 25
             },
             "classification": "public",
             "public_rationale": "Signed-out visitors can send a fixed marketing step count from the same origin. The handler rejects cookies, authorization, query strings and payloads. No account, tenant or backend data is accessed.",
