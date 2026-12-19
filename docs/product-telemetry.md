@@ -25,7 +25,17 @@ Public pages use a separate, first-party counter. Each request is a bodyless POS
 | `community_selected`, `team_selected`, `enterprise_selected` | The visitor activates that plan link. Subscription management is excluded.          |
 | `guide_outbound`                                             | A visitor activates the installation guide link, including from the Community card. |
 
-Sum `count` by `step` on structured web logs with message `marketing_step`. Compare 28 complete UTC days before deployment with 28 complete days after rollout. Divide opens after exposure by sample exposures, evidence views by both kinds of opens combined, and each plan selection by its own exposures. Report counts alongside ratios. Browser loss, tab boundaries, disabled logging, opt-outs, bots and the per-process limit of 120 accepted requests per step per UTC minute can skew counts. A missing baseline is unavailable. These counters cannot establish unique visitors or conversions.
+### Establish a baseline
+
+There is no pre-launch baseline for these counters. They did not exist before the first release. For each measure, start with the first 28 consecutive, complete UTC days after both the numerator and denominator are live and collection is verified. Exclude the rollout day. Compare that baseline with the next non-overlapping 28 complete days using the same definitions and collection settings. Until both windows are available, report coverage and observed counts only. Do not claim an increase or decrease.
+
+Check that the web log source includes every replica and preserves the structured `marketing_step` message, `step` and `count`. A successful HTTP response does not prove delivery. Verify the earliest and latest available dates and check for gaps, including restarts and log rotation. If logs expire too soon, an approved daily summary can preserve totals before expiry. Keep only UTC date, predefined step and summed count. Verify coverage separately. Do not export raw requests or enable additional telemetry to fill gaps.
+
+Sum `count` by `step` across each window. Report both counts alongside each ratio. A missing day is unavailable unless independent evidence confirms collection worked and the count was zero. Restart the window after a gap or a change in definitions. A zero denominator gives no rate.
+
+- Divide opens after exposure by sample exposures to measure how often visitors later render the example. A visitor can type the URL after seeing the link. Only direct link activations belong in the click-through numerator.
+- Divide evidence views by both kinds of opens combined. Divide each plan selection by its own actionable exposures.
+- Browser loss, tab boundaries, disabled logging, opt-outs, bots and the per-process limit of 120 accepted requests per step per UTC minute can skew counts. These counters cannot establish unique visitors or conversions.
 
 Only documentation-side counts can establish guide renders. Do not join visitors across domains. Billing must verify distinct eligible organizations attempting checkout and first trial starts within seven days. Sync must verify first completed parent source work within seven days for trials without earlier success. Exclude partial, failed, canceled and zero-work runs. Allow the full follow-up period. The current checkout response, subscription snapshot and setup flag cannot establish these cohorts. Report both rates as unavailable until verified server aggregates exist.
 
