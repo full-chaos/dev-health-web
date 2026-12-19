@@ -22,7 +22,7 @@ test("public actions count once and never send credentials or referring URLs", a
     });
     await page.goto("/?private=secret");
     await expect.poll(() => steps).toContain("sample_shown");
-    await page.getByRole("link", { name: "See a sample investigation" }).click();
+    await page.getByRole("link", { name: "See a sample investigation" }).press("Enter");
     await expect.poll(() => steps).toContain("sample_opened");
     await page.getByRole("radio", { name: "Rollout missing" }).check();
     await expect.poll(() => steps).toContain("evidence_viewed");
@@ -42,6 +42,7 @@ test("public actions count once and never send credentials or referring URLs", a
     await main.getByRole("link", { name: "Contact sales", exact: true }).first().click();
     const expected = [
         "sample_shown",
+        "sample_activated",
         "sample_opened",
         "evidence_viewed",
         "community_shown",
@@ -61,4 +62,24 @@ test("public actions count once and never send credentials or referring URLs", a
         expect(request.method()).toBe("POST");
         expect(request.url()).toBe(new URL("/marketing/events", baseURL).href);
     }
+});
+
+test("rendering the example after exposure does not imply a link activation", async ({ page }) => {
+    const steps: string[] = [];
+    page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/marketing/events") {
+            steps.push(request.headers()["x-marketing-step"]);
+        }
+    });
+    await page.goto("/");
+    await expect.poll(() => steps).toContain("sample_shown");
+    await page.goto("/marketing/context-fabric/use-cases");
+    await expect.poll(() => steps).toContain("sample_opened");
+    expect(steps).not.toContain("sample_activated");
+
+    await page.goto("/");
+    await page.getByRole("link", { name: "See a sample investigation" }).click();
+    await expect.poll(() => steps).toContain("sample_activated");
+    await expect(page.getByRole("radio", { name: "Rollout missing" })).toBeVisible();
+    expect(steps).toEqual(["sample_shown", "sample_opened", "sample_activated"]);
 });

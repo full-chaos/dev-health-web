@@ -19,6 +19,7 @@ Public pages use a separate, first-party counter. Each request is a bodyless POS
 | Step                                                         | Count once per tab session                                                          |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | `sample_shown`                                               | A link to the example enters the viewport or is activated.                          |
+| `sample_activated`                                           | Click or keyboard activation. Divide by `sample_shown` for link click-through.      |
 | `sample_opened`, `sample_direct`                             | First render of the example after exposure or without prior exposure, respectively. |
 | `evidence_viewed`                                            | A changed rollout selection renders its answer.                                     |
 | `community_shown`, `team_shown`, `enterprise_shown`          | The corresponding actionable plan link enters the viewport or is activated.         |

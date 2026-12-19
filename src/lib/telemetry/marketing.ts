@@ -1,6 +1,7 @@
 // Shared wire contract. A public counter has no property bag or identity envelope.
 export const marketingSteps = [
     "sample_shown",
+    "sample_activated",
     "sample_opened",
     "sample_direct",
     "evidence_viewed",

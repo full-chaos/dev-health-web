@@ -75,6 +75,7 @@ it("rechecks privacy controls before storage or delivery", () => {
     vi.stubEnv("NEXT_PUBLIC_TELEMETRY_ENABLED", "true");
     localStorage.setItem(TELEMETRY_OPT_OUT_KEY, "true");
     countPublicStep("community_selected");
+    countPublicStep("sample_activated");
     localStorage.clear();
     vi.stubGlobal("navigator", { doNotTrack: "1" });
     countPublicStep("enterprise_selected");
