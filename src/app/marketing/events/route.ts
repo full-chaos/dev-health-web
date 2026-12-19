@@ -1,4 +1,3 @@
-import { logger } from "@/lib/logger";
 import { canTrackProductTelemetry } from "@/lib/telemetry/config";
 import { isMarketingStep } from "@/lib/telemetry/marketing";
 
@@ -64,6 +63,11 @@ export async function POST(request: Request) {
     }
 
     if (!accept(step)) return empty(429);
-    logger.info({ step, count: 1 }, "marketing_step");
+    try {
+        const { logger } = await import("@/lib/logger");
+        logger.info({ step, count: 1 }, "marketing_step");
+    } catch {
+        // Drop the count if logging fails. Never forward request or error details to another sink.
+    }
     return empty(204);
 }
