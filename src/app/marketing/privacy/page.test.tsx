@@ -54,12 +54,25 @@ describe("Privacy disclosures", () => {
             "flags",
             "timestamp",
             "next action after 30 minutes of inactivity",
-            "local opt-out",
             "Do Not Track",
             "Global Privacy Control",
         ]) {
             expect(counter).toHaveTextContent(phrase);
         }
+    });
+    it("distinguishes browser signals from the saved settings preference", () => {
+        render(<PrivacyPage />);
+        const events = section("Product telemetry");
+        expect(events).toHaveTextContent(
+            "While signed out, you can opt out of public counters by enabling Do Not Track or Global Privacy Control in a browser that supports either signal.",
+        );
+        expect(events).toHaveTextContent(
+            "While signed in, open Settings, choose Preferences and set Product telemetry to Disabled.",
+        );
+        expect(events).toHaveTextContent("Your browser saves this local opt-out.");
+        expect(events).toHaveTextContent(
+            "After you sign out, public counters still respect the saved preference in that browser.",
+        );
     });
     it("explains optional data sources and who can receive investigation results", () => {
         render(<PrivacyPage />);

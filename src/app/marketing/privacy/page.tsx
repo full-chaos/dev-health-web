@@ -38,9 +38,9 @@ const sections: LegalSection[] = [
         paragraphs: [
             "We use first-party product events to count feature use and understand how people navigate Dev Health. In the app, events can include a timestamp, a page pattern, a feature identifier, counts and a session identifier.",
             "In-app events can use a pseudonymous user identifier to link activity across visits. The app may generate the identifier or derive it by hashing a user ID. Events can also include a hashed organization ID. After a social signup, the browser can store a marker based on a hashed user ID in local storage and a first-party cookie to avoid counting the signup twice.",
-            "When aggregate counters are enabled on public pages, we count steps such as opening the sample investigation. The measurement uses a predefined action name and excludes user, session or organization IDs, URLs and free text. To avoid double counting, the browser keeps flags and a timestamp in each tab. The flags reset on the next action after 30 minutes of inactivity. Public counters respect the local opt-out, Do Not Track and Global Privacy Control.",
+            "When aggregate counters are enabled on public pages, we count steps such as opening the sample investigation. The measurement uses a predefined action name and excludes user, session or organization IDs, URLs and free text. To avoid double counting, the browser keeps flags and a timestamp in each tab. The flags reset on the next action after 30 minutes of inactivity. While signed out, you can opt out of public counters by enabling Do Not Track or Global Privacy Control in a browser that supports either signal.",
             "Product telemetry events exclude names, email addresses, raw user and organization IDs, raw URLs, query strings, free-form text, source code, stack traces and detailed error messages. These exclusions apply to the event fields only. Account records, connected tools, support messages, operational logs and conversations serve separate purposes.",
-            "To turn off product telemetry in this browser, open Settings, choose Preferences and set Product telemetry to Disabled. The preference is stored locally. The app also respects the browser’s Do Not Track signal. Operators can disable product telemetry for a deployment.",
+            "While signed in, open Settings, choose Preferences and set Product telemetry to Disabled. Your browser saves this local opt-out. After you sign out, public counters still respect the saved preference in that browser. The app also respects the browser’s Do Not Track signal. Operators can disable product telemetry for a deployment.",
         ],
     },
     {
@@ -124,7 +124,7 @@ export default function PrivacyPage() {
                 eyebrow="Legal"
                 title="Privacy Policy"
                 summary="How Full Chaos Dev Health collects, uses, shares, and safeguards information for our website and hosted service."
-                lastUpdated="December 18, 2026"
+                lastUpdated="December 19, 2026"
                 sections={sections}
             />
             <div className="mx-auto -mt-12 flex max-w-4xl flex-wrap gap-x-6 gap-y-4 px-6 pb-20 text-sm font-semibold text-(--accent-2)">
