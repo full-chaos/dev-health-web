@@ -38,7 +38,7 @@ export function PublicAction({
         if (action !== "guide") {
             // Keyboard activation can precede the visibility callback.
             countPublicStep(`${action}_shown`);
-            if (action !== "sample") countPublicStep(`${action}_selected`);
+            countPublicStep(action === "sample" ? "sample_activated" : `${action}_selected`);
         }
         if (action === "community" || action === "guide") countPublicStep("guide_outbound");
     }
