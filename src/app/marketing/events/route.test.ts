@@ -36,6 +36,18 @@ describe("public marketing counts", () => {
         ]);
     });
 
+    it("drops a failed write without retrying or returning error details", async () => {
+        vi.mocked(logger.info).mockImplementationOnce(() => {
+            throw new Error("private diagnostic");
+        });
+        const response = await POST(request());
+        expect(response.status).toBe(204);
+        expect(await response.text()).toBe("");
+        expect(vi.mocked(logger.info).mock.calls).toEqual([
+            [{ step: "sample_shown", count: 1 }, "marketing_step"],
+        ]);
+    });
+
     it("accepts the empty stream used by Next", async () => {
         const req = request({ "Content-Length": "0" });
         Object.defineProperty(req, "body", {
