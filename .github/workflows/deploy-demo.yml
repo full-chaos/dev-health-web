@@ -30,6 +30,8 @@ jobs:
                   node-version: 22
             - name: Install web dependencies
               uses: ./.github/actions/install-web
+              with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
             - name: Build
               run: DEMO_EXPORT=true BASE_PATH=/dev-health-web pnpm build
             - name: Upload artifact

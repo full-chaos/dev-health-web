@@ -7,6 +7,9 @@ inputs:
     ignore-scripts:
         description: Skip lifecycle scripts when regenerating ACR contracts.
         default: "false"
+    private-repo-token:
+        description: Token that can read full-chaos/ask-dev, which web installs as a private GitHub tarball.
+        default: ""
 runs:
     using: composite
     steps:
@@ -32,12 +35,26 @@ runs:
           shell: bash
           env:
               IGNORE_SCRIPTS: ${{ inputs.ignore-scripts }}
+              PRIVATE_REPO_TOKEN: ${{ inputs.private-repo-token }}
           run: |
               args=()
               if [[ "$IGNORE_SCRIPTS" == true ]]; then
                   args+=(--ignore-scripts)
               fi
-              pnpm install --frozen-lockfile "${args[@]}"
+              if [[ -z "$PRIVATE_REPO_TOKEN" ]]; then
+                  pnpm install --frozen-lockfile "${args[@]}"
+                  exit 0
+              fi
+              # No package script runs while the token file exists: install without scripts, delete
+              # the file, then run the scripts.
+              rc="$RUNNER_TEMP/private-repo.npmrc"
+              trap 'rm -f "$rc"' EXIT
+              (umask 077 && printf '//codeload.github.com/:_authToken=%s\n' "$PRIVATE_REPO_TOKEN" > "$rc")
+              NPM_CONFIG_USERCONFIG="$rc" pnpm install --frozen-lockfile --ignore-scripts
+              rm -f "$rc"
+              if [[ "$IGNORE_SCRIPTS" != true ]]; then
+                  pnpm rebuild
+              fi
 
         - name: Save pnpm store
           if: steps.pnpm-install.outcome == 'success' && steps.pnpm-cache.outputs.cache-hit != 'true'

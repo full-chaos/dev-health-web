@@ -32,6 +32,8 @@ A running dev-health-ops backend is required. The app cannot run on sample data 
 
 Requirements: Node.js `^22.13.0 || >=24` (`.nvmrc` pins 22), pnpm 11 (`packageManager` in `package.json`; use Corepack), and a running dev-health-ops API.
 
+`@full-chaos/ask-dev` comes from the private `full-chaos/ask-dev` repository. Add a token that can read it to `~/.npmrc` before the first install: `//codeload.github.com/:_authToken=<token>` (for example `gh auth token`). A Docker build reads the same file as a build secret: `docker build --secret id=private_deps_npmrc,src=$HOME/.npmrc .`.
+
 ```bash
 pnpm install
 cp .env.example .env.local        # then edit; never commit it

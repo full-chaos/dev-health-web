@@ -35,6 +35,8 @@ jobs:
                   node-version: 22
             - name: Install web dependencies
               uses: ./.github/actions/install-web
+              with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
             - name: Validate release tag
               run: |
                   VERSION=$(node -p "require('./package.json').version")

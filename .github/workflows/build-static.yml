@@ -124,6 +124,8 @@ jobs:
             - name: Install web dependencies
               if: env.SHOULD_BUILD == 'true'
               uses: ./.github/actions/install-web
+              with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
             - name: Build application
               if: env.SHOULD_BUILD == 'true'
               env:
@@ -199,6 +201,8 @@ jobs:
                   node-version: "22"
             - name: Install web dependencies
               uses: ./.github/actions/install-web
+              with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
             - name: Run E2E tests
               run: bash ci/run_tests.sh e2e
 

@@ -139,6 +139,8 @@ jobs:
                   build-args: |
                       BACKEND_URL=${{ secrets.BACKEND_URL || 'http://127.0.0.1:8000' }}
                       NODE_IMAGE=${{ steps.pins.outputs.node }}
+                  secrets: |
+                      private_deps_npmrc=//codeload.github.com/:_authToken=${{ secrets.PRIVATE_REPO_TOKEN }}
                   tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
                   outputs: ${{ steps.meta.outputs.should_push == 'true' && 'type=image,push-by-digest=true,name-canonical=true,push=true' || format('type=oci,dest=/tmp/docker-image-{0}.tar', strategy.job-index) }}
                   cache-from: type=gha
