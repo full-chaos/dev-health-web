@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -100,6 +101,7 @@ describe("web pnpm setup", () => {
                 expect(binary.with?.["cache-prefix"]).toBe(prefix);
                 expect(deps.with?.["cache-prefix"]).toBe(prefix);
                 expect(deps.with?.["ignore-scripts"]).toBe(name === "bump" ? "true" : undefined);
+                expect(deps.with?.["private-repo-token"]).toBe("${{ secrets.PRIVATE_REPO_TOKEN }}");
                 const condition =
                     file === "build-static" && name === "build"
                         ? "env.SHOULD_BUILD == 'true'"
@@ -188,12 +190,63 @@ describe("web pnpm setup", () => {
                 step.shell,
                 ["-eo", "pipefail", "-c", `pnpm() { echo "$*"; return ${status}; }\n${step.run}`],
                 {
-                    env: { ...process.env, IGNORE_SCRIPTS: ignore },
+                    env: { ...process.env, IGNORE_SCRIPTS: ignore, PRIVATE_REPO_TOKEN: "" },
                     encoding: "utf8",
                 },
             );
             expect(result.stdout.trim()).toBe(args);
             expect(result.status).toBe(status);
+        },
+    );
+
+    it.each([
+        [
+            "false",
+            0,
+            [
+                "install --frozen-lockfile --ignore-scripts auth=1 mode600=1",
+                "rebuild token-file=absent",
+            ],
+        ],
+        ["true", 0, ["install --frozen-lockfile --ignore-scripts auth=1 mode600=1"]],
+        ["false", 42, ["install --frozen-lockfile --ignore-scripts auth=1 mode600=1"]],
+    ])(
+        "with a token (ignore-scripts=%s, exit %i) no package script runs while the token file exists",
+        (ignore, status, calls) => {
+            const { runs } = parse(read(`${install}/action.yml`));
+            const step = runs.steps.find((s) => s.id === "pnpm-install");
+            expect(step.env.PRIVATE_REPO_TOKEN).toBe("${{ inputs.private-repo-token }}");
+            const temp = mkdtempSync(path.join(os.tmpdir(), "install-web-"));
+            const pnpm = [
+                "pnpm() {",
+                '    if [ -n "${NPM_CONFIG_USERCONFIG:-}" ]; then',
+                "        auth=$(grep -cx '//codeload.github.com/:_authToken=tok' \"$NPM_CONFIG_USERCONFIG\")",
+                "        mode=$(find \"$NPM_CONFIG_USERCONFIG\" -perm 600 | wc -l | tr -d ' ')",
+                '        echo "$* auth=$auth mode600=$mode"',
+                "    else",
+                '        if [ -e "$RUNNER_TEMP/private-repo.npmrc" ]; then f=present; else f=absent; fi',
+                '        echo "$* token-file=$f"',
+                "    fi",
+                `    return ${status}`,
+                "}",
+            ].join("\n");
+            const result = spawnSync(
+                step.shell,
+                ["-eo", "pipefail", "-c", `${pnpm}\n${step.run}`],
+                {
+                    env: {
+                        ...process.env,
+                        IGNORE_SCRIPTS: ignore,
+                        PRIVATE_REPO_TOKEN: "tok",
+                        RUNNER_TEMP: temp,
+                        NPM_CONFIG_USERCONFIG: "",
+                    },
+                    encoding: "utf8",
+                },
+            );
+            expect(result.stdout.trim().split("\n")).toEqual(calls);
+            expect(result.status).toBe(status);
+            expect(existsSync(path.join(temp, "private-repo.npmrc"))).toBe(false);
         },
     );
 });

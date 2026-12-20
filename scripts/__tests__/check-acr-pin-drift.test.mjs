@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 
 import { checkDrift, main, sourcePathsFromManifest } from "../check-acr-pin-drift.mjs";
 
@@ -716,4 +717,40 @@ describe("workflow contract", () => {
         expect(fail).toContain("steps.check.outcome == 'failure'");
         expect(fail).toContain("exit 1");
     });
+});
+
+describe("private dev-health-acr copy", () => {
+    const { jobs } = parse(
+        fs.readFileSync(
+            path.resolve(path.dirname(SCRIPT), "../.github/workflows/acr-pin-drift.yml"),
+            "utf8",
+        ),
+    );
+    for (const [job, reader, continues] of [
+        ["drift", "Compare the vendored pin with acr main", true],
+        ["bump", "Regenerate the vendored contracts at acr main", false],
+    ]) {
+        it(`${job}: dev-health-acr is read from a token checkout, never fetched by a script`, () => {
+            const steps = jobs[job].steps;
+            const at = steps.findIndex((s) => s.with?.repository === "full-chaos/dev-health-acr");
+            const copy = steps[at];
+            expect(copy.uses).toMatch(/^actions\/checkout@/);
+            expect(copy.with).toEqual({
+                repository: "full-chaos/dev-health-acr",
+                ref: "main",
+                "fetch-depth": 0,
+                path: ".acr-remote",
+                token: "${{ secrets.PRIVATE_REPO_TOKEN || github.token }}",
+                "persist-credentials": false,
+            });
+            expect(copy["continue-on-error"]).toBe(continues ? true : undefined);
+            const read = steps.findIndex((s) => s.name === reader);
+            expect(read).toBeGreaterThan(at);
+            expect(Object.values(steps[read].env)).toContain(
+                "file://${{ github.workspace }}/.acr-remote",
+            );
+            for (const step of steps)
+                expect(step.run ?? "").not.toContain("github.com/full-chaos/");
+        });
+    }
 });

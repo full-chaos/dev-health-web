@@ -1,4 +1,5 @@
 # Compare the vendored ACR contract pin with acr main (CHAOS-11907, INV-4; CHAOS-12341, D6614).
+# acr is private: both jobs read it through an actions/checkout copy made with PRIVATE_REPO_TOKEN.
 #
 # Main, schedule and manual runs are strict: drift turns the run red and keeps it red until the pin
 # is bumped. On drift they also open (or update) ONE pin-bump PR with the repo secret
@@ -47,6 +48,19 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
               with:
                   node-version: 22
+            # acr is private. actions/checkout reads it with PRIVATE_REPO_TOKEN and keeps no credential, and
+            # the drift script fetches from this copy, so no script from the checkout sees the token.
+            # Without the token (a fork PR) this step fails and the check reports a tool failure.
+            - name: Check out acr main
+              continue-on-error: true
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: full-chaos/dev-health-acr
+                  ref: main
+                  fetch-depth: 0
+                  path: .acr-remote
+                  token: ${{ secrets.PRIVATE_REPO_TOKEN || github.token }}
+                  persist-credentials: false
             - name: List the files this PR changes
               id: files
               if: github.event_name == 'pull_request'
@@ -79,6 +93,7 @@ jobs:
               continue-on-error: true
               env:
                   ACR_PIN_ENFORCE: ${{ steps.scope.outputs.enforce }}
+                  ACR_REMOTE: file://${{ github.workspace }}/.acr-remote
               run: node scripts/check-acr-pin-drift.mjs
             - name: Fail when enforced
               if: steps.check.outcome == 'failure' && steps.scope.outputs.enforce == 'true'
@@ -115,15 +130,29 @@ jobs:
             - name: Install web dependencies
               uses: ./.github/actions/install-web
               with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
                   ignore-scripts: "true"
+            # acr is private. actions/checkout reads it with PRIVATE_REPO_TOKEN and keeps no credential, and
+            # the drift script fetches from this copy, so no script from the checkout sees the token.
+            - name: Check out acr main
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: full-chaos/dev-health-acr
+                  ref: main
+                  fetch-depth: 0
+                  path: .acr-remote
+                  token: ${{ secrets.PRIVATE_REPO_TOKEN || github.token }}
+                  persist-credentials: false
             - name: Regenerate the vendored contracts at acr main
+              env:
+                  ACR_REMOTE: file://${{ github.workspace }}/.acr-remote
               run: |
                   set -euo pipefail
                   case "$NEW_PIN" in *[!0-9a-f]* | "") echo "bad acr sha"; exit 1 ;; esac
                   [ "${#NEW_PIN}" = 40 ]
                   acr="$RUNNER_TEMP/acr"
                   git init -q "$acr"
-                  git -C "$acr" fetch -q --depth 1 https://github.com/full-chaos/dev-health-acr.git "$NEW_PIN"
+                  git -C "$acr" fetch -q --depth 1 "$ACR_REMOTE" "$NEW_PIN"
                   git -C "$acr" checkout -q FETCH_HEAD
                   # The pin is written in the generator and asserted by the contracts test.
                   sed -i "s/$OLD_PIN/$NEW_PIN/g" scripts/sync-acr-contracts.mjs src/lib/acr/__tests__/contracts.test.ts

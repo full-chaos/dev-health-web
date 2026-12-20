@@ -1,5 +1,6 @@
 # Compare web's ask-dev render pin with ask-dev main (CHAOS-12393, CHAOS-12378 part C0). Modelled on
-# acr-pin-drift.yml.
+# acr-pin-drift.yml. ask-dev is private: the check reads an actions/checkout copy made with
+# PRIVATE_REPO_TOKEN.
 #
 # Main, schedule and manual runs are strict: a pin that drifted, is not on ask-dev main, or carries
 # another ACR contract than web turns the run red and keeps it red until the pin is bumped. They
@@ -41,6 +42,19 @@ jobs:
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
               with:
                   node-version: 22
+            # ask-dev is private. actions/checkout reads it with PRIVATE_REPO_TOKEN and keeps no
+            # credential, and the check fetches from this copy, so no script from the checkout sees the
+            # token. Without the token (a fork PR) this step fails and the check reports a tool failure.
+            - name: Check out ask-dev main
+              continue-on-error: true
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  repository: full-chaos/ask-dev
+                  ref: main
+                  fetch-depth: 0
+                  path: .ask-dev-remote
+                  token: ${{ secrets.PRIVATE_REPO_TOKEN || github.token }}
+                  persist-credentials: false
             - name: Read the base branch's package.json
               if: github.event_name == 'pull_request'
               env:
@@ -80,6 +94,7 @@ jobs:
               continue-on-error: true
               env:
                   ASK_DEV_PIN_ENFORCE: ${{ steps.scope.outputs.enforce }}
+                  ASK_DEV_REMOTE: file://${{ github.workspace }}/.ask-dev-remote
               run: node scripts/check-ask-dev-pin-drift.mjs
             - name: Fail on a wrong pin
               if: steps.check.outcome == 'failure' && steps.scope.outputs.enforce == 'true'

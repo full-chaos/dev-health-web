@@ -213,6 +213,8 @@ jobs:
                   node-version: 25
             - name: Install web dependencies
               uses: ./.github/actions/install-web
+              with:
+                  private-repo-token: ${{ secrets.PRIVATE_REPO_TOKEN }}
             - name: Setup Go
               uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
               with:

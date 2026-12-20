@@ -9,7 +9,11 @@ WORKDIR /app
 RUN npm install -g pnpm@11.15.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
-RUN pnpm install --frozen-lockfile
+# @full-chaos/ask-dev is a private GitHub tarball. The private_deps_npmrc build secret is an npmrc
+# that holds //codeload.github.com/:_authToken=<token>; package scripts run only after this step.
+RUN --mount=type=secret,id=private_deps_npmrc,required=false \
+    NPM_CONFIG_USERCONFIG=/run/secrets/private_deps_npmrc pnpm install --frozen-lockfile --ignore-scripts
+RUN pnpm rebuild
 
 FROM ${NODE_IMAGE} AS dev
 WORKDIR /app

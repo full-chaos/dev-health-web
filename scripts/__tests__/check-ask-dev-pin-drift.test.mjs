@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 
 import { pinMove } from "../ask-dev-pin-scope.mjs";
 import { checkPin, main, pinOf, readPin, RENDER_PATHS } from "../check-ask-dev-pin-drift.mjs";
@@ -841,4 +842,37 @@ describe("pinMove", () => {
         expect(result.status).toBe(0);
         expect(result.stdout).toBe(`enforce=true\nbase_pin=${A}\npr_pin=${B}\n`);
     });
+});
+
+describe("private ask-dev copy", () => {
+    const { jobs } = parse(
+        fs.readFileSync(
+            path.resolve(HERE, "../../.github/workflows/ask-dev-pin-drift.yml"),
+            "utf8",
+        ),
+    );
+    for (const [job, reader, continues] of [["drift", "Compare the pin with ask-dev main", true]]) {
+        it(`${job}: ask-dev is read from a token checkout, never fetched by a script`, () => {
+            const steps = jobs[job].steps;
+            const at = steps.findIndex((s) => s.with?.repository === "full-chaos/ask-dev");
+            const copy = steps[at];
+            expect(copy.uses).toMatch(/^actions\/checkout@/);
+            expect(copy.with).toEqual({
+                repository: "full-chaos/ask-dev",
+                ref: "main",
+                "fetch-depth": 0,
+                path: ".ask-dev-remote",
+                token: "${{ secrets.PRIVATE_REPO_TOKEN || github.token }}",
+                "persist-credentials": false,
+            });
+            expect(copy["continue-on-error"]).toBe(continues ? true : undefined);
+            const read = steps.findIndex((s) => s.name === reader);
+            expect(read).toBeGreaterThan(at);
+            expect(Object.values(steps[read].env)).toContain(
+                "file://${{ github.workspace }}/.ask-dev-remote",
+            );
+            for (const step of steps)
+                expect(step.run ?? "").not.toContain("github.com/full-chaos/");
+        });
+    }
 });
